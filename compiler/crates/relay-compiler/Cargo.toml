@@ -35,6 +35,7 @@ common = { path = "../common" }
 common-path = "1.0.0"
 dashmap = { version = "6.2.1", features = ["rayon", "serde"] }
 dependency-analyzer = { path = "../dependency-analyzer" }
+digest-io = "0.1.0"
 docblock-shared = { path = "../docblock-shared" }
 docblock-syntax = { path = "../docblock-syntax" }
 dunce = "1.0.5"
@@ -54,7 +55,7 @@ indexmap = { version = "2.14.2", features = ["arbitrary", "rayon", "serde"] }
 intern = { path = "../intern" }
 js-config-loader = { path = "../js-config-loader" }
 log = { version = "0.4.35", features = ["kv_unstable", "kv_unstable_std"] }
-md-5 = "0.10.6"
+md-5 = "0.11.0"
 persist-query = { path = "../persist-query", features = ["exclude-http-diagnostics-tests"] }
 petgraph = { version = "0.8", features = ["serde-1"] }
 program-with-dependencies = { path = "../program-with-dependencies" }
@@ -76,8 +77,8 @@ schemars = { version = "1.2.3", features = ["indexmap2"] }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_bser = "0.4"
 serde_json = { version = "1.0.154", features = ["alloc", "float_roundtrip", "raw_value", "unbounded_depth"] }
-sha1 = "0.10.7"
-sha2 = "0.10.6"
+sha1 = "0.11.0"
+sha2 = "0.11.0"
 signedsource = { path = "../signedsource" }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full", "test-util", "tracing"] }

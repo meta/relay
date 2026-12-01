@@ -656,7 +656,7 @@ impl Config {
         config_file: ConfigFile,
         validate_fs: bool,
     ) -> Result<Self> {
-        let mut hash = Sha1::new();
+        let mut hash = digest_io::IoWrapper(Sha1::new());
         serde_json::to_writer(&mut hash, &config_file).unwrap();
 
         let is_multi_project = match config_file {
@@ -835,7 +835,7 @@ impl Config {
             get_artifacts_file_hash_map: None,
             saved_state_config: config_file.saved_state_config,
             saved_state_loader: None,
-            saved_state_version: hex::encode(hash.finalize()),
+            saved_state_version: hex::encode(hash.0.finalize()),
             create_operation_persister: None,
             compile_everything: false,
             repersist_operations: false,
