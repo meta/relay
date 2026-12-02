@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<03be714fd3804ef9a333ea60b54f43c3>>
+ * @generated SignedSource<<568d99c00614d5eb42f30d3696e6d08a>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -31,7 +31,7 @@ import type { TestResolverContextType } from "../../../mutations/__tests__/TestR
   readonly id: DataID,
 });
 declare export opaque type RefetchableClientEdgeQuery_RelayReaderClientEdgesTest4Query_me__client_edge$fragmentType: FragmentType;
-type ClientEdgeQuery_RelayReaderClientEdgesTest4Query_me__client_edge$variables = any;
+import type { ClientEdgeQuery_RelayReaderClientEdgesTest4Query_me__client_edge$variables } from "./ClientEdgeQuery_RelayReaderClientEdgesTest4Query_me__client_edge.graphql";
 export type RefetchableClientEdgeQuery_RelayReaderClientEdgesTest4Query_me__client_edge$data = {
   readonly another_client_edge: ?{
     readonly name: ?string,

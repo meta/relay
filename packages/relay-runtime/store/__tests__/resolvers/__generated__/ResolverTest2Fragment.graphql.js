@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<3884d96be916af2ee0f24ccc0b10e01d>>
+ * @generated SignedSource<<79a4e08595c21dde707c50b61f65ee52>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -29,7 +29,7 @@ import type { TestResolverContextType } from "../../../../mutations/__tests__/Te
   context: TestResolverContextType,
 ) => ?string);
 declare export opaque type ResolverTest2Fragment$fragmentType: FragmentType;
-type ResolverTest1FragmentRefetchableQuery$variables = any;
+import type { ResolverTest1FragmentRefetchableQuery$variables } from "./ResolverTest1FragmentRefetchableQuery.graphql";
 export type ResolverTest2Fragment$data = {
   readonly greeting: ?string,
   readonly id: string,

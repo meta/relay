@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<ceff374bc5026ec93efc310eb74af900>>
+ * @generated SignedSource<<df598af66cfeeaa8a411984d1c39ce5f>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -19,7 +19,7 @@
 import type { ReaderFragment, RefetchableFragment } from 'relay-runtime';
 import type { FragmentType } from "relay-runtime";
 declare export opaque type RefetchableClientEdgeQuery_LiveResolversTest13Query_live_constant_client_edge$fragmentType: FragmentType;
-type ClientEdgeQuery_LiveResolversTest13Query_live_constant_client_edge$variables = any;
+import type { ClientEdgeQuery_LiveResolversTest13Query_live_constant_client_edge$variables } from "./ClientEdgeQuery_LiveResolversTest13Query_live_constant_client_edge.graphql";
 export type RefetchableClientEdgeQuery_LiveResolversTest13Query_live_constant_client_edge$data = {
   readonly id: string,
   readonly name: ?string,

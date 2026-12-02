@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<6150c6e0b119185f28d7b23f1af8306e>>
+ * @generated SignedSource<<078604cb73d6005505ed26d325ea94c3>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -20,7 +20,7 @@ import type { ReaderFragment, RefetchableFragment } from 'relay-runtime';
 import type { usePaginationFragmentTestNestedUserFragment$fragmentType } from "./usePaginationFragmentTestNestedUserFragment.graphql";
 import type { FragmentType } from "relay-runtime";
 declare export opaque type usePaginationFragmentTestUserFragmentWithStreaming$fragmentType: FragmentType;
-type usePaginationFragmentTestUserFragmentStreamingPaginationQuery$variables = any;
+import type { usePaginationFragmentTestUserFragmentStreamingPaginationQuery$variables } from "./usePaginationFragmentTestUserFragmentStreamingPaginationQuery.graphql";
 export type usePaginationFragmentTestUserFragmentWithStreaming$data = {
   readonly friends: ?{
     readonly edges: ?ReadonlyArray<?{
