@@ -995,22 +995,22 @@ type JestDoneFn = {
 
 /** Runs this function after every test inside this context */
 declare function afterEach(
-  fn: (done: JestDoneFn) => ?Promise<unknown>,
+  fn: (done: JestDoneFn) => void | Promise<unknown>,
   timeout?: number,
 ): void;
 /** Runs this function before every test inside this context */
 declare function beforeEach(
-  fn: (done: JestDoneFn) => ?Promise<unknown>,
+  fn: (done: JestDoneFn) => void | Promise<unknown>,
   timeout?: number,
 ): void;
 /** Runs this function after all tests have finished inside this context */
 declare function afterAll(
-  fn: (done: JestDoneFn) => ?Promise<unknown>,
+  fn: (done: JestDoneFn) => void | Promise<unknown>,
   timeout?: number,
 ): void;
 /** Runs this function before any tests have started inside this context */
 declare function beforeAll(
-  fn: (done: JestDoneFn) => ?Promise<unknown>,
+  fn: (done: JestDoneFn) => void | Promise<unknown>,
   timeout?: number,
 ): void;
 
@@ -1134,7 +1134,7 @@ declare var it: {
 
 declare function fit(
   name: JestTestName,
-  fn: (done: JestDoneFn) => ?Promise<unknown>,
+  fn: (done: JestDoneFn) => void | Promise<unknown>,
   timeout?: number,
 ): void;
 /** An individual test unit */

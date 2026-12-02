@@ -165,7 +165,7 @@ pub fn content_is_different(path: &Path, content: &[u8]) -> io::Result<bool> {
 
 pub fn hash_is_different(file_hash: String, content: &[u8]) -> io::Result<bool> {
     let hasher = Sha1::new_with_prefix(content);
-    let content_hash = format!("{:x}", hasher.finalize());
+    let content_hash = hex::encode(hasher.finalize());
     Ok(file_hash != content_hash)
 }
 
