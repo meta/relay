@@ -2,7 +2,8 @@
   "root": "..",
   "name": "tests",
   "sources": {
-    "packages": "tests"
+    "packages": "tests",
+    "packages/react-relay/relay-hooks/rsc/__tests__/useClient": "useClientProviders"
   },
   "excludes": [
     "**/node_modules/**"
@@ -60,7 +61,7 @@
         "no_inline": {
           "kind": "enabled"
         },
-"relay_resolver_enable_interface_output_type": {
+        "relay_resolver_enable_interface_output_type": {
           "kind": "enabled"
         },
         "enable_exec_time_resolvers_directive": true,
@@ -81,6 +82,27 @@
         "name": "TestResolverContextType",
         "path": "packages/relay-runtime/mutations/__tests__/TestResolverContextType"
       },
+      "eagerEsModules": false
+    },
+    "useClientProviders": {
+      "enumModuleSuffix": null,
+      "schema": "packages/relay-test-utils-internal/testschema.graphql",
+      "jsModuleFormat": "commonjs",
+      "moduleImportConfig": {
+        "dynamicModuleProvider": {
+          "mode": "Custom",
+          "statement": "() => require('<$module>')"
+        },
+        "operationModuleProvider": {
+          "mode": "Custom",
+          "statement": "require('../../RelayHandoffModuleProviders').operation('<$module>', () => require('<$module>'))"
+        },
+        "surface": "all"
+      },
+      "featureFlags": {
+        "enable_relay_rsc": true
+      },
+      "language": "flow",
       "eagerEsModules": false
     }
   },
