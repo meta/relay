@@ -223,6 +223,7 @@ pub fn build_request_params(operation: &OperationDefinition) -> RequestParameter
         id: None,
         server_variables: None,
         text: None,
+        cache_id: None,
     }
 }
 
@@ -3400,7 +3401,12 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         // Construct metadata object
         let mut params_object = vec![];
 
-        if let Some(text) = &request_parameters.text {
+        if let Some(cache_id) = request_parameters.cache_id {
+            params_object.push(ObjectEntry {
+                key: CODEGEN_CONSTANTS.cache_id,
+                value: Primitive::RawString(cache_id),
+            });
+        } else if let Some(text) = &request_parameters.text {
             params_object.push(ObjectEntry {
                 key: CODEGEN_CONSTANTS.cache_id,
                 value: Primitive::RawString(md5(text)),
