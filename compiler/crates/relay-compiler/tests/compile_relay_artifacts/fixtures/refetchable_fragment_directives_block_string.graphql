@@ -1,0 +1,7 @@
+fragment refetchableFragmentDirectivesBlockString on Node
+@refetchable(
+  queryName: "refetchableFragmentDirectivesBlockStringQuery"
+  directives: ["""@vulture(name: "a \" b")"""]
+) {
+  id
+}
