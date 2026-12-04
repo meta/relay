@@ -863,7 +863,7 @@ class RelayReader {
         // unused rootFragments. Thus we skip passing the logger here for now.
         null,
         this._resolverCache,
-        undefined,
+        this._resolverContext,
       );
 
       return {
@@ -2795,7 +2795,7 @@ class RelayReaderOptimized {
         // unused rootFragments. Thus we skip passing the logger here for now.
         null,
         this._resolverCache,
-        undefined,
+        this._resolverContext,
       );
 
       return {
