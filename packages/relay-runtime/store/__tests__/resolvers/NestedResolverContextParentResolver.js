@@ -22,7 +22,7 @@ const {readFragment} = require('relay-runtime/store/ResolverFragments');
  */
 function nested_context_parent(
   rootKey: NestedResolverContextParentResolver$key,
-): string | null | void {
+): ?string {
   const data = readFragment(
     graphql`
       fragment NestedResolverContextParentResolver on Query {
