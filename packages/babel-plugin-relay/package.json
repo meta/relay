@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
-    "prettier": "3.10.0"
+    "prettier": "3.10.2"
   },
   "resolutions": {
     "@babel/traverse": "^7.23.2"
