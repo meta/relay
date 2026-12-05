@@ -45,6 +45,7 @@ use super::content_section::GenericSection;
 use crate::config::Config;
 use crate::config::ProjectConfig;
 
+#[allow(clippy::too_many_arguments)]
 pub fn generate_preloadable_query_parameters(
     config: &Config,
     project_config: &ProjectConfig,
@@ -53,11 +54,13 @@ pub fn generate_preloadable_query_parameters(
     normalization_operation: &OperationDefinition,
     query_id: Option<&QueryID>,
     server_variables: Option<&[StringKey]>,
+    cache_id: Option<String>,
 ) -> Result<Vec<u8>, FmtError> {
     let mut request_parameters = build_request_params(normalization_operation);
     let query_id = query_id.cloned();
     request_parameters.id = query_id.as_ref();
     request_parameters.server_variables = server_variables;
+    request_parameters.cache_id = cache_id;
 
     let mut content_sections = ContentSections::default();
 

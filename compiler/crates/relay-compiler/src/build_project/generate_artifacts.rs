@@ -23,6 +23,7 @@ use intern::string_key::StringKey;
 use rayon::prelude::*;
 use relay_codegen::EXEC_TIME_RESOLVERS;
 use relay_codegen::QueryID;
+use relay_codegen::md5;
 use relay_codegen::print_module_provider;
 use relay_codegen::resolve_module_import_name;
 use relay_codegen::resolve_normalization_import;
@@ -394,6 +395,17 @@ pub fn generate_preloadable_query_parameters_artifact(
         ),
     };
 
+    // Use the same cacheID as the operation artifact, which hashes the text it includes.
+    let cache_id = text
+        .filter(|_| {
+            query_id.is_some()
+                && project_config
+                    .persist
+                    .as_ref()
+                    .is_some_and(|config| config.include_query_text())
+        })
+        .map(md5);
+
     let artifact_name = normalization.name.item.0.to_string() + "$parameters";
 
     Artifact {
@@ -403,6 +415,7 @@ pub fn generate_preloadable_query_parameters_artifact(
             normalization_operation: Arc::clone(normalization),
             query_id,
             server_variables: server_variables.map(<[StringKey]>::to_vec),
+            cache_id,
         },
         source_file,
     }
