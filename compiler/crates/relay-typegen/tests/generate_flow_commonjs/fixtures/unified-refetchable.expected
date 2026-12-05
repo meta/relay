@@ -1,0 +1,43 @@
+==================================== INPUT ====================================
+fragment CommonJSRefetchableFragment on Node
+  @refetchable(queryName: "CommonJSRefetchableFragmentQuery") {
+  id
+  ... on User {
+    name
+  }
+}
+==================================== OUTPUT ===================================
+import type { FragmentType } from "relay-runtime";
+import type { CommonJSRefetchableFragment$fragmentType } from "./CommonJSRefetchableFragment.graphql";
+export type CommonJSRefetchableFragmentQuery$variables = {
+  id: string,
+};
+export type CommonJSRefetchableFragmentQuery$data = {
+  readonly node: ?{
+    readonly $fragmentSpreads: CommonJSRefetchableFragment$fragmentType,
+  },
+};
+export type CommonJSRefetchableFragmentQuery = {
+  response: CommonJSRefetchableFragmentQuery$data,
+  variables: CommonJSRefetchableFragmentQuery$variables,
+};
+-------------------------------------------------------------------------------
+import type { FragmentType } from "relay-runtime";
+declare export opaque type CommonJSRefetchableFragment$fragmentType: FragmentType;
+import type { CommonJSRefetchableFragmentQuery$variables } from "./CommonJSRefetchableFragmentQuery.graphql";
+export type CommonJSRefetchableFragment$data = {
+  readonly __typename: "User",
+  readonly id: string,
+  readonly name: ?string,
+  readonly $fragmentType: CommonJSRefetchableFragment$fragmentType,
+} | {
+  // This will never be '%other', but we need some
+  // value in case none of the concrete values match.
+  readonly __typename: "%other",
+  readonly $fragmentType: CommonJSRefetchableFragment$fragmentType,
+};
+export type CommonJSRefetchableFragment$key = {
+  readonly $data?: CommonJSRefetchableFragment$data,
+  readonly $fragmentSpreads: CommonJSRefetchableFragment$fragmentType,
+  ...
+};

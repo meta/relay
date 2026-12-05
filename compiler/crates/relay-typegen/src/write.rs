@@ -889,7 +889,20 @@ pub(crate) fn write_fragment_type_exports_section(
                         &format!("./{}.graphql", refetchable_metadata.operation_name),
                     )?;
                 } else {
-                    writer.write_any_type_definition(&variables_name)?;
+                    let project_config = typegen_context.project_config;
+                    let import_path = project_config.js_module_import_identifier(
+                        &project_config.artifact_path_for_definition(
+                            typegen_context.definition_source_location,
+                        ),
+                        &project_config.create_path_for_artifact(
+                            fragment_definition.name.location.source_location(),
+                            refetchable_metadata.operation_name.to_string(),
+                        ),
+                    );
+                    writer.write_import_fragment_type(
+                        &[&variables_name],
+                        &format!("./{import_path}.graphql"),
+                    )?;
                 }
             }
             JsModuleFormat::Haste => {
