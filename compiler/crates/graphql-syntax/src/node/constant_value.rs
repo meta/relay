@@ -9,6 +9,8 @@ use core::fmt;
 
 use common::Named;
 use common::Span;
+use intern::Lookup;
+use intern::string_key::Intern;
 use intern::string_key::StringKey;
 
 use super::primitive::*;
@@ -225,6 +227,50 @@ impl fmt::Display for StringNode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_fmt(format_args!("{}", self.value))
     }
+}
+
+impl StringNode {
+    /// The value escaped as in a regular string literal.
+    pub fn escaped_value(&self) -> StringKey {
+        if self.token.kind != TokenKind::BlockStringLiteral {
+            return self.value;
+        }
+        let mut escaped = String::with_capacity(self.value.lookup().len());
+        for char in self.value.lookup().replace("\\\"\"\"", "\"\"\"").chars() {
+            match char {
+                '\\' => escaped.push_str("\\\\"),
+                '"' => escaped.push_str("\\\""),
+                '\n' => escaped.push_str("\\n"),
+                '\r' => escaped.push_str("\\r"),
+                _ => escaped.push(char),
+            }
+        }
+        escaped.intern()
+    }
+}
+
+/// Unescapes the value of a regular string literal.
+pub fn unescape_string_value(value: &str) -> String {
+    let mut unescaped = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(char) = chars.next() {
+        if char != '\\' {
+            unescaped.push(char);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => unescaped.push('\n'),
+            Some('r') => unescaped.push('\r'),
+            Some('t') => unescaped.push('\t'),
+            Some(next @ ('"' | '\\' | '/')) => unescaped.push(next),
+            Some(next) => {
+                unescaped.push('\\');
+                unescaped.push(next);
+            }
+            None => unescaped.push('\\'),
+        }
+    }
+    unescaped
 }
 
 #[derive(
