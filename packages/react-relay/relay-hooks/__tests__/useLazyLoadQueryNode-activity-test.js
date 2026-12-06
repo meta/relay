@@ -434,3 +434,81 @@ it('does not dispose the temporary retain when hiding before committing', async 
   const data = environment.lookup(query.fragment).data;
   expectToBeRendered(renderFn, data);
 });
+
+async function renderInStrictMode(
+  env: RelayMockEnvironment,
+  children: React.Node,
+) {
+  let instance;
+  await ReactTestingLibrary.act(() => {
+    instance = ReactTestingLibrary.render(
+      <React.StrictMode>
+        <RelayEnvironmentProvider environment={env}>
+          <React.Suspense fallback="Fallback">{children}</React.Suspense>
+        </RelayEnvironmentProvider>
+      </React.StrictMode>,
+    );
+  });
+  invariant(instance != null, 'Expected component to render');
+  return instance;
+}
+
+async function resolveUser(name: string) {
+  await ReactTestingLibrary.act(() => {
+    environment.mock.resolve(gqlQuery, {
+      data: {
+        node: {
+          __typename: 'User',
+          id: '1',
+          name,
+        },
+      },
+    });
+  });
+  await ReactTestingLibrary.act(() => {
+    jest.runAllImmediates();
+  });
+}
+
+it('refetches a network-only query once, not in a loop, under StrictMode', async () => {
+  const instance = await renderInStrictMode(
+    environment,
+    <Container variables={variables} />,
+  );
+
+  expect(instance.asFragment().textContent).toEqual('Fallback');
+  expectToHaveFetched(environment, query);
+  environment.execute.mockClear();
+
+  // StrictMode re-runs the effects on mount, which forces one refetch as it
+  // does for fast refresh.
+  await resolveUser('Bob');
+  expectToHaveFetched(environment, query);
+  environment.execute.mockClear();
+
+  // Revealing the refetched content re-runs the effects again, which must not
+  // force another refetch.
+  await resolveUser('Bobby');
+  expect(environment.execute).not.toBeCalled();
+  expect(instance.asFragment().textContent).toEqual('Bobby');
+});
+
+it('refetches a network-only query again when revealed by an <Activity> after a forced refetch', async () => {
+  const instance = await renderInStrictMode(
+    environment,
+    <Container variables={variables} />,
+  );
+  await resolveUser('Bob');
+  await resolveUser('Bobby');
+  expect(instance.asFragment().textContent).toEqual('Bobby');
+  environment.execute.mockClear();
+
+  await ReactTestingLibrary.act(() => {
+    setMode('hidden');
+  });
+  await ReactTestingLibrary.act(() => {
+    setMode('visible');
+  });
+
+  expectToHaveFetched(environment, query);
+});
