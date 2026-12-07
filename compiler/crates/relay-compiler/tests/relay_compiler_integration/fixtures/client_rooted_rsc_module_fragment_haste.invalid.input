@@ -1,0 +1,66 @@
+//- src/Page.ts
+
+// Without module providers for `@module` (Haste, with providers only for
+// Resolvers), a client-rooted operation cannot read a Relay RSC field inside an
+// `@module` fragment yet: the client would load the fragment's normalization by
+// the name the response holds.
+graphql`query PageQuery {
+  me {
+    nameRenderer @match {
+      ...PlainRenderer_renderer @module(name: "PlainRenderer.react")
+    }
+  }
+}`
+
+//- src/PlainRenderer.ts
+
+graphql`fragment PlainRenderer_renderer on PlainUserNameRenderer {
+  panel: rscPanel
+}`
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField PlainUserNameRenderer.rscPanel: RelayRscValue
+ * @rootFragment RscPanel_renderer
+ */
+graphql`fragment RscPanel_renderer on PlainUserNameRenderer @server {
+  plaintext
+}`
+
+export function RscPanel() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "jsModuleFormat": "haste",
+  "moduleImportConfig": {
+    "dynamicModuleProvider": {"mode": "JSResource"},
+    "surface": "resolvers"
+  },
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+scalar JSDependency
+
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  nameRenderer(supported: [String!]): UserNameRenderer
+}
+
+union UserNameRenderer = PlainUserNameRenderer
+
+type PlainUserNameRenderer {
+  plaintext: String
+  js(module: String!, id: String): JSDependency
+}

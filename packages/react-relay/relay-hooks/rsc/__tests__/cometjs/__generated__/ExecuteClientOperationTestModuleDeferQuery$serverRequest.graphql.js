@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<fde43917110eeffd8d810b665463a92f>>
+ * @generated SignedSource<<495e3c05ae0f74a7c5228f3bcbd7d376>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -117,6 +117,7 @@ return {
             "args": null,
             "fragment": require('./ExecuteClientOperationTestValue$normalization.graphql'),
             "kind": "FragmentSpread",
+            "skipCopy": true,
             "rscIdentityArgs": null,
             "rscRenderID": "rsc-render:v2:31:ExecuteClientOperationTestValue:81:react-relay/relay-hooks/rsc/__tests__/cometjs/ExecuteClientOperationTestResolvers:17:clientRootedValue"
           },

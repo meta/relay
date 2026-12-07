@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<54f2bd89710d011b1e81cd1bf0596c1b>>
+ * @generated SignedSource<<c77f1de52d9b4953c8402392c7dadf74>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -51,6 +51,7 @@ return {
       ],
       "fragment": require('./RelayRscRootFragmentInstancesTestBadge_user_rsc3dd921b4$normalization.graphql'),
       "kind": "FragmentSpread",
+      "skipCopy": true,
       "rscIdentityArgs": (v1/*:: as any*/),
       "rscRenderID": "rsc-render:v2:43:RelayRscRootFragmentInstancesTestBadge_user:88:react-relay/relay-hooks/rsc/__tests__/cometjs/RelayRscRootFragmentInstancesTestResolvers:26:RootFragmentInstancesBadge"
     },

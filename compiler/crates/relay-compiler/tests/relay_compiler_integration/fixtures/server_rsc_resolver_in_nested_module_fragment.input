@@ -1,7 +1,10 @@
 //- src/Page.js
 
-// A fragment selected with `@module` cannot reach a Relay RSC field, even in a
-// client fragment that a server query hands off.
+// A handed-off `@module` fragment selects provider-backed `@module` data of its
+// own, whose fragment reaches a Relay RSC field: the client fragment's
+// `$moduleProviders.client` module also exports the nested branch's providers,
+// by its document and fragment, and both operation providers load
+// `$handoffNormalization`.
 graphql`query ServerRscModuleQuery @server {
   me {
     ...ClientRenderer_user @alias(as: "renderer")
@@ -12,23 +15,29 @@ graphql`query ServerRscModuleQuery @server {
 
 graphql`fragment ClientRenderer_user on User {
   nameRenderer @match {
-    ...ClientRenderer_plainRenderer @module(name: "PlainRenderer.react")
+    ...ClientRenderer_plainRenderer @module(name: "./PlainRenderer")
   }
 }`
 
 graphql`fragment ClientRenderer_plainRenderer on PlainUserNameRenderer {
   plaintext
+  badge @match {
+    ...ClientRenderer_badge @module(name: "./Badge")
+  }
+}`
+
+graphql`fragment ClientRenderer_badge on FancyBadge {
   panel: rscPanel
 }`
 
 //- src/RscPanel.js
 
 /**
- * @relayField PlainUserNameRenderer.rscPanel: RelayRscValue
- * @rootFragment RscPanel_renderer
+ * @relayField FancyBadge.rscPanel: RelayRscValue
+ * @rootFragment RscPanel_badge
  */
-graphql`fragment RscPanel_renderer on PlainUserNameRenderer @server {
-  plaintext
+graphql`fragment RscPanel_badge on FancyBadge @server {
+  label
 }`
 
 export function RscPanel() {}
@@ -64,5 +73,13 @@ union UserNameRenderer = PlainUserNameRenderer
 
 type PlainUserNameRenderer {
   plaintext: String
+  badge(supported: [String!]): Badge
+  js(module: String!, id: String): JSDependency
+}
+
+union Badge = FancyBadge
+
+type FancyBadge {
+  label: String
   js(module: String!, id: String): JSDependency
 }

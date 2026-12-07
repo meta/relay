@@ -54,6 +54,12 @@ export type ServerHandoff = {
     readonly moduleProviders?: {readonly [name: string]: unknown},
     readonly rootVariables?: ReadonlyArray<string>,
   }>,
+  // Without module providers, the client-safe normalization of each `@module`
+  // operation whose fragment reaches an RSC field, by the name a record holds:
+  // what the handoff sends the client for it.
+  readonly moduleNormalizations?: {
+    readonly [reference: string]: NormalizationSplitOperation,
+  },
   // The RSC fields the operation reaches, which an `rsc` handle writes.
   readonly rsc?: ReadonlyArray<RscFieldDescriptor>,
   readonly serverValues?: ReadonlyArray<ServerValueDescriptor>,

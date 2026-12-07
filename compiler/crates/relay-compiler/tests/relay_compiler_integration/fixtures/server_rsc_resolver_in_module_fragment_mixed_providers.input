@@ -1,0 +1,104 @@
+//- src/Page.js
+
+// A handed-off `@module` fragment without module providers selects
+// provider-backed `@module` data of its own: the inner `@module` is on a Relay
+// Resolver model, which gets providers when they are configured only for
+// Resolvers. The client fragment's `$moduleProviders.client` module exports the
+// nested branch's providers, and `moduleNormalizations` maps the outer one.
+graphql`query PageQuery @server {
+  me {
+    ...ClientRenderer_user @alias(as: "renderer")
+  }
+}`
+
+//- src/ClientRenderer.js
+
+graphql`fragment ClientRenderer_user on User {
+  nameRenderer @match {
+    ...ClientRenderer_plainRenderer @module(name: "PlainRenderer.react")
+  }
+}`
+
+graphql`fragment ClientRenderer_plainRenderer on PlainUserNameRenderer {
+  plaintext
+  panel: rscPanel
+  clientBadge {
+    ...ClientRenderer_clientBadge @module(name: "ClientBadge.react")
+  }
+}`
+
+graphql`fragment ClientRenderer_clientBadge on ClientBadge {
+  label
+}`
+
+//- src/RscPanel.js
+
+/**
+ * @relayField PlainUserNameRenderer.rscPanel: RelayRscValue
+ * @rootFragment RscPanel_renderer
+ */
+graphql`fragment RscPanel_renderer on PlainUserNameRenderer @server {
+  plaintext
+}`
+
+export function RscPanel() {}
+
+//- src/ClientBadgeResolvers.js
+
+/**
+ * @relayType ClientBadge implements IBadge
+ */
+
+/**
+ * @relayField ClientBadge.label: String
+ */
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "haste",
+      "moduleImportConfig": {
+        "dynamicModuleProvider": {"mode": "JSResource"},
+        "surface": "resolvers"
+      },
+      "schemaExtensions": ["schema-extensions"],
+      "featureFlags": {
+        "enable_relay_rsc": true,
+        "relay_resolver_enable_interface_output_type": { "kind": "enabled" }
+      }
+    }
+  }
+}
+
+//- schema.graphql
+scalar JSDependency
+
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  nameRenderer(supported: [String!]): UserNameRenderer
+}
+
+union UserNameRenderer = PlainUserNameRenderer
+
+type PlainUserNameRenderer {
+  plaintext: String
+  js(module: String!, id: String): JSDependency
+}
+
+//- schema-extensions/extension.graphql
+interface IBadge {
+  id: ID!
+  label: String
+}
+
+extend type PlainUserNameRenderer {
+  clientBadge: IBadge
+}

@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<e7dd77670bcb1adedbd5019f760f77ce>>
+ * @generated SignedSource<<735d988d85e00b197ad21fae1041dbe1>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -102,6 +102,7 @@ return {
             "args": null,
             "fragment": require('./RelayRscRootVariablesTestProvidedPanel_user$normalization.graphql'),
             "kind": "FragmentSpread",
+            "skipCopy": true,
             "rscIdentityArgs": null,
             "rscRenderID": "rsc-render:v2:43:RelayRscRootVariablesTestProvidedPanel_user:80:react-relay/relay-hooks/rsc/__tests__/cometjs/RelayRscRootVariablesTestResolvers:26:RootVariablesProvidedPanel"
           },

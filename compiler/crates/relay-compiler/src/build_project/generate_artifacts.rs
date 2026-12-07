@@ -41,6 +41,8 @@ use relay_transforms::ServerOperationClientFragment;
 use relay_transforms::ServerOperationHandoffMetadata;
 use relay_transforms::SplitOperationMetadata;
 use relay_transforms::UPDATABLE_DIRECTIVE;
+use relay_transforms::get_normalization_operation_name;
+use relay_transforms::handoff_normalization_name;
 
 pub use super::artifact_content::ArtifactContent;
 use super::build_ir::SourceHashes;
@@ -353,10 +355,17 @@ fn generate_module_providers(project_config: &ProjectConfig, programs: &Programs
                     branch.module_source_location,
                     component_provider,
                 );
+                let operation = OperationDefinitionName(
+                    get_normalization_operation_name(branch.fragment_name.0).intern(),
+                );
                 let operation = resolve_normalization_import(
                     project_config,
                     &path,
-                    branch.fragment_name,
+                    if branch.handoff {
+                        handoff_normalization_name(operation)
+                    } else {
+                        operation
+                    },
                     branch.fragment_location.source_location(),
                     operation_provider,
                 );

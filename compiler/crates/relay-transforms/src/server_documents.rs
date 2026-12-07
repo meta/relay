@@ -811,25 +811,12 @@ impl IncrementalSelectionFinder<'_> {
                         .merge(self.find(&field.selections, context, owned)),
                     Selection::InlineFragment(fragment) => {
                         let mut facts = self.find(&fragment.selections, context, owned);
-                        // A separate unsupported shape: the client's operation
-                        // loader loads an `@module` branch. Lift this only
-                        // once that path executes server fields; client-rooted
-                        // support alone does not enable it. `RscFacts::rsc`
-                        // serves this check and the one for operations.
+                        // A client `@module` branch's RSC fields are reached
+                        // through its `@match` field: the branch's split
+                        // operation gets a client-safe normalization.
                         if let Some(module) = ModuleMetadata::find(&fragment.directives) {
-                            let branch = self.find_fragment(module.fragment_name, Context::Client);
-                            if context == Context::Client
-                                && let Some(field_location) = branch.rsc
-                            {
-                                let message = ValidationMessage::ModuleFragmentReachesRscField {
-                                    fragment_name: module.fragment_name,
-                                };
-                                self.errors.push(
-                                    Diagnostic::error(message, module.location)
-                                        .annotate("the Relay RSC field", field_location),
-                                );
-                            }
-                            facts = facts.merge(branch);
+                            facts = facts
+                                .merge(self.find_fragment(module.fragment_name, Context::Client));
                         }
                         facts
                     }
@@ -1096,11 +1083,6 @@ enum ValidationMessage {
     )]
     RefetchQueryReadsRscField {
         operation_name: OperationDefinitionName,
-        fragment_name: FragmentDefinitionName,
-    },
-
-    #[error("Fragment `{fragment_name}` selected with `@module` cannot reach a Relay RSC field.")]
-    ModuleFragmentReachesRscField {
         fragment_name: FragmentDefinitionName,
     },
 

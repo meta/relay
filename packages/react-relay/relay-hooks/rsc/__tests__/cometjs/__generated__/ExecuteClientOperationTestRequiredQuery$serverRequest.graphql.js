@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<4cc6155487c516832a53aeb92f883d6d>>
+ * @generated SignedSource<<bf560daf7ee04ef5790e03300ed558c4>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -111,6 +111,7 @@ return {
             "args": null,
             "fragment": require('./ExecuteClientOperationTestValue$normalization.graphql'),
             "kind": "FragmentSpread",
+            "skipCopy": true,
             "rscIdentityArgs": null,
             "rscRenderID": "rsc-render:v2:31:ExecuteClientOperationTestValue:81:react-relay/relay-hooks/rsc/__tests__/cometjs/ExecuteClientOperationTestResolvers:17:clientRootedValue"
           },
@@ -152,6 +153,7 @@ return {
             "args": null,
             "fragment": require('./ExecuteClientOperationTestPanel_user$normalization.graphql'),
             "kind": "FragmentSpread",
+            "skipCopy": true,
             "rscIdentityArgs": (v2/*:: as any*/),
             "rscRenderID": "rsc-render:v2:36:ExecuteClientOperationTestPanel_user:81:react-relay/relay-hooks/rsc/__tests__/cometjs/ExecuteClientOperationTestResolvers:17:ClientRootedPanel"
           },

@@ -51,6 +51,7 @@ use crate::RelayResolverMetadata;
 use crate::RscSeamMetadata;
 use crate::SERVER_DIRECTIVE;
 use crate::SplitOperationMetadata;
+use crate::get_normalization_operation_name;
 use crate::rsc_resolver_fields::is_rsc_seam_field;
 use crate::rsc_seam_arguments;
 
@@ -61,6 +62,12 @@ pub struct ServerOperationHandoffMetadata {
     pub client_fragments: Vec<ServerOperationClientFragment>,
     /// The Relay RSC Resolver fields the operation selects.
     pub rsc_seams: Vec<RscSeamMetadata>,
+    /// The `@module` fragments without module providers (Haste, or providers
+    /// only for Resolvers) that the handoff reaches and that reach an RSC
+    /// field, at any depth: the client loads such a branch by the
+    /// normalization name its record holds, and gets the fragment's
+    /// `$handoffNormalization` under that name.
+    pub handoff_modules: Vec<WithLocation<FragmentDefinitionName>>,
 }
 associated_data_impl!(ServerOperationHandoffMetadata);
 
@@ -94,6 +101,9 @@ pub struct ModuleProviderBranch {
     pub fragment_location: Location,
     pub module_name: StringKey,
     pub module_source_location: SourceLocationKey,
+    /// The fragment reaches an RSC field: the operation provider loads its
+    /// `$handoffNormalization`.
+    pub handoff: bool,
 }
 
 impl ModuleProviderBranch {
@@ -122,6 +132,22 @@ impl ModuleProviderBranch {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct HandoffRscSeamMetadata;
 associated_data_impl!(HandoffRscSeamMetadata);
+
+/// Marks a `@module` selection in a client-safe normalization whose fragment
+/// reaches an RSC field: the client loads the fragment's
+/// `$handoffNormalization`, not its normalization, which only the server
+/// reads.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct HandoffModuleMetadata;
+associated_data_impl!(HandoffModuleMetadata);
+
+/// The client-safe normalization of a split operation that reaches an RSC
+/// field.
+pub fn handoff_normalization_name(name: OperationDefinitionName) -> OperationDefinitionName {
+    let name = name.0.lookup();
+    let base = name.strip_suffix("$normalization").unwrap_or(name);
+    OperationDefinitionName(format!("{base}$handoffNormalization").intern())
+}
 
 /// On a client-rooted operation that reads RSC fields, the full
 /// request the server executes. The operation itself keeps the client-safe
@@ -257,12 +283,27 @@ pub(crate) fn generate_server_operation_handoffs(
             let mut transform = HandoffSeams {
                 documents: &mut nested,
                 unsafe_location: None,
+                handoff_modules: Vec::new(),
             };
             let selections = transform.transform_selections(&operation.selections);
+            let unsafe_location = transform.unsafe_location;
+            let marked = transform.handoff_modules;
+            if let Some(module) = reachable_handoff_modules(&mut nested, marked)
+                .into_iter()
+                .find(|module| !has_module_providers(module_import_config, module))
+            {
+                errors.push(Diagnostic::error(
+                    ValidationMessage::ClientRootedModuleRscField {
+                        operation_name: operation.name.item,
+                    },
+                    module.location,
+                ));
+                continue;
+            }
             // The client-safe normalization replaces every field it reaches;
             // one reached through a separate normalization artifact cannot
             // be replaced, so the operation is rejected.
-            match (transform.unsafe_location, selections) {
+            match (unsafe_location, selections) {
                 (None, TransformedValue::Replace(selections)) => {
                     safe_selections.insert(operation.name.item, selections);
                 }
@@ -280,10 +321,9 @@ pub(crate) fn generate_server_operation_handoffs(
 
         collector.client_fragments.sort_unstable();
         collector.client_fragments.dedup();
+        let mut handoff_modules = Vec::new();
         for client_fragment in &mut collector.client_fragments {
-            // A handoff normalization keeps its boundary normalization's
-            // `@module` selections; only its RSC fields, which have none, differ.
-            let module_normalization = client_fragment.client_normalization_operation;
+            let boundary_normalization = client_fragment.client_normalization_operation;
             let normalization = match nested.handoff(client_fragment.client_normalization_operation)
             {
                 Some(Ok(handoff)) => {
@@ -308,26 +348,50 @@ pub(crate) fn generate_server_operation_handoffs(
                 client_fragment,
                 normalization,
             );
-            let mut branches: Vec<_> =
-                module_branches(&indexed_program, module_normalization, module_import_config)
+            let selections = match normalization {
+                Some(handoff) => Some(handoff.selections.clone()),
+                None => indexed_program
+                    .operation(boundary_normalization)
+                    .map(|operation| operation.selections.clone()),
+            };
+            let branches = selections.map_or_else(Vec::new, |selections| {
+                all_module_branches(&mut nested, &selections)
+            });
+            let mut providers: Vec<_> = branches
+                .iter()
+                .filter(|(module, _)| has_module_providers(module_import_config, module))
+                .map(|(module, handoff)| ModuleProviderBranch {
+                    document_name: module.key,
+                    fragment_name: module.fragment_name,
+                    fragment_location: module.fragment_source_location,
+                    module_name: module.module_name,
+                    module_source_location: module.module_source_location,
+                    handoff: *handoff,
+                })
+                .collect();
+            providers.sort_unstable();
+            providers.dedup();
+            client_fragment.module_providers = providers;
+            handoff_modules.extend(
+                branches
                     .into_iter()
-                    .map(|module| ModuleProviderBranch {
-                        document_name: module.key,
-                        fragment_name: module.fragment_name,
-                        fragment_location: module.fragment_source_location,
-                        module_name: module.module_name,
-                        module_source_location: module.module_source_location,
-                    })
-                    .collect();
-            branches.sort_unstable();
-            branches.dedup();
-            client_fragment.module_providers = branches;
+                    .filter(|(_, handoff)| *handoff)
+                    .map(|(module, _)| module),
+            );
         }
+        let reachable = reachable_handoff_modules(&mut nested, handoff_modules);
+        let mut handoff_modules: Vec<_> = reachable
+            .iter()
+            .filter(|module| !has_module_providers(module_import_config, module))
+            .map(|module| WithLocation::new(module.fragment_source_location, module.fragment_name))
+            .collect();
+        handoff_modules.sort_unstable_by_key(|module| module.item);
         handoffs.insert(
             operation.name.item,
             ServerOperationHandoffMetadata {
                 client_fragments: collector.client_fragments,
                 rsc_seams: collector.rsc_seams,
+                handoff_modules,
             },
         );
     }
@@ -451,32 +515,88 @@ pub(crate) fn attach_client_rooted_server_requests(program: &Program) -> Program
     next_program
 }
 
-/// The `@module` selections with module providers in an artifact's
-/// normalization, which inlines every fragment it spreads but a `@no_inline`
-/// one (its own artifact) and an RSC field's root fragment.
-fn module_branches(
-    program: &IndexedProgram<'_>,
-    name: OperationDefinitionName,
-    config: &ModuleImportConfig,
-) -> Vec<ModuleMetadata> {
-    let Some(operation) = program.operation(name) else {
-        return Vec::new();
-    };
+/// The `@module` selections in an artifact's normalization, which inlines
+/// every fragment it spreads but a `@no_inline` one (its own artifact) and an
+/// RSC field's root fragment, each with whether its fragment reaches an RSC
+/// field (`HandoffModuleMetadata`).
+fn module_branches(program: &Program, selections: &[Selection]) -> Vec<(ModuleMetadata, bool)> {
     let mut finder = BranchFinder {
         program,
-        config,
         visited_fragments: FxHashSet::default(),
         branches: Vec::new(),
     };
-    finder.visit_selections(&operation.selections);
+    finder.visit_selections(selections);
     finder.branches
+}
+
+/// As codegen decides whether a `ModuleImport` gets providers.
+fn has_module_providers(config: &ModuleImportConfig, module: &ModuleMetadata) -> bool {
+    config.dynamic_module_provider.is_some()
+        && (config.surface != Some(Surface::Resolvers) || module.read_time_resolvers)
+}
+
+/// `modules` (`@module` selections marked with `HandoffModuleMetadata`) and
+/// the ones their fragments' `$handoffNormalization`s mark in turn, each once.
+fn reachable_handoff_modules(
+    nested: &mut NestedDocuments<'_>,
+    mut pending: Vec<ModuleMetadata>,
+) -> Vec<ModuleMetadata> {
+    let program = nested.program;
+    let mut found = FxHashSet::default();
+    let mut modules = Vec::new();
+    while let Some(module) = pending.pop() {
+        if !found.insert(module.fragment_name) {
+            continue;
+        }
+        if let Some(Ok(handoff)) = nested.handoff(module_normalization_name(&module)) {
+            pending.extend(
+                module_branches(program, &handoff.selections)
+                    .into_iter()
+                    .filter(|(_, handoff)| *handoff)
+                    .map(|(module, _)| module),
+            );
+        }
+        modules.push(module);
+    }
+    modules
+}
+
+/// The `@module` branches `selections` reach and, at any depth, the ones each
+/// branch's own split operation selects (its `$handoffNormalization` if
+/// marked), each once.
+fn all_module_branches(
+    nested: &mut NestedDocuments<'_>,
+    selections: &[Selection],
+) -> Vec<(ModuleMetadata, bool)> {
+    let program = nested.program;
+    let mut pending = module_branches(program, selections);
+    let mut found = FxHashSet::default();
+    let mut branches = Vec::new();
+    while let Some((module, handoff)) = pending.pop() {
+        if !found.insert((module.key, module.fragment_name)) {
+            continue;
+        }
+        let name = module_normalization_name(&module);
+        if handoff {
+            if let Some(Ok(operation)) = nested.handoff(name) {
+                pending.extend(module_branches(program, &operation.selections));
+            }
+        } else if let Some(operation) = program.operation(name) {
+            pending.extend(module_branches(program, &operation.selections));
+        }
+        branches.push((module, handoff));
+    }
+    branches
+}
+
+fn module_normalization_name(module: &ModuleMetadata) -> OperationDefinitionName {
+    OperationDefinitionName(get_normalization_operation_name(module.fragment_name.0).intern())
 }
 
 struct BranchFinder<'program> {
     program: &'program Program,
-    config: &'program ModuleImportConfig,
     visited_fragments: FxHashSet<FragmentDefinitionName>,
-    branches: Vec<ModuleMetadata>,
+    branches: Vec<(ModuleMetadata, bool)>,
 }
 
 impl Visitor for BranchFinder<'_> {
@@ -489,12 +609,8 @@ impl Visitor for BranchFinder<'_> {
         let Some(module) = ModuleMetadata::find(&fragment.directives) else {
             return self.default_visit_inline_fragment(fragment);
         };
-        // As codegen decides whether a `ModuleImport` gets providers.
-        if self.config.dynamic_module_provider.is_some()
-            && (self.config.surface != Some(Surface::Resolvers) || module.read_time_resolvers)
-        {
-            self.branches.push(module.clone());
-        }
+        let handoff = HandoffModuleMetadata::find(&fragment.directives).is_some();
+        self.branches.push((module.clone(), handoff));
     }
 
     fn visit_fragment_spread(&mut self, spread: &FragmentSpread) {
@@ -706,6 +822,8 @@ impl NestedDocuments<'_> {
         name: OperationDefinitionName,
     ) -> Option<&Result<OperationDefinition, Location>> {
         if !self.handoffs.contains_key(&name) {
+            // A `@module` cycle finds this placeholder.
+            self.handoffs.insert(name, None);
             let handoff = self.find_handoff(name);
             self.handoffs.insert(name, handoff);
         }
@@ -729,6 +847,7 @@ impl NestedDocuments<'_> {
         let mut transform = HandoffSeams {
             documents: self,
             unsafe_location: None,
+            handoff_modules: Vec::new(),
         };
         let selections = transform.transform_selections(&operation.selections);
         if let Some(location) = transform.unsafe_location {
@@ -737,13 +856,8 @@ impl NestedDocuments<'_> {
         let TransformedValue::Replace(selections) = selections else {
             return None;
         };
-        let base = name.0.lookup();
-        let base = base.strip_suffix("$normalization").unwrap_or(base);
         Some(Ok(OperationDefinition {
-            name: WithLocation::new(
-                operation.name.location,
-                OperationDefinitionName(format!("{base}$handoffNormalization").intern()),
-            ),
+            name: WithLocation::new(operation.name.location, handoff_normalization_name(name)),
             selections,
             ..operation.as_ref().clone()
         }))
@@ -758,12 +872,44 @@ impl NestedDocuments<'_> {
 struct HandoffSeams<'a, 'program> {
     documents: &'a mut NestedDocuments<'program>,
     unsafe_location: Option<Location>,
+    /// The `@module` selections marked with `HandoffModuleMetadata`.
+    handoff_modules: Vec<ModuleMetadata>,
 }
 
 impl Transformer<'_> for HandoffSeams<'_, '_> {
     const NAME: &'static str = "HandoffSeams";
     const VISIT_ARGUMENTS: bool = false;
     const VISIT_DIRECTIVES: bool = false;
+
+    // A `@module` branch's selections are in its fragment's split operation,
+    // which gets its own `$handoffNormalization` if it reaches an RSC field.
+    fn transform_inline_fragment(&mut self, fragment: &InlineFragment) -> Transformed<Selection> {
+        let Some(module) = ModuleMetadata::find(&fragment.directives) else {
+            return self.default_transform_inline_fragment(fragment);
+        };
+        let name = module_normalization_name(module);
+        let handoff = self
+            .documents
+            .handoff(name)
+            .map(|handoff| handoff.as_ref().map(|_| ()).map_err(|location| *location));
+        match handoff {
+            Some(Err(location)) => {
+                self.unsafe_location.get_or_insert(location);
+                return Transformed::Keep;
+            }
+            // A split operation whose handoff is being found (a `@module`
+            // cycle) is marked if it reaches an RSC field.
+            None if !self.documents.reaches_rsc_field(name) => return Transformed::Keep,
+            _ => {}
+        }
+        self.handoff_modules.push(module.clone());
+        let mut directives = fragment.directives.clone();
+        directives.push(HandoffModuleMetadata.into());
+        Transformed::Replace(Selection::InlineFragment(Arc::new(InlineFragment {
+            directives,
+            ..fragment.clone()
+        })))
+    }
 
     fn transform_fragment_spread(&mut self, spread: &FragmentSpread) -> Transformed<Selection> {
         let Some(seam) = RscSeamMetadata::find(&spread.directives) else {
@@ -1002,6 +1148,13 @@ enum ValidationMessage {
         "Client-rooted operation `{operation_name}` reaches a Relay RSC field through a fragment whose normalization is its own artifact (`@no_inline`, or a base project's), which Relay RSC does not support yet."
     )]
     ClientRootedRscFieldUnsupported {
+        operation_name: OperationDefinitionName,
+    },
+
+    #[error(
+        "Client-rooted operation `{operation_name}` reaches a Relay RSC field through this `@module` fragment, which has no module providers (`moduleImportConfig`): the client would load the fragment's normalization, which only the server reads, so Relay RSC does not support this yet."
+    )]
+    ClientRootedModuleRscField {
         operation_name: OperationDefinitionName,
     },
 }

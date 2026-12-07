@@ -103,6 +103,7 @@ export type NormalizationInlineFragment = {
 };
 
 export type NormalizationFragmentSpread = {
+  readonly skipCopy?: boolean,
   readonly kind: 'FragmentSpread',
   readonly fragment: NormalizationSplitOperation,
   readonly args?: ?ReadonlyArray<NormalizationArgument>,

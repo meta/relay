@@ -59,6 +59,7 @@ use relay_transforms::DIRECTIVE_SPLIT_OPERATION;
 use relay_transforms::DeferDirective;
 use relay_transforms::FragmentAliasMetadata;
 use relay_transforms::FragmentDataInjectionMode;
+use relay_transforms::HandoffModuleMetadata;
 use relay_transforms::HandoffRscSeamMetadata;
 use relay_transforms::INLINE_DIRECTIVE_NAME;
 use relay_transforms::INTERNAL_METADATA_DIRECTIVE;
@@ -87,6 +88,7 @@ use relay_transforms::generate_abstract_type_refinement_key;
 use relay_transforms::get_normalization_fragment_filename;
 use relay_transforms::get_normalization_operation_name;
 use relay_transforms::get_resolver_fragment_dependency_name;
+use relay_transforms::handoff_normalization_name;
 use relay_transforms::raw_text::get_raw_text_value;
 use relay_transforms::relay_resolvers::ResolverInfo;
 use relay_transforms::relay_resolvers::ResolverSchemaGenType;
@@ -1784,6 +1786,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             },
             fragment: fragment,
             kind: Primitive::String(CODEGEN_CONSTANTS.fragment_spread),
+            skip_copy: Primitive::Bool(true),
         };
         fields.push(ObjectEntry {
             key: CODEGEN_CONSTANTS.rsc_identity_args,
@@ -2071,6 +2074,26 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         let mut fields = object! {
             client_fragments: client_fragments,
         };
+        if !handoff.handoff_modules.is_empty() {
+            let module_normalizations = handoff
+                .handoff_modules
+                .iter()
+                .map(|module| ObjectEntry {
+                    key: get_normalization_fragment_filename(module.item),
+                    value: self.build_graphql_artifact_dependency(WithLocation::new(
+                        module.location,
+                        handoff_normalization_name(OperationDefinitionName(
+                            get_normalization_operation_name(module.item.0).intern(),
+                        ))
+                        .into(),
+                    )),
+                })
+                .collect();
+            fields.push(ObjectEntry {
+                key: CODEGEN_CONSTANTS.module_normalizations,
+                value: Primitive::Key(self.object(module_normalizations)),
+            });
+        }
         if !handoff.rsc_seams.is_empty() {
             fields.extend(self.build_rsc_descriptors(&handoff.rsc_seams));
         }
@@ -3344,10 +3367,19 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
                         module_metadata.module_source_location,
                         dynamic_module_provider,
                     );
+                    let operation = OperationDefinitionName(
+                        get_normalization_operation_name(fragment_name.0).intern(),
+                    );
+                    let operation =
+                        if HandoffModuleMetadata::find(&inline_fragment.directives).is_some() {
+                            handoff_normalization_name(operation)
+                        } else {
+                            operation
+                        };
                     let resolved_operation_module = resolve_normalization_import(
                         self.project_config,
                         &artifact_path,
-                        fragment_name,
+                        operation,
                         module_metadata.fragment_source_location.source_location(),
                         operation_module_provider,
                     );
@@ -3709,28 +3741,26 @@ pub fn resolve_module_import_name(
     }
 }
 
-/// The normalization of a `@module` fragment, as the artifact at
-/// `artifact_path` names it in its `operationModuleProvider`.
+/// The split operation of a `@module` fragment (its normalization, or its
+/// `$handoffNormalization`), as the artifact at `artifact_path` names it in
+/// its `operationModuleProvider`.
 pub fn resolve_normalization_import(
     project_config: &ProjectConfig,
     artifact_path: &PathBuf,
-    fragment_name: FragmentDefinitionName,
+    operation: OperationDefinitionName,
     fragment_source_location: common::SourceLocationKey,
     provider: ModuleProvider,
 ) -> StringKey {
+    let normalization_filename = format!("{operation}.graphql");
     if !matches!(provider, ModuleProvider::Custom { .. })
         || matches!(project_config.js_module_format, JsModuleFormat::Haste)
     {
-        return get_normalization_fragment_filename(fragment_name);
+        return normalization_filename.intern();
     }
     assert!(
         !fragment_source_location.is_generated(),
-        "Cannot resolve normalization import path for fragment '{}' from a generated source location",
-        fragment_name
-    );
-    let normalization_filename = format!(
-        "{}.graphql",
-        get_normalization_operation_name(fragment_name.0)
+        "Cannot resolve normalization import path for '{}' from a generated source location",
+        operation
     );
     let norm_artifact_path = project_config
         .path_for_language_specific_artifact(fragment_source_location, normalization_filename);

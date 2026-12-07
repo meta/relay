@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<7ed2ba9e37cf0a70a7c4460c36ccf72b>>
+ * @generated SignedSource<<3bfe4764a2887a3ade3d4639aadc270a>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -77,6 +77,7 @@ var node/*: ServerRequest*/ = {
             "args": null,
             "fragment": require('./RelayServerValuesTestList$normalization.graphql'),
             "kind": "FragmentSpread",
+            "skipCopy": true,
             "rscIdentityArgs": null,
             "rscRenderID": "rsc-render:v2:25:RelayServerValuesTestList:78:react-relay/relay-hooks/rsc/__tests__/useClient/RelayServerValuesTestResolvers:20:serverValuesTestList"
           },

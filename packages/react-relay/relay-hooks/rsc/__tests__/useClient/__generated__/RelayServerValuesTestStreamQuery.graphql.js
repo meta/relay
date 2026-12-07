@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<1b1e67db9f0c2eebe4b3fced57c38238>>
+ * @generated SignedSource<<81e900607f185c799c52b8655ed2abbb>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -139,6 +139,7 @@ return {
                             "args": null,
                             "fragment": require('./RelayServerValuesTestLength$normalization.graphql'),
                             "kind": "FragmentSpread",
+                            "skipCopy": true,
                             "rscIdentityArgs": null,
                             "rscRenderID": "rsc-render:v2:27:RelayServerValuesTestLength:78:react-relay/relay-hooks/rsc/__tests__/useClient/RelayServerValuesTestResolvers:22:serverValuesTestLength"
                           },

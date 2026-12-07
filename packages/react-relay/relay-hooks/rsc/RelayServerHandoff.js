@@ -234,12 +234,20 @@ class RelayServerHandoff {
   // request's normalization and of its client fragments' (see
   // `_wireNormalization`).
   _providerReferences: Map<unknown, unknown> = new Map();
+  // The client references the client fragments' providers modules export.
+  _providerExports: Map<string, unknown> = new Map();
   // What the operation loader's `load` resolved, by reference: its `get`
   // need not return it.
   _loadedModules: Map<
     unknown,
     Promise<?NormalizationRootNode> | NormalizationRootNode,
   > = new Map();
+  // Without module providers: the normalization the client reads for a
+  // `@module` operation whose fragment reaches an RSC field, by the name a
+  // record holds.
+  _moduleNormalizations: {
+    readonly [reference: string]: NormalizationSplitOperation,
+  };
   // The `@defer` payloads the server received, by label and record: a root
   // handed off later gets them after its first payload.
   _arrived: Set<string> = new Set();
@@ -266,6 +274,8 @@ class RelayServerHandoff {
     this._operation = operation;
     this._sessionID = `${sessionPrefix}${nextSessionID++}`;
     this._clientFragments = new Map();
+    this._moduleNormalizations =
+      operation.request.node.serverHandoff?.moduleNormalizations ?? {};
     (operation.request.node.serverHandoff?.clientFragments ?? []).forEach(
       entry => {
         const providers = entry.moduleProviders;
@@ -275,9 +285,15 @@ class RelayServerHandoff {
           rootVariables: entry.rootVariables ?? [],
         });
         if (providers != null) {
-          this._addProviderReferences(entry.normalization, providers);
+          Object.keys(providers).forEach(key => {
+            this._providerExports.set(key, providers[key]);
+          });
         }
       },
+    );
+    this._addProviderReferences(operation.request.node.operation.selections);
+    this._clientFragments.forEach(({normalization}) =>
+      this._addProviderReferences(normalization.selections),
     );
   }
 
@@ -608,7 +624,7 @@ class RelayServerHandoff {
     );
   }
 
-  // The operation loader, whose `get` also returns what its `load` resolved
+  // A operation loader, whose `get` also returns what its `load` resolved
   // for this request (an async-only loader's `get` may not).
   getModuleLoader(): ?OperationLoader {
     const loader = this._getOperationLoader();
@@ -627,31 +643,24 @@ class RelayServerHandoff {
   }
 
   // The client fragment's providers module exports the component and
-  // operation providers of each of its `@module` branches, by the branch's
-  // document and fragment. The request's normalization wrote its own
-  // provider functions into the records, and the split operation holds its
-  // own.
-  _addProviderReferences(
-    normalization: NormalizationSplitOperation,
-    providers: {readonly [name: string]: unknown},
-  ): void {
-    [
-      this._operation.request.node.operation.selections,
-      normalization.selections,
-    ].forEach(selections =>
-      someModuleImport(selections, moduleImport => {
-        const branch = `${moduleImport.documentName}$${moduleImport.fragmentName}`;
-        [
-          [moduleImport.componentModuleProvider, `component$${branch}`],
-          [moduleImport.operationModuleProvider, `operation$${branch}`],
-        ].forEach(([provider, key]) => {
-          if (provider != null && Object.hasOwn(providers, key)) {
-            this._providerReferences.set(provider, providers[key]);
-          }
-        });
-        return false;
-      }),
-    );
+  // operation providers of each `@module` branch it reaches, at any depth, by
+  // the branch's document and fragment.
+  _addProviderReferences(selections: ReadonlyArray<NormalizationSelection>) {
+    someModuleImport(selections, moduleImport => {
+      const branch = `${moduleImport.documentName}$${moduleImport.fragmentName}`;
+      [
+        [moduleImport.componentModuleProvider, `component$${branch}`],
+        [moduleImport.operationModuleProvider, `operation$${branch}`],
+      ].forEach(([provider, key]) => {
+        if (provider != null && this._providerExports.has(key)) {
+          this._providerReferences.set(
+            provider,
+            this._providerExports.get(key),
+          );
+        }
+      });
+      return false;
+    });
   }
 
   _handoffFor(dataID: DataID, name: string, args: unknown): SentHandoff {
@@ -697,8 +706,8 @@ class RelayServerHandoff {
       ) {
         throw new Error(
           `Relay: \`${name}\` selects \`@module\` data whose module ` +
-            'providers no generated providers module exports (one inside a ' +
-            'module or a `@no_inline` fragment cannot be handed off yet).',
+            'providers no generated providers module exports (one in a ' +
+            '`@no_inline` fragment cannot be handed off yet).',
         );
       }
       const created = this._createRoot(
@@ -1186,14 +1195,17 @@ class RelayServerHandoff {
             }
             break;
           case 'FragmentSpread':
-            visit(
-              selection.fragment.selections,
-              getLocalVariables(
-                variables,
-                selection.fragment.argumentDefinitions,
-                selection.args,
-              ),
-            );
+            // An RSC field's inputs stay on the server, which renders it.
+            if (selection.skipCopy !== true) {
+              visit(
+                selection.fragment.selections,
+                getLocalVariables(
+                  variables,
+                  selection.fragment.argumentDefinitions,
+                  selection.args,
+                ),
+              );
+            }
             break;
           case 'Defer':
             // As the client's normalizer reads it: deferred, its data comes
@@ -1372,13 +1384,22 @@ class RelayServerHandoff {
       object[componentKey] = component;
     }
     if (typeof reference === 'string') {
-      object[operationKey] = reference;
+      // A string-named module whose fragment reaches an RSC field: the client
+      // loads the fragment's client-safe normalization, by that artifact's
+      // name, as it would load the server's.
+      object[operationKey] = Object.hasOwn(
+        this._moduleNormalizations,
+        reference,
+      )
+        ? `${this._moduleNormalizations[reference].name}.graphql`
+        : reference;
     }
     if (reference == null) {
       return;
     }
     // The data is read with the normalization the client normalizes it with:
-    // its own provider's.
+    // its own provider's, or, by name, the one that differs from the
+    // server's when the module's fragment reaches an RSC field.
     const clientReference = moduleImport.operationModuleProvider ?? reference;
     const operationLoader = this._getOperationLoader();
     const known = this._loadedModules.get(clientReference);
@@ -1412,7 +1433,11 @@ class RelayServerHandoff {
       }
       return;
     }
-    const node = loaded;
+    const node =
+      typeof clientReference === 'string' &&
+      Object.hasOwn(this._moduleNormalizations, clientReference)
+        ? this._moduleNormalizations[clientReference]
+        : loaded;
     if (node.kind === 'Request') {
       visit(node.operation.selections, variables);
     } else {

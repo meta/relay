@@ -1,0 +1,60 @@
+//- src/Page.ts
+
+// A client-rooted operation may read a Relay RSC field inside an `@module`
+// fragment: the operation's `operationModuleProvider` loads the fragment's
+// `$handoffNormalization`; its server request keeps the normalization.
+graphql`query ClientRootedModuleQuery {
+  me {
+    nameRenderer @match {
+      ...PlainRenderer_renderer @module(name: "./PlainRenderer")
+    }
+  }
+}`
+
+//- src/PlainRenderer.ts
+
+graphql`fragment PlainRenderer_renderer on PlainUserNameRenderer {
+  panel: rscPanel
+}`
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField PlainUserNameRenderer.rscPanel: RelayRscValue
+ * @rootFragment RscPanel_renderer
+ */
+graphql`fragment RscPanel_renderer on PlainUserNameRenderer @server {
+  plaintext
+}`
+
+export function RscPanel() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+scalar JSDependency
+
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  nameRenderer(supported: [String!]): UserNameRenderer
+}
+
+union UserNameRenderer = PlainUserNameRenderer
+
+type PlainUserNameRenderer {
+  plaintext: String
+  js(module: String!, id: String): JSDependency
+}

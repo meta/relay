@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<13fb70ab27a61da4bdffb71ce78eafee>>
+ * @generated SignedSource<<9f328bff9bfb083c3845b33487a4f18c>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -123,6 +123,7 @@ return {
             ],
             "fragment": require('./RelayRscRootFragmentInstancesTestClientPanel_user_rsc21db6378$normalization.graphql'),
             "kind": "FragmentSpread",
+            "skipCopy": true,
             "rscIdentityArgs": (v2/*:: as any*/),
             "rscRenderID": "rsc-render:v2:49:RelayRscRootFragmentInstancesTestClientPanel_user:88:react-relay/relay-hooks/rsc/__tests__/cometjs/RelayRscRootFragmentInstancesTestResolvers:32:RootFragmentInstancesClientPanel"
           },
@@ -167,6 +168,7 @@ return {
             ],
             "fragment": require('./RelayRscRootFragmentInstancesTestClientPanel_user_rsca03418ce$normalization.graphql'),
             "kind": "FragmentSpread",
+            "skipCopy": true,
             "rscIdentityArgs": (v5/*:: as any*/),
             "rscRenderID": "rsc-render:v2:49:RelayRscRootFragmentInstancesTestClientPanel_user:88:react-relay/relay-hooks/rsc/__tests__/cometjs/RelayRscRootFragmentInstancesTestResolvers:32:RootFragmentInstancesClientPanel"
           },
