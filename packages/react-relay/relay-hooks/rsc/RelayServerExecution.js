@@ -340,9 +340,9 @@ function startServerExecution(
     done: false,
     environment,
     error: null,
-    handOff: data => {
+    handOff: (data, site) => {
       try {
-        return handoff.handOff(data);
+        return handoff.handOff(data, site);
       } catch (error: unknown) {
         fail(error instanceof Error ? error : new Error(String(error)));
         throw error;

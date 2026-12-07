@@ -18,12 +18,14 @@ import type {
   Variables,
 } from 'relay-runtime';
 
+const {prepareRscFields} = require('./RelayRscFieldBinding');
 const {startServerExecution} = require('./RelayServerExecution');
 const invariant = require('invariant');
 const {
   RelayFeatureFlags,
   createOperationDescriptor,
   getRequest,
+  handlePotentialSnapshotErrors,
 } = require('relay-runtime');
 
 // The parts of an `AbortSignal` that `serverQuery` uses.
@@ -79,6 +81,14 @@ function serverQuery(
     'serverQuery: Expected `%s` to be a `@server` query.',
     request.params.name,
   );
+  const error = prepareRscFields(
+    environment,
+    request.serverHandoff,
+    request.params.name,
+  );
+  if (error != null) {
+    return Promise.reject(error);
+  }
   return execute(
     environment,
     createOperationDescriptor(request, variables),
@@ -106,8 +116,13 @@ function execute(
     operation,
     signal,
   );
-  const read = () =>
-    execution.handOff(environment.lookup(operation.fragment).data);
+  const read = (): unknown => {
+    const snapshot = environment.lookup(operation.fragment);
+    // The query's field errors, an RSC field's that failed included, are
+    // handled as a fragment read's: thrown under `@throwOnFieldError`.
+    handlePotentialSnapshotErrors(environment, snapshot.fieldErrors);
+    return execution.handOff(snapshot.data, operation.fragment.node.name);
+  };
   if (stale) {
     return first.then(read);
   }

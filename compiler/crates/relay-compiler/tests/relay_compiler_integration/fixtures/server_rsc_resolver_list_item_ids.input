@@ -1,0 +1,58 @@
+//- src/Page.js
+
+// A server component names an RSC field's read site by the records of the
+// list items above it, so the Reader of a list that reaches an RSC field also
+// reads each item's `__id`. A list that does not reach one is unchanged.
+graphql`query ListItemIdsQuery @server {
+  users {
+    id
+    shared {
+      panel: sharedPanel
+    }
+  }
+  others: users {
+    id
+  }
+}`
+
+//- src/SharedPanel.js
+
+/**
+ * @relayField Shared.sharedPanel: RelayRscValue
+ * @rootFragment SharedPanel_shared
+ */
+graphql`fragment SharedPanel_shared on Shared @server {
+  name
+}`
+
+export function SharedPanel() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "flow",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  users: [User]
+}
+
+type User {
+  id: ID!
+  shared: Shared
+}
+
+type Shared {
+  id: ID!
+  name: String
+}

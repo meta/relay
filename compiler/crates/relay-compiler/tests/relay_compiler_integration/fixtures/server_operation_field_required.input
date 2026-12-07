@@ -1,10 +1,11 @@
 //- src/ServerRequired.js
 
-// `@required` on a field inside a server query is outside the server-owned
-// selection directive allowlist.
+// A server query's own selections can use `@required`: `serverQuery` raises
+// THROW and logs LOG as a fragment read does.
 graphql`query ServerRequiredQuery @server {
   me {
-    name @required(action: LOG)
+    name @required(action: THROW)
+    nickname @required(action: LOG)
   }
 }`
 
@@ -30,4 +31,5 @@ type Query {
 type User {
   id: ID!
   name: String
+  nickname: String
 }

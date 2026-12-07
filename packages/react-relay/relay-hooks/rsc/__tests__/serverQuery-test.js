@@ -41,6 +41,32 @@ const Query = graphql`
   }
 `;
 
+const ThrowingQuery = graphql`
+  query serverQueryTestThrowOnFieldErrorQuery @server @throwOnFieldError {
+    me {
+      name
+    }
+  }
+`;
+
+const RequiredThrowQuery = graphql`
+  query serverQueryTestRequiredThrowQuery @server {
+    me {
+      name @required(action: THROW)
+    }
+  }
+`;
+
+// A client fragment it hands off is under the field that `@required` nulls.
+const RequiredLogQuery = graphql`
+  query serverQueryTestRequiredLogQuery @server {
+    me {
+      lastName @required(action: LOG)
+      ...serverQueryTestClient_user @alias(as: "client")
+    }
+  }
+`;
+
 const DeferredFragment = graphql`
   fragment serverQueryTestDeferred_user on User @server {
     lastName
@@ -360,6 +386,87 @@ describe('serverQuery', () => {
     await expect(result).rejects.toThrow(
       'serverQuery: `serverQueryTestQuery` completed without data.',
     );
+  });
+
+  it("reports the query's own field errors to the Environment's field logger, as a fragment read does", async () => {
+    const {environment, sinks} = createServer();
+    const events: Array<unknown> = [];
+    environment.relayFieldLogger = event => {
+      events.push(event);
+    };
+    const result = serverQuery(environment, Query, {});
+    sinks[0].next({
+      data: {me: {__typename: 'User', id: '4', name: null}},
+      errors: [{message: 'name failed', path: ['me', 'name']}],
+    });
+    sinks[0].complete();
+    await result;
+    expect(events).toEqual([
+      expect.objectContaining({
+        error: {message: 'name failed'},
+        kind: 'relay_field_payload.error',
+        owner: 'serverQueryTestQuery',
+        shouldThrow: false,
+      }),
+    ]);
+  });
+
+  it('throws the field errors of a @throwOnFieldError query, as a fragment read does', async () => {
+    const {environment, sinks} = createServer();
+    const result = serverQuery(environment, ThrowingQuery, {});
+    sinks[0].next({
+      data: {me: {__typename: 'User', id: '4', name: null}},
+      errors: [{message: 'name failed', path: ['me', 'name']}],
+    });
+    sinks[0].complete();
+    await expect(result).rejects.toThrow(
+      /^Relay: Received a field error in the server response for field .* in 'serverQueryTestThrowOnFieldErrorQuery'\. Message: name failed$/,
+    );
+  });
+
+  it('throws for a missing @required(action: THROW) field, as a fragment read does', async () => {
+    const {environment, sinks} = createServer();
+    const result = serverQuery(environment, RequiredThrowQuery, {});
+    sinks[0].next({data: {me: {__typename: 'User', id: '4', name: null}}});
+    sinks[0].complete();
+    await expect(result).rejects.toThrow(
+      "Relay: Missing @required value at path 'me.name' in 'serverQueryTestRequiredThrowQuery': the server returned null.",
+    );
+  });
+
+  it('logs a missing @required(action: LOG) field and nulls its parent, with the client fragment it would hand off', async () => {
+    const {environment, sinks} = createServer();
+    const events: Array<unknown> = [];
+    environment.relayFieldLogger = event => {
+      events.push(event);
+    };
+    const result = serverQuery(environment, RequiredLogQuery, {});
+    sinks[0].next({
+      data: {me: {__typename: 'User', id: '4', lastName: null, name: 'Zuck'}},
+    });
+    sinks[0].complete();
+    expect((await result).me).toBe(null);
+    expect(events).toEqual([
+      expect.objectContaining({
+        fieldPath: 'me.lastName',
+        kind: 'missing_required_field.log',
+        owner: 'serverQueryTestRequiredLogQuery',
+      }),
+    ]);
+  });
+
+  it('hands off a client fragment beside a present @required field', async () => {
+    const {environment, sinks} = createServer();
+    const result = serverQuery(environment, RequiredLogQuery, {});
+    sinks[0].next({
+      data: {me: {__typename: 'User', id: '4', lastName: 'Berg', name: 'Zuck'}},
+    });
+    sinks[0].complete();
+    const data = await result;
+    expect(data.me?.lastName).toBe('Berg');
+    expect(getRelayHandoff(data.me?.client)?.payload?.data).toMatchObject({
+      name: 'Zuck',
+    });
   });
 
   it('does not execute with an already aborted signal', async () => {

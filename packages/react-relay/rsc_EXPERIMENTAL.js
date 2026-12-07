@@ -14,6 +14,7 @@
 import type {PreloadedQueryRef} from './relay-hooks/rsc/serverPreloadQuery';
 import type {ServerQueryOptions} from './relay-hooks/rsc/serverQuery';
 import type {
+  EnvironmentConfig,
   Fragment,
   FragmentType,
   IEnvironment,
@@ -21,7 +22,11 @@ import type {
   ServerQuery,
   Variables,
 } from 'relay-runtime';
+import type {HandlerProvider} from 'relay-runtime/handlers/RelayDefaultHandlerProvider';
 
+const {
+  createRscHandlerProvider,
+} = require('./relay-hooks/rsc/RelayRscFieldHandler');
 const serverFetchQueryImpl = require('./relay-hooks/rsc/serverFetchQuery');
 const serverPreloadQueryImpl = require('./relay-hooks/rsc/serverPreloadQuery');
 const serverQueryImpl = require('./relay-hooks/rsc/serverQuery');
@@ -31,8 +36,24 @@ const {
 } = require('./relay-hooks/rsc/useServerFragment');
 const invariant = require('invariant');
 const React = require('react');
+const {Environment, RecordSource, Store} = require('relay-runtime');
 
 export type {PreloadedQueryRef, ServerQueryOptions};
+
+// What `createServerEnvironment` passes the function that creates a request's
+// Environment: its `handlerProvider` answers the `rsc` handle of RSC fields
+// and defers every other handle to Relay's default.
+export type ServerEnvironmentConfig = {
+  readonly handlerProvider: HandlerProvider,
+};
+
+// The config of the Environment `createServerEnvironment` creates for each
+// request (with a new Store). The `rsc` handle of RSC fields is answered
+// first; its `handlerProvider`, if any, answers every other handle.
+export type ServerEnvironmentOptions = Omit<
+  EnvironmentConfig,
+  'isServer' | 'store',
+>;
 
 type HasSpread<TFragmentType> = {readonly $fragmentSpreads: TFragmentType, ...};
 
@@ -64,13 +85,45 @@ export type ServerEnvironment = {
 };
 
 function createServerEnvironment(
-  create: () => IEnvironment,
+  create:
+    | ServerEnvironmentOptions
+    | ((config: ServerEnvironmentConfig) => IEnvironment),
 ): ServerEnvironment {
   // $FlowFixMe[missing-export] React.cache is available in React 19+
   const cache = React.cache;
   invariant(typeof cache === 'function', 'Relay RSC APIs require React 19+');
   const getEnvironment = cache(() => {
-    const environment = create();
+    let environment: IEnvironment;
+    if (typeof create !== 'function') {
+      const rsc = createRscHandlerProvider(create.handlerProvider);
+      environment = new Environment({
+        ...create,
+        handlerProvider: rsc.handlerProvider,
+        isServer: true,
+        store: new Store(new RecordSource()),
+      });
+      rsc.bind(environment);
+    } else {
+      const rsc = createRscHandlerProvider();
+      // Bound only if the function reads its config: one that ignores it
+      // creates an Environment without the `rsc` handler, and an operation
+      // with RSC fields then fails before its request.
+      let read = false;
+      const config: {...ServerEnvironmentConfig} = {
+        handlerProvider: rsc.handlerProvider,
+      };
+      Object.defineProperty(config, 'handlerProvider', {
+        enumerable: true,
+        get() {
+          read = true;
+          return rsc.handlerProvider;
+        },
+      });
+      environment = create(config);
+      if (read) {
+        rsc.bind(environment);
+      }
+    }
     // The Environment serves one request, so its Store keeps every record
     // until the request is over: it never collects garbage.
     environment.getStore().holdGC();

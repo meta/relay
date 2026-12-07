@@ -74,7 +74,6 @@ async function startRscServer({fixtureDir, host}) {
   }
   const React = require('react');
   const {renderToPipeableStream} = require('react-server-dom-webpack/server.node');
-  const {Environment, RecordSource, Store} = require('relay-runtime');
   const {createServerEnvironment} = require('react-relay/rsc_EXPERIMENTAL');
   const {gratsNetwork} = require(path.join(fixtureDir, 'GratsNetwork.ts'));
   const runID = path.basename(fixtureDir);
@@ -89,17 +88,13 @@ async function startRscServer({fixtureDir, host}) {
       return operation;
     },
   };
-  const createEnvironment = () =>
-    new Environment({
-      isServer: true,
-      network: gratsNetwork,
-      operationLoader,
-      store: new Store(new RecordSource()),
-    });
+  // The config of each request's Environment: Relay adds the `rsc` handle of
+  // RSC fields and a new Store.
+  const environmentConfig = {network: gratsNetwork, operationLoader};
   // `nextjs` creates one server environment and lets React.cache scope its
   // Relay Environment to the request. `cometjs` owns request state: it
   // creates a server environment per request.
-  const sharedServerEnvironment = createServerEnvironment(createEnvironment);
+  const sharedServerEnvironment = createServerEnvironment(environmentConfig);
   const requestServerEnvironment = new AsyncLocalStorage();
   function getServerEnvironmentMethod(name) {
     const serverEnvironment =
@@ -189,7 +184,7 @@ async function startRscServer({fixtureDir, host}) {
   return listen(async (req, res, url) => {
     if (req.method === 'GET' && url.pathname === '/page') {
       const serverEnvironment =
-        host === 'cometjs' ? createServerEnvironment(createEnvironment) : null;
+        host === 'cometjs' ? createServerEnvironment(environmentConfig) : null;
       requestServerEnvironment.run(serverEnvironment, () =>
         renderPage(res, url),
       );

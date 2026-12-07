@@ -7,12 +7,14 @@
 
 import {ArrayKeyType, ArrayKeyTypeData, KeyType, KeyTypeData} from './ReactRelayTypes';
 import {
+  EnvironmentConfig,
   GraphQLTaggedNode,
   IEnvironment,
   OperationType,
   ServerOperationType,
   ServerRequest,
 } from 'relay-runtime';
+import { HandlerProvider } from 'relay-runtime/handlers/RelayDefaultHandlerProvider';
 
 export interface PreloadedQueryResponse<TData> {
     readonly data: TData;
@@ -92,6 +94,17 @@ export interface ServerQueryOptions {
     readonly signal?: AbortSignal;
 }
 
+// What `createServerEnvironment` passes the function that creates a request's
+// Environment: a `handlerProvider` that answers the `rsc` handle.
+export interface ServerEnvironmentConfig {
+    readonly handlerProvider: HandlerProvider;
+}
+
+// The config of the Environment `createServerEnvironment` creates for each
+// request (with a new Store); the `rsc` handle of RSC fields is added to its
+// `handlerProvider`.
+export type ServerEnvironmentOptions = Omit<EnvironmentConfig, 'isServer' | 'store'>;
+
 export function createServerEnvironment(
-    create: () => IEnvironment,
+    create: ServerEnvironmentOptions | ((config: ServerEnvironmentConfig) => IEnvironment),
 ): ServerEnvironment;

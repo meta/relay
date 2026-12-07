@@ -8,6 +8,7 @@
 use std::path::MAIN_SEPARATOR;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::LazyLock;
 
 use ::intern::Lookup;
@@ -1448,7 +1449,21 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         let (name, alias) =
             self.build_field_name_and_alias(schema_field.name.item, field.alias, &field.directives);
         let args = self.build_arguments(&field.arguments);
-        let selections = self.build_selections(context, field.selections.iter());
+        // A server component's read site names each list item by its record,
+        // so a list that reaches an RSC field reads its items' `__id`.
+        let item_id = (self.variant == CodegenVariant::Reader
+            && schema_field.type_.is_list()
+            && reaches_rsc_seam(&field.selections))
+        .then(|| {
+            Selection::ScalarField(Arc::new(ScalarField {
+                alias: None,
+                definition: WithLocation::generated(self.schema.clientid_field()),
+                arguments: vec![],
+                directives: vec![],
+            }))
+        });
+        let selections =
+            self.build_selections(context, field.selections.iter().chain(item_id.iter()));
         let primitive = Primitive::Key(self.object(object! {
             :build_alias(alias, name),
             args: match args {
@@ -1741,8 +1756,9 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         Primitive::Key(self.object(fields))
     }
 
-    /// `handleArgs` also carries the field's response key, which a field
-    /// error the handler writes reports as its path.
+    /// `handleArgs` also carries the field's definition ID, which the handler
+    /// reads, and its response key, which a field error the handler writes
+    /// reports as its path.
     fn build_rsc_handle(&mut self, arguments: &[Argument], seam: &RscSeamMetadata) -> Primitive {
         let client_id_field_name = self.schema.field(self.schema.clientid_field()).name.item;
         let public_arguments: Vec<&Argument> = arguments
@@ -1750,11 +1766,20 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             .filter(|argument| seam.is_public_argument(argument.name.item))
             .collect();
         let identity_arguments = self.build_arguments_from_refs(public_arguments.clone());
+        let definition_id = Argument {
+            name: WithLocation::generated(ArgumentName("__definitionID".intern())),
+            value: WithLocation::generated(Value::Constant(ConstantValue::String(
+                seam.definition_id,
+            ))),
+        };
         let response_key = Argument {
             name: WithLocation::generated(ArgumentName("__responseKey".intern())),
             value: WithLocation::generated(Value::Constant(ConstantValue::String(seam.alias))),
         };
-        let mut handler_arguments: Vec<_> = arguments.iter().chain([&response_key]).collect();
+        let mut handler_arguments: Vec<_> = arguments
+            .iter()
+            .chain([&definition_id, &response_key])
+            .collect();
         handler_arguments.sort_unstable_by_key(|argument| argument.name.item);
         // Explicit nulls and null defaults are kept: the root fragment and the
         // component get every argument they declare.
@@ -3704,6 +3729,16 @@ struct ContextualMetadata {
     has_exec_time_resolvers_enabled_provider: bool,
     has_server_to_client_resolvers: bool,
     use_experimental_provider: Option<WithLocation<StringKey>>,
+}
+
+fn reaches_rsc_seam(selections: &[Selection]) -> bool {
+    selections.iter().any(|selection| match selection {
+        Selection::FragmentSpread(spread) => RscSeamMetadata::find(&spread.directives).is_some(),
+        Selection::LinkedField(field) => reaches_rsc_seam(&field.selections),
+        Selection::InlineFragment(fragment) => reaches_rsc_seam(&fragment.selections),
+        Selection::Condition(condition) => reaches_rsc_seam(&condition.selections),
+        Selection::ScalarField(_) => false,
+    })
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@
 
 'use strict';
 
+import type {RscReadSite} from './RelayRscFieldBinding';
 import type {
   IEnvironment,
   OperationDescriptor,
@@ -33,7 +34,7 @@ export type ServerQueryExecution = {
   error: ?Error,
   // Prepares data read from the query for server components: client
   // fragment references carry their root's data (see RelayServerHandoff).
-  readonly handOff: (data: unknown) => unknown,
+  readonly handOff: (data: unknown, site: ?RscReadSite) => unknown,
 };
 
 const executionsByOwner: WeakMap<RequestDescriptor, ServerQueryExecution> =

@@ -128,9 +128,11 @@ function readServerFragment(
 
   // Data of a server query's fragment references keeps handing off client
   // fragment references nested in it.
+  const site =
+    selector.kind === 'SingularReaderSelector' ? fragmentNode.name : null;
   const handOff = (data: unknown) => {
     const execution = executions.values().next().value;
-    return execution != null ? execution.handOff(data) : data;
+    return execution != null ? execution.handOff(data, site) : data;
   };
   const read = () => {
     const snapshots = selectors.map(item => environment.lookup(item));

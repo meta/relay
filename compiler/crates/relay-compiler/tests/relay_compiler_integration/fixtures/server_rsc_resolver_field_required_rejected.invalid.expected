@@ -1,8 +1,8 @@
 ==================================== INPUT ====================================
 //- src/Page.js
 
-// `@required` on an RSC Resolver field is outside the server-owned selection
-// directive allowlist.
+// `@required` on an RSC Resolver field is rejected: RSC fields support no
+// selection directive other than `@catch`.
 graphql`query ServerRscRequiredQuery @server {
   me {
     panel: rscPanel @required(action: LOG)
@@ -46,7 +46,7 @@ type User {
   name: String
 }
 ==================================== OUTPUT ===================================
-✖︎ Server-owned document `ServerRscRequiredQuery` cannot use `@required` on a selection because this directive has not been validated inside server-owned documents.
+✖︎ Resolver-authored RSC fields support no selection directive other than `@catch`.
 
   src/Page.js:6:21
     5 │   me {

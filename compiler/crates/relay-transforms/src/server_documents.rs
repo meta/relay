@@ -46,6 +46,7 @@ use crate::MATCH_CONSTANTS;
 use crate::ModuleMetadata;
 use crate::NO_INLINE_DIRECTIVE_NAME;
 use crate::REFETCHABLE_NAME;
+use crate::REQUIRED_DIRECTIVE_NAME;
 use crate::RefetchableDerivedFromMetadata;
 use crate::SplitOperationMetadata;
 use crate::UPDATABLE_DIRECTIVE;
@@ -76,8 +77,14 @@ static LIVE_OPERATION_DIRECTIVES: LazyLock<[DirectiveName; 3]> = LazyLock::new(|
 });
 static LIVE_FRAGMENT_DIRECTIVES: LazyLock<[DirectiveName; 1]> =
     LazyLock::new(|| [DirectiveName("live_fragment".intern())]);
-static ALLOWED_SERVER_OPERATION_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 2]> =
-    LazyLock::new(|| [*SERVER_DIRECTIVE, *RAW_RESPONSE_TYPE_DIRECTIVE]);
+static ALLOWED_SERVER_OPERATION_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 3]> =
+    LazyLock::new(|| {
+        [
+            *SERVER_DIRECTIVE,
+            *RAW_RESPONSE_TYPE_DIRECTIVE,
+            *THROW_ON_FIELD_ERROR_DIRECTIVE,
+        ]
+    });
 static ALLOWED_SERVER_FRAGMENT_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 3]> =
     LazyLock::new(|| {
         [
@@ -96,6 +103,18 @@ static ALLOWED_SERVER_SELECTION_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 3
             *FRAGMENT_ALIAS_DIRECTIVE_NAME,
             connection_constants.connection_directive_name,
             connection_constants.stream_connection_directive_name,
+        ]
+    });
+// `serverQuery` handles a server query's own field errors as a fragment read
+// does, so its selections may also use `@required`.
+static ALLOWED_SERVER_OPERATION_SELECTION_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 4]> =
+    LazyLock::new(|| {
+        let [alias, connection, stream_connection] = *ALLOWED_SERVER_SELECTION_EXTENSION_DIRECTIVES;
+        [
+            *REQUIRED_DIRECTIVE_NAME,
+            alias,
+            connection,
+            stream_connection,
         ]
     });
 
@@ -181,10 +200,6 @@ pub(crate) fn validate_server_documents(
                 ValidationMessage::ServerOperationPreloadable {
                     operation_name: operation.name.item,
                 }
-            } else if directive.name.item == *THROW_ON_FIELD_ERROR_DIRECTIVE {
-                ValidationMessage::ServerOperationThrowOnFieldError {
-                    operation_name: operation.name.item,
-                }
             } else {
                 ValidationMessage::UnsupportedServerOperationDirective {
                     operation_name: operation.name.item,
@@ -196,6 +211,7 @@ pub(crate) fn validate_server_documents(
         validate_server_selection_directives(
             program,
             operation.name.item.0,
+            ALLOWED_SERVER_OPERATION_SELECTION_EXTENSION_DIRECTIVES.as_slice(),
             &operation.selections,
             &mut errors,
         );
@@ -243,6 +259,7 @@ pub(crate) fn validate_server_documents(
         validate_server_selection_directives(
             program,
             fragment.name.item.0,
+            ALLOWED_SERVER_SELECTION_EXTENSION_DIRECTIVES.as_slice(),
             &fragment.selections,
             &mut errors,
         );
@@ -382,6 +399,7 @@ fn collect_live_selection_directives(
 fn validate_server_selection_directives(
     program: &Program,
     document_name: StringKey,
+    allowed: &[DirectiveName],
     selections: &[Selection],
     errors: &mut Vec<Diagnostic>,
 ) {
@@ -397,11 +415,8 @@ fn validate_server_selection_directives(
             directives
                 .iter()
                 .filter(|directive| {
-                    !is_allowed_server_directive(
-                        program,
-                        directive.name.item,
-                        ALLOWED_SERVER_SELECTION_EXTENSION_DIRECTIVES.as_slice(),
-                    ) && !is_rsc_field_catch(program, selection, directive)
+                    !is_allowed_server_directive(program, directive.name.item, allowed)
+                        && !is_rsc_field_catch(program, selection, directive)
                 })
                 .map(|directive| {
                     let directive_name = directive.name.item;
@@ -425,7 +440,7 @@ fn validate_server_selection_directives(
                     Diagnostic::error(message, directive.name.location)
                 }),
         );
-        validate_server_selection_directives(program, document_name, children, errors);
+        validate_server_selection_directives(program, document_name, allowed, children, errors);
     }
 }
 
@@ -963,13 +978,6 @@ enum ValidationMessage {
     },
 
     #[error(
-        "Server-owned operation `{operation_name}` cannot use `@throwOnFieldError` because a server-owned operation's own field errors are not raised when its data is read. Add `@throwOnFieldError` to the server-owned fragments that read those fields instead."
-    )]
-    ServerOperationThrowOnFieldError {
-        operation_name: OperationDefinitionName,
-    },
-
-    #[error(
         "Server-owned document `{document_name}` cannot use `@{directive_name}` on a selection because this directive has not been validated inside server-owned documents."
     )]
     UnsupportedServerSelectionDirective {
@@ -1149,7 +1157,8 @@ mod tests {
             validate_server_documents(&program, true)
                 .expect_err("server queries must reject extension directives outside the allowlist")
                 .len(),
-            2
+            1,
+            "@updatable is rejected and @throwOnFieldError is allowed"
         );
     }
 
@@ -1233,8 +1242,8 @@ mod tests {
                     "server documents must reject selection directives outside the allowlist"
                 )
                 .len(),
-            3,
-            "only the two server documents' own selections are checked, and @connection is allowed"
+            2,
+            "only the two server documents' own selections are checked; @connection, and @required in a server query, are allowed"
         );
     }
 

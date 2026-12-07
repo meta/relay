@@ -1,7 +1,7 @@
 //- src/Page.js
 
-// `@throwOnFieldError` on a server-owned operation is rejected because the
-// operation's own field errors are not raised when its data is read.
+// A server-owned operation can use `@throwOnFieldError`: `serverQuery` raises
+// its own field errors when its data is read.
 graphql`query ServerRscThrowOnFieldErrorQuery @server @throwOnFieldError {
   me {
     panel: rscPanel

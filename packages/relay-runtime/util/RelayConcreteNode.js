@@ -54,6 +54,23 @@ export type ServerHandoff = {
     readonly moduleProviders?: {readonly [name: string]: unknown},
     readonly rootVariables?: ReadonlyArray<string>,
   }>,
+  // The RSC fields the operation reaches, which an `rsc` handle writes.
+  readonly rsc?: ReadonlyArray<RscFieldDescriptor>,
+  ...
+};
+
+/**
+ * An RSC field: the component that renders it (the module's
+ * `componentExportName` export), and the fragment it reads.
+ */
+export type RscFieldDescriptor = {
+  readonly componentArgumentNames: ReadonlyArray<string>,
+  readonly componentExportName: string,
+  readonly componentModuleProvider: () => unknown,
+  readonly definitionID: string,
+  readonly fragmentPropName: string,
+  readonly readerFragment: ReaderFragment,
+  readonly renderID: string,
   ...
 };
 

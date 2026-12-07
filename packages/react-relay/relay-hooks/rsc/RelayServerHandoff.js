@@ -16,6 +16,7 @@ import type {
   RelayHandoffChunk,
   RelayHandoffPayload,
 } from './RelayHandoff';
+import type {RscReadSite} from './RelayRscFieldBinding';
 import type {
   DataID,
   IEnvironment,
@@ -36,6 +37,8 @@ import type {
 } from 'relay-runtime/util/NormalizationNode';
 
 const {getHandoffOperation, someModuleImport} = require('./RelayHandoff');
+const {bindRscFieldValue, getRscModuleLoad} = require('./RelayRscFieldBinding');
+const {RelayRscFieldValue} = require('./RelayRscFieldHandler');
 const invariant = require('invariant');
 const {
   __internal: {generateTypeID, getLocalVariables},
@@ -109,9 +112,14 @@ type Root = {
   readonly selections: ReadonlyArray<NormalizationSelection>,
   readonly variables: Variables,
   readonly placeholders: Array<Placeholder>,
+  // The RSC field values bound for it, by record and storage key.
+  readonly rscValues: Map<
+    string,
+    {readonly value: unknown, readonly wire: unknown},
+  >,
   handoff: ?SentHandoff,
-  // Its payloads leave in order: one still waiting for a `@module`
-  // normalization holds back the ones after it.
+  // Its payloads leave in order: one still waiting for an RSC field's module
+  // or a `@module` normalization holds back the ones after it.
   queue: Promise<void>,
   settleNext: ?(result: ?SentChunk | Error) => void,
   ended: boolean,
@@ -127,6 +135,11 @@ type Root = {
 // What one read finds.
 type Read = {
   readonly errors: Array<PayloadError>,
+  // The RSC field modules it waits for.
+  readonly pending: Array<Promise<unknown>>,
+  // Each writes a pending RSC field's value into the payload once its module
+  // loaded.
+  readonly fills: Array<() => void>,
   // The `@module` normalizations it waits for.
   readonly loads: Array<Promise<unknown>>,
   // Whether data it selects is not in the Store yet (e.g. a `@defer` of the
@@ -184,6 +197,13 @@ function withProviderReferences(
 const wireNormalizations: WeakMap<NormalizationSplitOperation, unknown> =
   new WeakMap();
 
+// Where a value nested at `segment` (a key or a list item's ID) is read.
+function readSite(site: ?RscReadSite, segment: unknown): ?RscReadSite {
+  return site != null && typeof segment === 'string'
+    ? site + '.' + JSON.stringify(segment)
+    : site;
+}
+
 /**
  * Hands off a server query's client fragments: each root a server component
  * passes to a client component gets the GraphQL payloads the server
@@ -192,7 +212,8 @@ const wireNormalizations: WeakMap<NormalizationSplitOperation, unknown> =
  * `@stream` payload the server receives that falls in a root's data goes to
  * that root with its label and its path from the root. Each payload's data
  * is read from the Store at that payload's place, so what only the server
- * selects stays on the server.
+ * selects stays on the server, and an RSC field's value is the element it
+ * binds: a payload whose RSC field's module is still loading waits for it.
  */
 class RelayServerHandoff {
   // How many records reads visited (for tests and diagnostics).
@@ -253,8 +274,18 @@ class RelayServerHandoff {
 
   // Copies the arrays and plain objects (the Reader's data) that hold
   // fragment references; anything else, such as a Relay Resolver's value, is
-  // returned as it is.
-  handOff(value: unknown): unknown {
+  // returned as it is. `site`: where a server component reads `value`, which
+  // keys the RSC field values in it.
+  handOff(value: unknown, site: ?RscReadSite = null): unknown {
+    if (value instanceof RelayRscFieldValue) {
+      // A plural read's items may belong to several requests.
+      invariant(
+        site != null,
+        'Relay: RSC fields cannot be read through a plural server fragment yet.',
+      );
+      const owner = this._operation.request;
+      return bindRscFieldValue(this._environment, value, owner, site);
+    }
     if (value == null || typeof value !== 'object') {
       return value;
     }
@@ -265,24 +296,35 @@ class RelayServerHandoff {
     let result: unknown = value;
     if (Array.isArray(value)) {
       const items: ReadonlyArray<unknown> = value;
-      const copy = items.map(item => this.handOff(item));
+      const copy = items.map(item =>
+        this.handOff(
+          item,
+          readSite(
+            site,
+            item != null && typeof item === 'object' ? item.__id : null,
+          ),
+        ),
+      );
       if (copy.some((item, index) => item !== items[index])) {
         result = copy;
       }
     } else if (value.constructor === Object) {
-      result = this._handOffObject(value);
+      result = this._handOffObject(value, site);
     }
     this._copies.set(value, result);
     return result;
   }
 
-  _handOffObject(value: {readonly [key: string]: unknown}): {...} {
+  _handOffObject(
+    value: {readonly [key: string]: unknown},
+    site: ?RscReadSite,
+  ): {...} {
     const fragments = value[FRAGMENTS_KEY];
     let changed = fragments != null;
     const copy: {[key: string]: unknown} = {};
     Object.keys(value).forEach(key => {
       if (key !== FRAGMENTS_KEY && key !== FRAGMENT_OWNER_KEY) {
-        copy[key] = this.handOff(value[key]);
+        copy[key] = this.handOff(value[key], readSite(site, key));
         changed = changed || copy[key] !== value[key];
       }
     });
@@ -446,6 +488,11 @@ class RelayServerHandoff {
 
   // Whether the Store has all of the operation's data.
   isAvailable(): boolean {
+    // The Store's check does not see an RSC field's slot (its `rsc` handle is
+    // a client extension), so a query that selects RSC fields executes again.
+    if ((this._operation.request.node.serverHandoff?.rsc?.length ?? 0) > 0) {
+      return false;
+    }
     return (
       this._environment.getStore().check(this._operation, {
         operationLoader: this._getOperationLoader(),
@@ -623,6 +670,7 @@ class RelayServerHandoff {
       placeholders: [],
       queue: Promise.resolve(),
       resume: null,
+      rscValues: new Map(),
       waiting: 0,
       selections,
       settleNext: null,
@@ -630,14 +678,15 @@ class RelayServerHandoff {
     };
   }
 
-  // The root's first payload, sent with its handoff unless it waits for a
-  // `@module` normalization or for data the Store does not have yet.
+  // The root's first payload, sent with its handoff unless it waits for an
+  // RSC field's module, a `@module` normalization or data the Store does not
+  // have yet.
   _handoff(root: Root, fragment: unknown): SentHandoff {
     const {dataID, id, variables} = root;
     const next = pending(root);
     const first = this._readRoot(root);
     let payload = null;
-    if (first.loads.length === 0 && !first.missing) {
+    if (first.pending.length + first.loads.length === 0 && !first.missing) {
       payload =
         first.errors.length > 0
           ? {...first.payload, errors: first.errors}
@@ -753,6 +802,8 @@ class RelayServerHandoff {
         errors: [],
         loads: [],
         missing: false,
+        fills: [],
+        pending: [],
         placeholders: [],
       };
       const data = this._read(root, at, selections, variables, path, read);
@@ -773,8 +824,8 @@ class RelayServerHandoff {
 
   // Sends a payload: `build` reads it now, right after the server's executor
   // published the payload it comes from, so it holds that payload's data; it
-  // reads it again once the `@module` normalizations and data it waits for
-  // arrive. Payloads leave in order.
+  // reads it again once the RSC field modules, `@module` normalizations and
+  // data it waits for arrive. Payloads leave in order.
   _send(root: Root, build: () => Built): void {
     const built = build();
     if (built == null) {
@@ -795,7 +846,20 @@ class RelayServerHandoff {
       }
       if (current.loads.length > 0) {
         // A module that fails to load fails the request.
-        return Promise.all(current.loads).then(() => attempt(build()));
+        return Promise.all([
+          ...current.pending.map(each => each.then(null, () => {})),
+          ...current.loads,
+        ]).then(() => attempt(build()));
+      }
+      if (current.pending.length > 0) {
+        // An RSC field whose module fails to load is written as a field
+        // error.
+        return Promise.all(
+          current.pending.splice(0).map(each => each.then(null, () => {})),
+        ).then(() => {
+          current.fills.splice(0).forEach(fill => fill());
+          return attempt(current);
+        });
       }
       if (current !== built) {
         current.commit(true);
@@ -807,7 +871,8 @@ class RelayServerHandoff {
         payload: errors.length > 0 ? {...payload, errors} : payload,
       });
     };
-    const ready = !built.missing && built.loads.length === 0;
+    const ready =
+      !built.missing && built.pending.length + built.loads.length === 0;
     if (ready && root.waiting === 0) {
       // Nothing ahead of it: sent at once, in the order the server received
       // the payloads.
@@ -836,6 +901,8 @@ class RelayServerHandoff {
       errors: [],
       loads: [],
       missing: false,
+      fills: [],
+      pending: [],
       placeholders: [],
     };
     const {dataID, selections, variables} = root;
@@ -985,12 +1052,30 @@ class RelayServerHandoff {
             const stored = RelayModernRecord.getValue(record, storageKey);
             if (stored === undefined) {
               read.missing = true;
-            } else if (typeof stored !== 'function') {
-              // A `@module` provider function stays behind: the client's
-              // normalization has its own.
-              object[key] = stored;
             }
-            readErrors(record, key, storageKey);
+            // A pending RSC field's value is read again once its module
+            // loaded: the rest of the payload holds the data of the server
+            // payload it comes from.
+            const place = (from: Record, value: unknown): void => {
+              const waiting = read.pending.length;
+              const placed = this._value(root, dataID, storageKey, value, read);
+              if (placed !== undefined) {
+                object[key] = placed;
+              }
+              readErrors(from, key, storageKey);
+              if (read.pending.length > waiting) {
+                read.fills.push(() => {
+                  const current = source.get(dataID);
+                  if (current != null) {
+                    place(
+                      current,
+                      RelayModernRecord.getValue(current, storageKey),
+                    );
+                  }
+                });
+              }
+            };
+            place(record, stored);
             break;
           }
           case 'LinkedField': {
@@ -1104,6 +1189,43 @@ class RelayServerHandoff {
       });
     };
     visits.forEach(({selections, variables}) => visit(selections, variables));
+  }
+
+  // A scalar field's value as a payload has it. An RSC field's value is the
+  // element it binds; a `@module` provider function stays behind: the
+  // client's normalization has its own.
+  _value(
+    root: Root,
+    dataID: DataID,
+    storageKey: string,
+    value: unknown,
+    read: Read,
+  ): unknown {
+    if (value instanceof RelayRscFieldValue) {
+      const slot = `${dataID}\n${storageKey}`;
+      let bound = root.rscValues.get(slot);
+      if (bound == null || bound.value !== value) {
+        bound = {
+          value,
+          wire: bindRscFieldValue(
+            this._environment,
+            value,
+            this._operation.request,
+            root.name,
+          ),
+        };
+        root.rscValues.set(slot, bound);
+      }
+      // As a resolver's value: the payload waits for the field's module, so
+      // one that fails to load goes in it as a field error.
+      const load = getRscModuleLoad(value);
+      if (load != null) {
+        read.pending.push(load);
+        return undefined;
+      }
+      return bound.wire;
+    }
+    return typeof value === 'function' ? undefined : value;
   }
 
   // A `@module` branch: the names a string-named module's record holds (the

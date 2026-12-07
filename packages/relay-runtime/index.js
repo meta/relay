@@ -26,6 +26,7 @@ const applyOptimisticMutation = require('./mutations/applyOptimisticMutation');
 const commitLocalUpdate = require('./mutations/commitLocalUpdate');
 const commitMutation = require('./mutations/commitMutation');
 const RelayDeclarativeMutationConfig = require('./mutations/RelayDeclarativeMutationConfig');
+const RelayRecordProxy = require('./mutations/RelayRecordProxy');
 const RelayNetwork = require('./network/RelayNetwork');
 const RelayObservable = require('./network/RelayObservable');
 const RelayQueryResponseCache = require('./network/RelayQueryResponseCache');
@@ -336,6 +337,10 @@ const {VIEWER_ID, VIEWER_TYPE} = ViewerPattern;
 
 const __internal = {
   ResolverFragments,
+  // For the `rsc` handle (react-relay's RSC entries), which writes its values
+  // with `setValue__UNSAFE` at the storage key of its arguments.
+  RelayRecordProxy,
+  getStableStorageKey: RelayStoreUtils.getStableStorageKey,
   // For the RSC server handoff (react-relay's RSC entries), which reads the
   // responses the executor normalizes as label/path payloads.
   RelayIncrementalDeliveryConverter,

@@ -105,6 +105,9 @@ export type NormalizationFragmentSpread = {
   readonly kind: 'FragmentSpread',
   readonly fragment: NormalizationSplitOperation,
   readonly args?: ?ReadonlyArray<NormalizationArgument>,
+  // A Relay RSC field's root fragment, as the compiler emits it.
+  readonly rscIdentityArgs?: ?ReadonlyArray<NormalizationArgument>,
+  readonly rscRenderID?: string,
 };
 
 export type NormalizationLinkedField = {

@@ -1,7 +1,7 @@
 //- src/Page.js
 
-// `@required` on an RSC Resolver field is outside the server-owned selection
-// directive allowlist.
+// `@required` on an RSC Resolver field is rejected: RSC fields support no
+// selection directive other than `@catch`.
 graphql`query ServerRscRequiredQuery @server {
   me {
     panel: rscPanel @required(action: LOG)
