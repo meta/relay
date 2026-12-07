@@ -19,7 +19,9 @@ const {RscRoot} = require('./RscRoot');
 const {
   countFlightRows,
   fromClientModuleId,
+  isRscOperation,
   postGraphQL,
+  postRscOperation,
 } = require('./wireProtocol');
 const {act, render} = require('@testing-library/react');
 const {fork} = require('child_process');
@@ -234,6 +236,25 @@ function createRscSession({fixtureDir, host, flushOnShell}) {
     network: Network.create((params, variables) =>
       Observable.create(sink => {
         const entry = logRequest('POST', '/graphql', params.name);
+        if (isRscOperation(fixtureDir, params.name)) {
+          // See wireProtocol.js.
+          const {Readable} = require('stream');
+          return postRscOperation(
+            `${rscOrigin}/graphql`,
+            params,
+            variables,
+            {
+              next: payload => sink.next(payload),
+              error: error => {
+                entry.end();
+                sink.error(error);
+              },
+              complete: () => sink.complete(),
+            },
+            response => createFromReadableStream(Readable.toWeb(response)),
+            response => logResponse(entry, response),
+          );
+        }
         postGraphQL(`${rscOrigin}/graphql`, params, variables, {
           onPayload: payload => sink.next(payload),
           onResponse: response => logResponse(entry, response),

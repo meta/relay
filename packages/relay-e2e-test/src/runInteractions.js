@@ -50,6 +50,7 @@ const USAGE = `Expected step syntax:
                                response has, once it is complete (see countFlightRows
                                in src/rsc/wireProtocol.js)
   count "Text" 2             — assert how many elements contain "Text"
+  absent "Text"              — assert no element contains "Text"
 
   role = button | link | textbox | checkbox | etc. (any ARIA role)
   "Name" = accessible name or visible text (must be quoted)`;
@@ -189,6 +190,8 @@ const RSC_ACTIONS = [
   'eval',
   'requests',
   'outlined-rows',
+  // A step the old harness had.
+  'absent',
   'count',
 ];
 
@@ -254,6 +257,13 @@ async function runRscStep(line: string, rsc: ?RscSteps): Promise<boolean> {
         throw new Error(
           `Step "${line}" failed: ${found} elements have "${text}".`,
         );
+      }
+      break;
+    }
+    case 'absent': {
+      const text = expectQuoted(argument, 'text', line);
+      if (screen.queryAllByText(text, {exact: false}).length > 0) {
+        throw new Error(`Step "${line}" failed: "${text}" is on the page.`);
       }
       break;
     }

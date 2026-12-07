@@ -76,9 +76,91 @@ function postGraphQL(url, params, variables, {onPayload, onResponse}) {
     });
     request.on('error', reject);
     request.end(
-      JSON.stringify({name: params.name, query: params.text, variables}),
+      JSON.stringify({id: params.id, name: params.name, query: params.text, variables}),
     );
   });
+}
+
+// A client-rooted operation that reads RSC
+// fields has a server request; the host executes it and answers Flight: a
+// `{payload, next}` chain of the payloads the client normalizes.
+function isRscOperation(fixtureDir, name) {
+  return require('fs').existsSync(
+    path.join(fixtureDir, 'template', '__generated__', `${name}$serverRequest.graphql.ts`),
+  );
+}
+
+function postRscOperation(url, params, variables, outerSink, decode, onResponse) {
+  let aborted = false;
+  // The payload chain ended. Relay unsubscribes then too, but the Flight
+  // stream may still be delivering the elements' chunks: keep reading it.
+  let chainEnded = false;
+  // Nothing reaches Relay after it unsubscribed.
+  const sink = {
+    next: value => !aborted && outerSink.next(value),
+    error: error => !aborted && outerSink.error(error),
+    complete: () => !aborted && outerSink.complete(),
+  };
+  const request = http.request(
+    url,
+    {method: 'POST', headers: {accept: 'text/x-component'}},
+    response => {
+      onResponse?.(response);
+      // A rejected operation (unknown ID or name: artifact skew) is an
+      // error before anything is decoded or published.
+      if (response.statusCode !== 200) {
+        let body = '';
+        response.setEncoding('utf-8');
+        response.on('data', text => {
+          body += text;
+        });
+        response.on('end', () =>
+          sink.error(new Error(`RSC operation rejected (${String(response.statusCode)}): ${body}`)),
+        );
+        return;
+      }
+      if (process.env.RELAY_E2E_LOG_TRANSPORT === '1') {
+        // eslint-disable-next-line no-console
+        response.on('end', () => console.log(`transport: response ended (${params.name}, relay ${aborted ? 'unsubscribed' : 'subscribed'})`));
+        // eslint-disable-next-line no-console
+        response.on('error', error => console.log(`transport: response error ${error.message} (${params.name})`));
+      }
+      // Relay delivers the chain, each payload in a transition.
+      const {deliverClientOperation} = require('react-relay/rsc-client_EXPERIMENTAL');
+      Promise.resolve(decode(response)).then(
+        root =>
+          deliverClientOperation(root.props.head, {
+            next: sink.next,
+            error: error => {
+              chainEnded = true;
+              sink.error(error);
+            },
+            complete: () => {
+              chainEnded = true;
+              sink.complete();
+            },
+          }),
+        error => {
+          chainEnded = true;
+          sink.error(error);
+        },
+      ).catch(error => sink.error(error));
+    },
+  );
+  request.on('error', error => {
+    if (!aborted) {
+      sink.error(error);
+    }
+  });
+  request.end(JSON.stringify({id: params.id, name: params.name, variables}));
+  // Relay unsubscribing before the payload chain ended (e.g. a cancelled
+  // fetchQuery) aborts the request.
+  return () => {
+    aborted = true;
+    if (!chainEnded) {
+      request.destroy();
+    }
+  };
 }
 
 // Rows with these tags carry a hex byte length instead of ending at a newline.
@@ -182,6 +264,8 @@ function countFlightRows(bytes) {
 }
 
 module.exports = {
+  isRscOperation,
+  postRscOperation,
   countFlightRows,
   fromClientModuleId,
   parseFlightRows,

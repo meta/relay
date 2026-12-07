@@ -74,9 +74,68 @@ async function startRscServer({fixtureDir, host}) {
   }
   const React = require('react');
   const {renderToPipeableStream} = require('react-server-dom-webpack/server.node');
+  const {Environment, RecordSource, Store} = require('relay-runtime');
   const {createServerEnvironment} = require('react-relay/rsc_EXPERIMENTAL');
-  const {gratsNetwork} = require(path.join(fixtureDir, 'GratsNetwork.ts'));
+  const {gratsNetwork: plainGratsNetwork} = require(path.join(fixtureDir, 'GratsNetwork.ts'));
   const runID = path.basename(fixtureDir);
+  // Persisted operations, and the server
+  // requests of client-rooted RSC operations.
+  const fs = require('fs');
+  const generatedDir = path.join(fixtureDir, 'template', '__generated__');
+  const persistedFile = path.join(fixtureDir, 'template', 'persisted-queries.json');
+  const persisted = fs.existsSync(persistedFile)
+    ? JSON.parse(fs.readFileSync(persistedFile, 'utf-8'))
+    : {};
+  const {Network} = require('relay-runtime');
+  const {Observable: RelayObservable} = require('relay-runtime');
+  const gratsNetwork = Network.create((params, variables, cacheConfig) => {
+    const upstream = plainGratsNetwork.execute(
+      params.text == null && params.id != null
+        ? {...params, text: persisted[params.id]}
+        : params,
+      variables,
+      cacheConfig,
+    );
+    // Test observation, for client-rooted operations only: an upstream
+    // unsubscribed before it completed, and any payload it produced after.
+    if (!fs.existsSync(path.join(generatedDir, `${params.name}$serverRequest.graphql.ts`))) {
+      return upstream;
+    }
+    return RelayObservable.create(sink => {
+      let finished = false;
+      let cancelled = false;
+      const subscription = upstream.subscribe({
+        next: payload => {
+          if (cancelled) {
+            // eslint-disable-next-line no-console
+            console.log(`upstream payload after cancel (${params.name}), dropped`);
+          } else {
+            sink.next(payload);
+          }
+        },
+        error: error => {
+          finished = true;
+          sink.error(error);
+        },
+        complete: () => {
+          finished = true;
+          if (cancelled) {
+            // eslint-disable-next-line no-console
+            console.log(`upstream completed after cancel (${params.name})`);
+          }
+          sink.complete();
+        },
+      });
+      return () => {
+        if (!finished && !cancelled) {
+          cancelled = true;
+          // eslint-disable-next-line no-console
+          console.log(`upstream unsubscribed before completion (${params.name})`);
+        }
+        subscription.unsubscribe();
+      };
+    });
+  });
 
   // The normalizations of `@module` selections, which module providers load.
   const providerModules = new Map();
@@ -159,12 +218,94 @@ async function startRscServer({fixtureDir, host}) {
     ).pipe(res);
   }
 
+  // The server requests by persisted ID: the only identity a request names.
+  let registry = null;
+  function getServerRequest(id) {
+    if (registry == null) {
+      registry = new Map();
+      if (fs.existsSync(generatedDir)) {
+        fs.readdirSync(generatedDir)
+          .filter(file => file.endsWith('$serverRequest.graphql.ts'))
+          .forEach(file => {
+            const request = interopDefault(require(path.join(generatedDir, file)));
+            registry.set(request.params.id, request);
+          });
+      }
+    }
+    return id == null ? null : registry.get(id);
+  }
+
+  async function executeRscOperation(req, res) {
+    const {id, name, variables} = JSON.parse(await readBody(req));
+    const serverRequest = getServerRequest(id);
+    if (host !== 'cometjs' || serverRequest == null || serverRequest.params.name !== name) {
+      res
+        .writeHead(400, {'content-type': 'text/plain'})
+        .end(`unknown RSC operation ${String(id)} (${name})`);
+      return;
+    }
+    const clientRequest = interopDefault(
+      require(path.join(generatedDir, `${name}.graphql.ts`)),
+    );
+    const {executeClientOperation} = require(
+      'react-relay/relay-hooks/rsc/executeClientOperation',
+    );
+    // The execution starts here, once per request, outside any render, so a
+    // render retry can never execute the operation again.
+    const environment = getServerEnvironmentMethod('getEnvironment')();
+    const controller = new AbortController();
+    if (process.env.RELAY_E2E_LOG_TRANSPORT === '1') {
+      // eslint-disable-next-line no-console
+      res.on('finish', () => console.log(`client-rooted response finished (${name})`));
+    }
+    res.on('close', () => {
+      if (!res.writableFinished) {
+        // eslint-disable-next-line no-console
+        console.log(`client-rooted operation aborted by the client (${name})`);
+        controller.abort();
+      }
+    });
+    const head = executeClientOperation(
+      environment,
+      serverRequest,
+      clientRequest,
+      variables ?? {},
+      {signal: controller.signal},
+    );
+    if (process.env.RELAY_E2E_LOG_TRANSPORT === '1') {
+      // Test observation: when the payload chain ends, vs the response.
+      (async () => {
+        let link = await head;
+        while (link != null) {
+          link = await link.next;
+        }
+        // eslint-disable-next-line no-console
+        console.log(`client-rooted payload chain ended (${name})`);
+      // eslint-disable-next-line no-console
+      })().catch(error => console.log(`client-rooted payload chain failed (${name}): ${error.message}`));
+    }
+    res.writeHead(200, {'content-type': 'text/x-component'});
+    const {abort, pipe} = renderToPipeableStream(
+      React.createElement('relay-operation', {head}),
+      clientManifest,
+      {
+        onError: error => {
+          if (!controller.signal.aborted) {
+            console.error(String(error?.message ?? error));
+          }
+        },
+      },
+    );
+    controller.signal.addEventListener('abort', () => abort(), {once: true});
+    pipe(res);
+  }
+
   async function executeGraphQL(req, res) {
-    const {name, query, variables} = JSON.parse(await readBody(req));
+    const {name, query, id, variables} = JSON.parse(await readBody(req));
     res.writeHead(200, {'content-type': 'application/x-ndjson'});
     gratsNetwork
       .execute(
-        {cacheID: name, id: null, metadata: {}, name, operationKind: 'query', text: query},
+        {cacheID: name, id: id ?? null, metadata: {}, name, operationKind: 'query', text: query},
         variables,
         {},
       )
@@ -188,6 +329,26 @@ async function startRscServer({fixtureDir, host}) {
       requestServerEnvironment.run(serverEnvironment, () =>
         renderPage(res, url),
       );
+    } else if (
+      req.method === 'POST' &&
+      url.pathname === '/graphql' &&
+      (req.headers.accept ?? '').includes('text/x-component')
+    ) {
+      // Outside a React render, `React.cache` does not scope an Environment
+      // to the request: the request keeps its first one.
+      let requestEnvironment = null;
+      requestServerEnvironment.run(
+        createServerEnvironment(config => {
+          requestEnvironment ??= new Environment({
+            ...config,
+            ...environmentConfig,
+            isServer: true,
+            store: new Store(new RecordSource()),
+          });
+          return requestEnvironment;
+        }),
+        () => executeRscOperation(req, res),
+      );
     } else if (req.method === 'POST' && url.pathname === '/graphql') {
       await executeGraphQL(req, res);
     } else if (req.method === 'POST' && url.pathname === '/__release') {
@@ -208,7 +369,12 @@ async function startSsrServer({fixtureDir, flushOnShell, rscOrigin}) {
   const {Environment, Network, Observable, RecordSource, Store} =
     require('relay-runtime');
   const {RscRoot} = require('./RscRoot');
-  const {fromClientModuleId, postGraphQL} = require('./wireProtocol');
+  const {
+    fromClientModuleId,
+    isRscOperation,
+    postGraphQL,
+    postRscOperation,
+  } = require('./wireProtocol');
 
   // Client modules load synchronously here, from the same files the browser
   // realm loads.
@@ -240,6 +406,11 @@ async function startSsrServer({fixtureDir, flushOnShell, rscOrigin}) {
     const fetchFn = (params, variables) =>
       Observable.create(sink => {
         console.debug(`POST /graphql ${params.name}`);
+        if (isRscOperation(fixtureDir, params.name)) {
+          return postRscOperation(`${rscOrigin}/graphql`, params, variables, sink, stream =>
+            createFromNodeStream(stream, serverConsumerManifest),
+          );
+        }
         postGraphQL(`${rscOrigin}/graphql`, params, variables, {
           onPayload: payload => sink.next(payload),
         }).then(
