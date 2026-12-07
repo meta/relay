@@ -15,6 +15,7 @@
  * assert what did or did not cross the wire.
  */
 
+const {isHydrated} = require('./isHydrated');
 const {RscRoot} = require('./RscRoot');
 const {
   countFlightRows,
@@ -410,6 +411,7 @@ function createRscSession({fixtureDir, host, flushOnShell}) {
   }
 
   const router = {navigate: null};
+  let rootContainer = null;
 
   return {
     /** Loads the server-rendered page and hydrates it. */
@@ -433,6 +435,7 @@ function createRscSession({fixtureDir, host, flushOnShell}) {
             console.error(`Recoverable error: ${error.message}`),
         });
       });
+      rootContainer = container;
       return container;
     },
 
@@ -487,6 +490,19 @@ function createRscSession({fixtureDir, host, flushOnShell}) {
             throw new Error(`relay-e2e-test: no server logged "${text}".`);
           }
           await new Promise(resolve => setTimeout(resolve, 10));
+        }
+      },
+      // Settles once React has hydrated the page as far as the browser has it
+      // (see isHydrated.js).
+      async waitForHydration() {
+        const deadline = Date.now() + WAIT_TIMEOUT_MS;
+        while (rootContainer != null && !isHydrated(rootContainer)) {
+          if (Date.now() > deadline) {
+            throw new Error(
+              'relay-e2e-test: React did not hydrate the server-rendered page.',
+            );
+          }
+          await act(() => new Promise(resolve => setTimeout(resolve, 10)));
         }
       },
       releaseGate: name =>

@@ -25,6 +25,7 @@ export type RscSteps = {
   navigate: (search: string) => void,
   readWire: () => Promise<string>,
   releaseGate: (name: string) => Promise<void>,
+  waitForHydration: () => Promise<void>,
   waitForServerLog: (text: string) => Promise<void>,
 };
 
@@ -220,6 +221,10 @@ async function runRscStep(line: string, rsc: ?RscSteps): Promise<boolean> {
     }
     case 'release': {
       const gate = expectQuoted(argument, 'gate', line);
+      // A `wait` can see server-rendered HTML before React hydrates it. Data
+      // a gate holds back must not reach the browser's Store before then, or
+      // hydration finds more than the server rendered.
+      await rsc.waitForHydration();
       await act(() => rsc.releaseGate(gate));
       break;
     }
