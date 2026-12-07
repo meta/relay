@@ -3699,10 +3699,10 @@ flatted@^3.1.0:
   resolved "https://registry.yarnpkg.com/flatted/-/flatted-3.2.6.tgz#022e9218c637f9f3fc9c35ab9c9193f05add60b2"
   integrity sha512-0sQoMh9s0BYsm+12Huy/rkKxVu4R1+r96YX5cG44rHV0pQ6iC3Q+mkoMFaGWObMFYQxCVT+ssG1ksneA2MI9KQ==
 
-flow-bin@^0.344.0:
-  version "0.344.0"
-  resolved "https://registry.yarnpkg.com/flow-bin/-/flow-bin-0.344.0.tgz#d58a52842409a0984d8de7a9ca983fb8236a82f3"
-  integrity sha512-qSBNQaudC4Yq4ovefrQhv5AYIrJUetKpZs+Mkq++gyAKfZmcyDP6Yr4wBsqMwi5CvpRNlYWM1+19cdsTXzBc+w==
+flow-bin@^0.346.0:
+  version "0.346.0"
+  resolved "https://registry.yarnpkg.com/flow-bin/-/flow-bin-0.346.0.tgz#d824a96791f4e0e897e080c21ef073265bd66398"
+  integrity sha512-mywlFpKg7/piahf0TS8vWZPDNNMbVY7ZXMIuicqJ0lTiD+jJgib1dFZ1Ka2ULd58lCHXSmWtCmrfAtLeg+TJzA==
 
 flow-eslint@0.340.0:
   version "0.340.0"
