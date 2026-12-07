@@ -31,16 +31,22 @@ if (__DEV__) {
       return;
     }
     formattersInstalled = true;
-    // $FlowFixMe[incompatible-use] D61394600
-    // $FlowFixMe[cannot-resolve-name]
-    if (window.devtoolsFormatters == null) {
+    if (
+      // $FlowFixMe[cannot-resolve-name]
+      (window as interface {readonly devtoolsFormatters?: unknown})
+        .devtoolsFormatters == null
+    ) {
       // $FlowFixMe[incompatible-use] D61394600
       // $FlowFixMe[cannot-resolve-name]
       window.devtoolsFormatters = [];
     }
-    // $FlowFixMe[incompatible-use] D61394600
-    // $FlowFixMe[cannot-resolve-name]
-    if (!Array.isArray(window.devtoolsFormatters)) {
+    if (
+      !Array.isArray(
+        // $FlowFixMe[cannot-resolve-name]
+        (window as interface {readonly devtoolsFormatters?: unknown})
+          .devtoolsFormatters,
+      )
+    ) {
       return;
     }
     // eslint-disable-next-line no-console
