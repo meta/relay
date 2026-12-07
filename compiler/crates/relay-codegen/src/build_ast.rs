@@ -1565,8 +1565,17 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
                         }
                     }
                     ConditionValue::Variable(variable_name) => {
-                        let selections =
-                            self.build_cell_reader_selections(&condition.selections, type_);
+                        // The condition reads the same record: the enclosing selections read
+                        // its `__typename` for the condition's branches too.
+                        let mut selections = vec![];
+                        let mut condition_reads = CellReaderTypename::default();
+                        self.collect_cell_reader_selections(
+                            &condition.selections,
+                            type_,
+                            &mut selections,
+                            &mut condition_reads,
+                        );
+                        reads.branches |= condition_reads.branches;
                         let selections = Primitive::Key(self.array(selections));
                         result.push(Primitive::Key(self.object(vec![
                             ObjectEntry {
