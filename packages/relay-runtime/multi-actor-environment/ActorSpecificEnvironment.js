@@ -15,6 +15,7 @@ import type {HandlerProvider} from '../handlers/RelayDefaultHandlerProvider';
 import type {GraphQLResponse, PayloadData} from '../network/RelayNetworkTypes';
 import type {INetwork} from '../network/RelayNetworkTypes';
 import type RelayObservable from '../network/RelayObservable';
+import type {GetDataID} from '../store/RelayResponseNormalizer';
 import type {
   ExecuteMutationConfig,
   LogFunction,
@@ -66,6 +67,8 @@ class ActorSpecificEnvironment implements IActorEnvironment {
   readonly _defaultRenderPolicy: RenderPolicy;
   readonly _network: INetwork;
   readonly _operationLoader: ?OperationLoader;
+  readonly getDataID: () => GetDataID = () =>
+    this.multiActorEnvironment.getDataID();
   readonly getOperationLoader: () => ?OperationLoader = () =>
     this._operationLoader;
   readonly _operationTracker: OperationTracker;

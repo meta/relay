@@ -54,7 +54,7 @@ import type {
 import type {InvalidationState} from './RelayModernStore';
 import type RelayOperationTracker from './RelayOperationTracker';
 import type {RecordState} from './RelayRecordState';
-import type {NormalizationOptions} from './RelayResponseNormalizer';
+import type {GetDataID, NormalizationOptions} from './RelayResponseNormalizer';
 
 export opaque type FragmentType = empty;
 export type OperationTracker = RelayOperationTracker;
@@ -959,6 +959,11 @@ export interface IEnvironment {
    * created with, if any.
    */
   readonly getOperationLoader?: () => ?OperationLoader;
+
+  /**
+   * How the environment identifies the record of an object in a response.
+   */
+  readonly getDataID?: () => GetDataID;
 
   /**
    * **UNSTABLE** Event based logging API thats scoped to the environment.

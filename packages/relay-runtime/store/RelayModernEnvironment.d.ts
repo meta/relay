@@ -56,6 +56,7 @@ export default class RelayModernEnvironment implements Environment {
     relayFieldLogger: RelayFieldLogger;
     constructor(config: EnvironmentConfig);
     getStore(): Store;
+    getDataID(): GetDataID;
     getNetwork(): Network;
     getOperationTracker(): RelayOperationTracker;
     isRequestActive(requestIdentifier: string): boolean;

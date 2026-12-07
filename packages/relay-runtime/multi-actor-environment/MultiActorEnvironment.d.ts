@@ -118,5 +118,6 @@ export class MultiActorEnvironment implements IMultiActorEnvironment {
 
     isRequestActive(actorEnvironment: ActorEnvironment, requestIdentifier: string): boolean;
 
+    getDataID(): GetDataID;
     isServer(): boolean;
 }

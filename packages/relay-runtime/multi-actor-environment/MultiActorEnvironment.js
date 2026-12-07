@@ -441,6 +441,10 @@ class MultiActorEnvironment implements IMultiActorEnvironment {
     return activeState === 'active';
   }
 
+  getDataID(): GetDataID {
+    return this._getDataID;
+  }
+
   isServer(): boolean {
     return this._isServer;
   }

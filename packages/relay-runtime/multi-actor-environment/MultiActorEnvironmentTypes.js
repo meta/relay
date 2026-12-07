@@ -14,6 +14,7 @@
 import type {GraphQLResponse, PayloadData} from '../network/RelayNetworkTypes';
 import type RelayObservable from '../network/RelayObservable';
 import type RelayPublishQueue from '../store/RelayPublishQueue';
+import type {GetDataID} from '../store/RelayResponseNormalizer';
 import type {
   ExecuteMutationConfig,
   IEnvironment,
@@ -254,6 +255,11 @@ export interface IMultiActorEnvironment {
     actorEnvironment: IActorEnvironment,
     requestIdentifier: string,
   ): boolean;
+
+  /**
+   * How the environment identifies the record of an object in a response.
+   */
+  getDataID(): GetDataID;
 
   /**
    * Returns `true` if execute in the server environment

@@ -8,6 +8,7 @@
 import { MutationParameters } from '../mutations/commitMutation';
 import {GraphQLResponse, PayloadData} from '../network/RelayNetworkTypes';
 import { RelayObservable } from '../network/RelayObservable';
+import { GetDataID } from '../store/RelayResponseNormalizer';
 import {
   Environment as IEnvironment,
   ExecuteMutationConfig,
@@ -217,6 +218,11 @@ export interface MultiActorEnvironment {
      * active GraphQL subscription
      */
     isRequestActive(actorEnvironment: ActorEnvironment, requestIdentifier: string): boolean;
+
+    /**
+     * How the environment identifies the record of an object in a response.
+     */
+    getDataID(): GetDataID;
 
     /**
      * Returns `true` if execute in the server environment

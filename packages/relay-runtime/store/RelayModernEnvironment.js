@@ -92,6 +92,10 @@ class RelayModernEnvironment implements IEnvironment {
   readonly _defaultRenderPolicy: RenderPolicy;
   _operationLoader: ?OperationLoader;
   /**
+   * How this Environment identifies the record of an object in a response.
+   */
+  readonly getDataID: () => GetDataID = () => this._getDataID;
+  /**
    * The loader for `@module` normalization operations this Environment was
    * created with, if any.
    */
