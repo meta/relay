@@ -31,6 +31,7 @@ import type {
 } from './__generated__/fetchQueryInternalTest3Query.graphql';
 import type {Query} from 'relay-runtime/util/RelayRuntimeTypes';
 
+const RelayReplaySubject = require('../../util/RelayReplaySubject');
 const {
   fetchQuery,
   fetchQueryDeduped,
@@ -558,6 +559,29 @@ describe('getPromiseForActiveRequest', () => {
         expect(observer.next).toHaveBeenCalledTimes(0);
         expect(observer.unsubscribe).toHaveBeenCalledTimes(1);
       });
+    });
+
+    it('stops watching the request once a Store change ends a wait on snapshots', async () => {
+      const snapshot = environment.lookup(query.fragment);
+      const subscribe = jest.spyOn(RelayReplaySubject.prototype, 'subscribe');
+      const promise = getPromiseForActiveRequest(environment, query.request, [
+        snapshot,
+      ]);
+      // Its subscription to the request's status.
+      const requestSubscription = subscribe.mock.results[0].value;
+      subscribe.mockRestore();
+      expect(requestSubscription.closed).toBe(false);
+
+      // The query's data arrives in the Store, but not from its request.
+      environment.commitUpdate(store => {
+        const user = store.create('4', 'User');
+        user.setValue('4', 'id');
+        store.getRoot().setLinkedRecord(user, 'node', {id: '4'});
+      });
+      await promise;
+
+      expect(environment.isRequestActive(query.request.identifier)).toBe(true);
+      expect(requestSubscription.closed).toBe(true);
     });
 
     describe("when `next` hasn't been called", () => {

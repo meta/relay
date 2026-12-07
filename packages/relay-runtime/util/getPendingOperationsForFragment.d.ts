@@ -5,13 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type {Environment, RequestDescriptor} from '../store/RelayStoreTypes';
+import type {Environment, RequestDescriptor, Snapshot} from '../store/RelayStoreTypes';
 import type { ReaderFragment } from './ReaderNode';
 
 export default function getPendingOperationsForFragment(
     environment: Environment,
     fragmentNode: ReaderFragment,
     fragmentOwner: RequestDescriptor,
+    snapshots?: readonly Snapshot[],
 ): {
     promise: Promise<void>;
     pendingOperations: readonly RequestDescriptor[];

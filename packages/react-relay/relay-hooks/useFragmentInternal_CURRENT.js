@@ -612,6 +612,11 @@ hook useFragmentInternal(
         environment,
         fragmentNode,
         fragmentOwner,
+        state.kind === 'plural'
+          ? state.snapshots
+          : state.kind === 'singular'
+            ? [state.snapshot]
+            : undefined,
       );
       if (pendingOperationsResult) {
         environment.__log({

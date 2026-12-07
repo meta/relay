@@ -59,6 +59,11 @@ export type FeatureFlags = {
   // Throw on nested store updates
   DISALLOW_NESTED_UPDATES: boolean,
 
+  // Killswitch for waking a suspended `useFragment` when its own data changes
+  // in the Store while its owner's request is active. When enabled, the reader
+  // waits only for the request's next response or its end.
+  DISABLE_SUSPENDED_FRAGMENT_SNAPSHOT_WAKE: boolean,
+
   // Relay previously had a bug where it would fail to check for missing client
   // edge to server data in fragments nested within client edge Relay Resolver
   // fields. This feature flag fixes the behavior but comes with a perf cost.
@@ -151,6 +156,7 @@ const RelayFeatureFlags: FeatureFlags = {
   ENABLE_CYLE_DETECTION_IN_VARIABLES: false,
   ENABLE_ACTIVITY_COMPATIBILITY: true,
   DISALLOW_NESTED_UPDATES: false,
+  DISABLE_SUSPENDED_FRAGMENT_SNAPSHOT_WAKE: false,
   ENABLE_UI_CONTEXT_ON_RELAY_LOGGER: false,
   CHECK_ALL_FRAGMENTS_FOR_MISSING_CLIENT_EDGES: false,
   FILTER_OUT_RELAY_RESOLVER_RECORDS: false,

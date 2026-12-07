@@ -11,7 +11,11 @@
 
 'use strict';
 
-import type {IEnvironment, RequestDescriptor} from '../store/RelayStoreTypes';
+import type {
+  IEnvironment,
+  RequestDescriptor,
+  Snapshot,
+} from '../store/RelayStoreTypes';
 import type {ReaderFragment} from './ReaderNode';
 
 const {getPromiseForActiveRequest} = require('../query/fetchQueryInternal');
@@ -20,12 +24,17 @@ function getPendingOperationsForFragment(
   environment: IEnvironment,
   fragmentNode: ReaderFragment,
   fragmentOwner: RequestDescriptor,
+  snapshots?: ReadonlyArray<Snapshot>,
 ): {
   promise: Promise<void>,
   pendingOperations: ReadonlyArray<RequestDescriptor>,
 } | null {
   let pendingOperations: ReadonlyArray<RequestDescriptor> = [];
-  let promise = getPromiseForActiveRequest(environment, fragmentOwner);
+  let promise = getPromiseForActiveRequest(
+    environment,
+    fragmentOwner,
+    snapshots,
+  );
 
   if (promise != null) {
     pendingOperations = [fragmentOwner];

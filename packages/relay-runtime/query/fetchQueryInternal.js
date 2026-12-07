@@ -17,10 +17,13 @@ import type {
   IEnvironment,
   OperationDescriptor,
   RequestDescriptor,
+  Snapshot,
 } from '../store/RelayStoreTypes';
 import type {RequestIdentifier} from '../util/getRequestIdentifier';
+import type {Disposable} from '../util/RelayRuntimeTypes';
 
 const Observable = require('../network/RelayObservable');
+const RelayFeatureFlags = require('../util/RelayFeatureFlags');
 const RelayReplaySubject = require('../util/RelayReplaySubject');
 const invariant = require('invariant');
 
@@ -240,6 +243,7 @@ function getActiveStatusObservableForCachedRequest(
 function getPromiseForActiveRequest(
   environment: IEnvironment,
   request: RequestDescriptor,
+  snapshots?: ReadonlyArray<Snapshot>,
 ): Promise<void> | null {
   const requestCache = getRequestCache(environment);
   const cachedRequest = requestCache.get(request.identifier);
@@ -249,9 +253,15 @@ function getPromiseForActiveRequest(
   if (!environment.isRequestActive(cachedRequest.identifier)) {
     return null;
   }
+  let requestSubscription: ?Subscription = null;
+  let subscriptions: ReadonlyArray<Disposable> = [];
+  const watchedSnapshots =
+    RelayFeatureFlags.DISABLE_SUSPENDED_FRAGMENT_SNAPSHOT_WAKE
+      ? null
+      : snapshots;
   const promise = new Promise<void>((resolve, reject) => {
     let resolveOnNext = false;
-    getActiveStatusObservableForCachedRequest(
+    requestSubscription = getActiveStatusObservableForCachedRequest(
       environment,
       requestCache,
       cachedRequest,
@@ -270,7 +280,26 @@ function getPromiseForActiveRequest(
       },
     });
     resolveOnNext = true;
+    subscriptions =
+      watchedSnapshots
+        ?.filter(snapshot => snapshot.isMissingData)
+        .map(snapshot =>
+          environment.subscribe(snapshot, nextSnapshot => {
+            if (!nextSnapshot.isMissingData) {
+              resolve();
+            }
+          }),
+        ) ?? [];
   });
+  if (watchedSnapshots != null) {
+    // A Store change can settle the promise while the request stays active,
+    // and a plural reader with other items still missing waits again.
+    const unsubscribe = () => {
+      requestSubscription?.unsubscribe();
+      subscriptions.forEach(subscription => subscription.dispose());
+    };
+    promise.then(unsubscribe, unsubscribe);
+  }
   return promise;
 }
 
