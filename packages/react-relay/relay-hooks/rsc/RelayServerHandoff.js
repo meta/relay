@@ -119,11 +119,6 @@ type Root = {
   // The query's own data, read only to claim the server values it selects.
   readonly claims: boolean,
   readonly placeholders: Array<Placeholder>,
-  // The RSC field values bound for it, by record and storage key.
-  readonly rscValues: Map<
-    string,
-    {readonly value: unknown, readonly wire: unknown},
-  >,
   handoff: ?SentHandoff,
   // Its payloads leave in order: one still waiting for a server value or a
   // `@module` normalization holds back the ones after it.
@@ -229,6 +224,10 @@ class RelayServerHandoff {
   _operation: OperationDescriptor;
   _clientFragments: Map<string, ClientFragment>;
   _roots: Map<string, Root> = new Map();
+  // The RSC field values bound for the request, by record and storage key:
+  // every root that reads one hands off the same element.
+  _rscValues: Map<string, {readonly value: unknown, readonly wire: unknown}> =
+    new Map();
   _copies: WeakMap<{...}, unknown> = new WeakMap();
   // The client reference for each `@module` provider function of the
   // request's normalization and of its client fragments' (see
@@ -749,7 +748,6 @@ class RelayServerHandoff {
       placeholders: [],
       queue: Promise.resolve(),
       resume: null,
-      rscValues: new Map(),
       waiting: 0,
       selections,
       settleNext: null,
@@ -1336,7 +1334,7 @@ class RelayServerHandoff {
         return undefined;
       }
       const slot = `${dataID}\n${storageKey}`;
-      let bound = root.rscValues.get(slot);
+      let bound = this._rscValues.get(slot);
       if (bound == null || bound.value !== value) {
         bound = {
           value,
@@ -1347,7 +1345,7 @@ class RelayServerHandoff {
             root.name,
           ),
         };
-        root.rscValues.set(slot, bound);
+        this._rscValues.set(slot, bound);
       }
       // As a resolver's value: the payload waits for the field's module, so
       // one that fails to load goes in it as a field error.
