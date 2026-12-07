@@ -1,0 +1,118 @@
+//- src/Page.ts
+
+// Where the host allows client-rooted operations (CometJS
+// mode's default), a client query or mutation that reaches Relay RSC fields or
+// server values gets two artifacts. Its own is a client-safe normalization
+// that receives the server-computed values under their authored aliases, with
+// no root-fragment reads or server imports. `<Name>$serverRequest` is the
+// full request, with its handoff metadata (`rsc` and `serverValues`) and its
+// text. The pair is persisted once: one persist request per operation, one ID.
+graphql`query ClientRootedQuery($greeting: String!, $tags: [String!]!) {
+  me {
+    name
+    panel: rscPanel(greeting: $greeting, options: {tags: $tags, size: 2})
+    caught: rscPanel(greeting: "caught", options: {tags: [], size: 0}) @catch
+    total: score
+    ...ClientCard_user
+  }
+}`
+
+graphql`fragment ClientCard_user on User {
+  card: rscPanel(greeting: "card", options: {tags: ["a"], size: 1})
+  badge
+}`
+
+graphql`mutation ClientRootedMutation($greeting: String!) {
+  updateUser {
+    name
+    panel: rscPanel(greeting: $greeting, options: {tags: ["m"], size: null})
+    score
+    badge
+  }
+}`
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel(greeting: String!, options: PanelOptions!): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_user
+ */
+graphql`fragment Score_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- src/Badge.ts
+
+/**
+ * @relayField User.badge: Badge
+ * @rootFragment Badge_user
+ */
+graphql`fragment Badge_user on User @server {
+  points
+}`
+
+export function badge() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "cometjs"},
+  "persistConfig": {
+    "url": "relay-test://persist",
+    "params": {}
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type Mutation {
+  updateUser: User
+}
+
+type Subscription {
+  userUpdated: User
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+  points: Int
+  secret: String
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}

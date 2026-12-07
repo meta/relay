@@ -1,0 +1,78 @@
+//- src/Page.ts
+
+// Where client fragments are handed off through
+// `'use client'` module references (Next.js mode), a client-rooted operation's
+// server request hands off the client fragment its RSC field's root fragment
+// selects (`ClientBadge_user`), so the fragment's `'use client'` wrapper
+// module is emitted, attributed to the operation, and imported by the server
+// request.
+graphql`query ClientRootedWrapperQuery {
+  me {
+    panel: rscPanel(greeting: "hi", options: {tags: [], size: 1})
+  }
+}`
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel(greeting: String!, options: PanelOptions!): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User @server {
+  name
+  ...ClientBadge_user @alias(as: "badge")
+}`
+
+export function RscPanel() {}
+
+//- src/ClientBadge.ts
+
+graphql`fragment ClientBadge_user on User {
+  name
+}`
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "nextjs", "allowClientRootedOperations": true}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type Mutation {
+  updateUser: User
+}
+
+type Subscription {
+  userUpdated: User
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+  points: Int
+  secret: String
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}

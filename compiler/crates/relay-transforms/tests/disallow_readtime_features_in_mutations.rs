@@ -34,6 +34,7 @@ pub async fn transform_fixture(fixture: &Fixture<'_>) -> Result<String, String> 
             &FeatureFlag::Disabled,
             &FeatureFlag::Disabled,
             false,
+            false,
         )
         .map_err(|diagnostics| diagnostics_to_sorted_string(fixture.content, &diagnostics))?;
 

@@ -1,0 +1,90 @@
+//- src/Page.ts
+
+// A client-rooted operation's own artifact keeps only the
+// provided variables its client-safe selections read (`showName`): the client
+// computes and sends those. The server request keeps every provider,
+// including `includeSecret`, which only the RSC field's root fragment reads:
+// the server computes it, and the client artifact does not import it.
+graphql`query ClientRootedProvidersQuery {
+  me {
+    ...ProvidersCard_user
+  }
+}`
+
+graphql`fragment ProvidersCard_user on User
+@argumentDefinitions(
+  showName: {type: "Boolean!", provider: "./ShowName.relayprovider"}
+) {
+  name @include(if: $showName)
+  panel: secretPanel
+}`
+
+//- src/SecretPanel.ts
+
+/**
+ * @relayField User.secretPanel: RelayRscValue
+ * @rootFragment SecretPanel_user
+ */
+graphql`fragment SecretPanel_user on User @server
+@argumentDefinitions(
+  includeSecret: {type: "Boolean!", provider: "./IncludeSecret.relayprovider"}
+) {
+  name
+  secret @include(if: $includeSecret)
+}`
+
+export function SecretPanel() {}
+
+//- src/ShowName.relayprovider.ts
+
+export default {get: (): boolean => true};
+
+//- src/IncludeSecret.relayprovider.ts
+
+export default {get: (): boolean => false};
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type Mutation {
+  updateUser: User
+}
+
+type Subscription {
+  userUpdated: User
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+  points: Int
+  secret: String
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}

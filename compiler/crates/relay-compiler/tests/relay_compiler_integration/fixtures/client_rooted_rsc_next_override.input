@@ -1,0 +1,92 @@
+//- src/Page.ts
+
+// Next.js mode with an explicit
+// `allowClientRootedOperations: true` admits a client query that reaches a
+// Relay RSC field.
+graphql`query NextOverrideQuery {
+  me {
+    panel: rscPanel(greeting: "hi", options: {tags: [], size: 1})
+  }
+}`
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel(greeting: String!, options: PanelOptions!): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_user
+ */
+graphql`fragment Score_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- src/Badge.ts
+
+/**
+ * @relayField User.badge: Badge
+ * @rootFragment Badge_user
+ */
+graphql`fragment Badge_user on User @server {
+  points
+}`
+
+export function badge() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "nextjs", "allowClientRootedOperations": true}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type Mutation {
+  updateUser: User
+}
+
+type Subscription {
+  userUpdated: User
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+  points: Int
+  secret: String
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}

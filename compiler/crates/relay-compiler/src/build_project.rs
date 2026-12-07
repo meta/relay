@@ -678,6 +678,11 @@ pub async fn commit_project(
         });
     }
 
+    // After persistence and extra artifacts, so that a
+    // client-rooted operation and its server request share one persisted
+    // identity and one set of extra artifacts.
+    generate_artifacts::add_client_rooted_server_requests(project_config, &mut artifacts);
+
     if source_control_update_status.is_started() {
         debug!("commit_project cancelled before writing artifacts due to source control updates");
         return Err(BuildProjectFailure::Cancelled);

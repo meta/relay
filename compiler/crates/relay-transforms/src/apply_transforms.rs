@@ -290,6 +290,7 @@ fn apply_common_transforms(
                 &project_config.schema_config.defer_stream_interface,
                 capabilities.allow_incremental_delivery,
                 &base_fragment_names,
+                capabilities.allow_client_rooted_operations,
             )
         })?;
     }
@@ -614,6 +615,9 @@ fn apply_normalization_transforms(
             &program,
             &fragments_program,
             &project_config.effective_module_import_config(),
+            project_config
+                .relay_rsc_capabilities()
+                .is_some_and(|capabilities| capabilities.allow_client_rooted_operations),
         )
     })?;
 
@@ -687,6 +691,12 @@ fn apply_normalization_transforms(
         &log_event,
         maybe_print_stats,
     )?;
+
+    // A client-rooted operation's full server request,
+    // transformed with the rest of the program, goes back onto the operation.
+    program = log_event.time("attach_client_rooted_server_requests", || {
+        attach_client_rooted_server_requests(&program)
+    });
 
     log_event.complete();
 

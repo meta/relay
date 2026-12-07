@@ -1,0 +1,133 @@
+//- src/Page.ts
+
+// A client-rooted operation's server request is executed
+// and handed off once, so a query that reaches a Relay RSC field or a server
+// value cannot request live delivery, on itself (`@client_polling`,
+// `@live_query`) or in what it selects (`@live`, `@live_fragment`). The same
+// live directives without such a field (`OrdinaryPollingQuery`) are not
+// affected.
+graphql`query ClientRootedPollingQuery @client_polling(interval: 1000) {
+  me {
+    panel: rscPanel(greeting: "hi", options: {tags: [], size: 1})
+  }
+}`
+
+graphql`query ClientRootedLiveQuery @live_query(polling_interval: 1000) {
+  me {
+    score
+  }
+}`
+
+graphql`query ClientRootedLiveFieldQuery {
+  me {
+    ...LiveFieldCard_user
+  }
+}`
+
+graphql`fragment LiveFieldCard_user on User {
+  name @live
+  score
+}`
+
+graphql`query ClientRootedLiveFragmentQuery {
+  me {
+    ...LiveCard_user
+  }
+}`
+
+graphql`fragment LiveCard_user on User @live_fragment {
+  panel: rscPanel(greeting: "live", options: {tags: [], size: 1})
+}`
+
+graphql`query OrdinaryPollingQuery @client_polling(interval: 1000) {
+  me {
+    name
+  }
+}`
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel(greeting: String!, options: PanelOptions!): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_user
+ */
+graphql`fragment Score_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- src/Badge.ts
+
+/**
+ * @relayField User.badge: Badge
+ * @rootFragment Badge_user
+ */
+graphql`fragment Badge_user on User @server {
+  points
+}`
+
+export function badge() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type Mutation {
+  updateUser: User
+}
+
+type Subscription {
+  userUpdated: User
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+  points: Int
+  secret: String
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}
+
+directive @client_polling(interval: Int) on QUERY
+directive @live_query(polling_interval: Int, config_id: String) on QUERY
+directive @live on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+directive @live_fragment on FRAGMENT_DEFINITION

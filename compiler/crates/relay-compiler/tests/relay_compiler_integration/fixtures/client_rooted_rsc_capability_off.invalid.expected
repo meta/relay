@@ -1,0 +1,177 @@
+==================================== INPUT ====================================
+//- src/next/Page.ts
+
+// Hosts without the client-rooted capability keep
+// rejecting a client query or mutation that reaches a Relay RSC field or a
+// server value: Next.js mode's default, and CometJS mode with an explicit
+// `allowClientRootedOperations: false`. (A mutation in either keeps its
+// baseline diagnostic: the read-time Resolver validation, which runs first.)
+graphql`query NextClientQuery {
+  me {
+    panel: rscPanel
+  }
+}`
+
+//- src/next/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel: RelayRscValue
+ * @rootFragment NextRscPanel_user
+ */
+graphql`fragment NextRscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- src/next/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment NextScore_user
+ */
+graphql`fragment NextScore_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- src/next_mutation/Page.ts
+
+graphql`mutation NextClientMutation {
+  updateUser {
+    score
+  }
+}`
+
+//- src/next_mutation/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment NextMutationScore_user
+ */
+graphql`fragment NextMutationScore_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- src/comet/Page.ts
+
+graphql`query CometOffClientQuery {
+  me {
+    panel: rscPanel
+  }
+}`
+
+//- src/comet/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel: RelayRscValue
+ * @rootFragment CometRscPanel_user
+ */
+graphql`fragment CometRscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- relay.config.json
+{
+  "sources": {
+    "src/next": "next_project",
+    "src/next_mutation": "next_mutation_project",
+    "src/comet": "comet_project"
+  },
+  "projects": {
+    "next_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {"enable_relay_rsc": true}
+    },
+    "next_mutation_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {"enable_relay_rsc": true}
+    },
+    "comet_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs", "allowClientRootedOperations": false}
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type Mutation {
+  updateUser: User
+}
+
+type Subscription {
+  userUpdated: User
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+  points: Int
+  secret: String
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}
+==================================== OUTPUT ===================================
+✖︎ Operation `CometOffClientQuery` reaches a server-resolved field, but client-rooted execution of that field is not supported here. Select it in a client fragment that a `@server` query hands off.
+
+  src/comet/Page.ts:2:15
+    2 │ query CometOffClientQuery {
+      │       ^^^^^^^^^^^^^^^^^^^
+    3 │   me {
+
+  ℹ︎ the Relay RSC field
+
+  src/comet/Page.ts:4:12
+    3 │   me {
+    4 │     panel: rscPanel
+      │            ^^^^^^^^
+    5 │   }
+
+✖︎ Unexpected `@RelayResolver` field referenced in mutation response. Relay Resolver fields may not be read as part of a mutation response.
+
+  src/next_mutation/Page.ts:4:5
+    3 │   updateUser {
+    4 │     score
+      │     ^^^^^
+    5 │   }
+
+✖︎ Operation `NextClientQuery` reaches a server-resolved field, but client-rooted execution of that field is not supported here. Select it in a client fragment that a `@server` query hands off.
+
+  src/next/Page.ts:7:15
+    7 │ query NextClientQuery {
+      │       ^^^^^^^^^^^^^^^
+    8 │   me {
+
+  ℹ︎ the Relay RSC field
+
+  src/next/Page.ts:9:12
+    8 │   me {
+    9 │     panel: rscPanel
+      │            ^^^^^^^^
+   10 │   }

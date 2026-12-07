@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<8ce2c7fac0fd41696e8ce5451faab189>>
+ * @generated SignedSource<<c29ad2d9432af4b6a1c89111aa593100>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -26,7 +26,7 @@ var node/*: NormalizationSplitOperation*/ = {
   "name": "RelayServerValuesTestToneB_user$handoffNormalization",
   "selections": [
     {
-      "alias": null,
+      "alias": "serverValuesTestTone",
       "args": [
         {
           "kind": "Literal",

@@ -1669,15 +1669,11 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             // A client fragment's handoff normalization carries the value the
             // Reader reads, not the root fragment's data.
             if HandoffRscSeamMetadata::find(&frag_spread.directives).is_some() {
-                return vec![self.build_rsc_seam_reader(frag_spread, seam, Primitive::Null)];
+                return vec![self.build_rsc_seam_reader(frag_spread, seam)];
             }
             return match self.variant {
                 CodegenVariant::Reader => {
-                    let reader = self.build_rsc_seam_reader(
-                        frag_spread,
-                        seam,
-                        Primitive::String(seam.alias),
-                    );
+                    let reader = self.build_rsc_seam_reader(frag_spread, seam);
                     vec![match seam.catch_to {
                         Some(to) => self.build_catch_node(&CatchMetadataDirective { to }, reader),
                         None => reader,
@@ -1893,11 +1889,10 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         &mut self,
         frag_spread: &FragmentSpread,
         seam: &RscSeamMetadata,
-        alias: Primitive,
     ) -> Primitive {
         let arguments = self.build_public_rsc_seam_arguments(frag_spread, seam);
         Primitive::Key(self.object(object! {
-            alias: alias,
+            alias: Primitive::String(seam.alias),
             args: arguments.map_or(Primitive::SkippableNull, Primitive::Key),
             kind: Primitive::String(CODEGEN_CONSTANTS.scalar_field),
             name: Primitive::String(rsc_field_name(seam)),

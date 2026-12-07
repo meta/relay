@@ -22,6 +22,7 @@ use relay_codegen::QueryID;
 use relay_codegen::build_request_params;
 use relay_transforms::ASSIGNABLE_DIRECTIVE;
 use relay_transforms::ClientEdgeGeneratedQueryMetadataDirective;
+use relay_transforms::ClientRootedServerHalf;
 use relay_transforms::RelayDataDrivenDependencyMetadata;
 use relay_transforms::is_operation_preloadable;
 use relay_typegen::FragmentLocations;
@@ -348,6 +349,9 @@ pub fn generate_operation(
             .persist
             .as_ref()
             .is_some_and(|config| config.include_query_text())
+            // The server executes a client-rooted
+            // operation's full request.
+            || ClientRootedServerHalf::find(&normalization_operation.directives).is_some()
         {
             request_parameters.text = text.map(str::to_owned);
         }

@@ -1,0 +1,97 @@
+//- src/Page.ts
+
+// A client-rooted operation that reaches a Relay RSC field
+// through a `@no_inline` fragment, whose normalization is its own artifact,
+// stays rejected: Relay RSC does not support that yet.
+graphql`query ClientRootedNoInlineQuery {
+  me {
+    ...NoInlineCard_user
+  }
+}`
+
+graphql`fragment NoInlineCard_user on User @no_inline {
+  panel: rscPanel(greeting: "no_inline", options: {tags: [], size: 1})
+}`
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel(greeting: String!, options: PanelOptions!): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_user
+ */
+graphql`fragment Score_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- src/Badge.ts
+
+/**
+ * @relayField User.badge: Badge
+ * @rootFragment Badge_user
+ */
+graphql`fragment Badge_user on User @server {
+  points
+}`
+
+export function badge() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true,
+    "no_inline": {"kind": "enabled"}
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type Mutation {
+  updateUser: User
+}
+
+type Subscription {
+  userUpdated: User
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+  points: Int
+  secret: String
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}

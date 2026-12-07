@@ -1,0 +1,51 @@
+//- src/Page.ts
+
+// A client query reaches a server value, and nothing else
+// server-side, through a client fragment (default mode). The schema has no
+// `RelayRscValue` field, so only the server value's `@server` root fragment
+// makes the query client-rooted: it gets a server request, and its client
+// artifact keeps no server root fragment.
+graphql`query ClientRootedValueOnlyQuery {
+  me {
+    ...ValueCard_user
+  }
+}`
+
+graphql`fragment ValueCard_user on User {
+  name
+  serverPoints
+}`
+
+//- src/ServerPoints.ts
+
+/**
+ * @relayField User.serverPoints: Int
+ * @rootFragment ServerPoints_user
+ */
+graphql`fragment ServerPoints_user on User @server {
+  points
+}`
+
+export function serverPoints() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  points: Int
+}

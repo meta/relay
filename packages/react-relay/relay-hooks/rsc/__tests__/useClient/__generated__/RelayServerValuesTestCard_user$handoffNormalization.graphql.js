@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<762a7003e9912134a00240ab6417c7ab>>
+ * @generated SignedSource<<461f394a04f050cfdb3cc2e4f66c623f>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -26,7 +26,7 @@ var node/*: NormalizationSplitOperation*/ = {
   "name": "RelayServerValuesTestCard_user$handoffNormalization",
   "selections": [
     {
-      "alias": null,
+      "alias": "serverValuesTestAsync",
       "args": null,
       "kind": "ScalarField",
       "name": "serverValue$af96938a163b0bff",

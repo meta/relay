@@ -1,0 +1,66 @@
+//- src/Page.ts
+
+// A client-rooted `@exec_time_resolvers` operation's server request lists the
+// variables its text declares (`serverVariables`): it reuses the operation's
+// text, which declares every provider, including `includeSecret`, which only
+// the RSC field's root fragment reads and the client does not compute.
+graphql`query ClientRootedExecTimeQuery @exec_time_resolvers {
+  me {
+    ...ExecTimeCard_user
+  }
+}`
+
+graphql`fragment ExecTimeCard_user on User
+@argumentDefinitions(
+  showName: {type: "Boolean!", provider: "./ShowName.relayprovider"}
+) {
+  name @include(if: $showName)
+  panel: secretPanel
+}`
+
+//- src/SecretPanel.ts
+
+/**
+ * @relayField User.secretPanel: RelayRscValue
+ * @rootFragment SecretPanel_user
+ */
+graphql`fragment SecretPanel_user on User @server
+@argumentDefinitions(
+  includeSecret: {type: "Boolean!", provider: "./IncludeSecret.relayprovider"}
+) {
+  name
+  secret @include(if: $includeSecret)
+}`
+
+export function SecretPanel() {}
+
+//- src/ShowName.relayprovider.ts
+
+export default {get: (): boolean => true};
+
+//- src/IncludeSecret.relayprovider.ts
+
+export default {get: (): boolean => false};
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true,
+    "enable_exec_time_resolvers_directive": true
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  secret: String
+}

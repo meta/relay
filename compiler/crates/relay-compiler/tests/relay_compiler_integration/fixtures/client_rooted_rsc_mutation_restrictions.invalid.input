@@ -1,0 +1,107 @@
+//- src/Page.ts
+
+// A client-rooted mutation may select Relay RSC fields and
+// server values, but ordinary mutation restrictions still apply: a read-time
+// Resolver (`nickname`) and `@required(action: THROW)` are rejected.
+graphql`mutation ClientRootedRestrictedMutation {
+  updateUser {
+    panel: rscPanel(greeting: "m", options: {tags: [], size: 1})
+    score
+    nickname
+    name @required(action: THROW)
+  }
+}`
+
+//- src/Nickname.ts
+
+/**
+ * @relayField User.nickname: String
+ * @rootFragment Nickname_user
+ */
+graphql`fragment Nickname_user on User {
+  name
+}`
+
+export function nickname() {}
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel(greeting: String!, options: PanelOptions!): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_user
+ */
+graphql`fragment Score_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- src/Badge.ts
+
+/**
+ * @relayField User.badge: Badge
+ * @rootFragment Badge_user
+ */
+graphql`fragment Badge_user on User @server {
+  points
+}`
+
+export function badge() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type Mutation {
+  updateUser: User
+}
+
+type Subscription {
+  userUpdated: User
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+  points: Int
+  secret: String
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}

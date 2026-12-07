@@ -1,11 +1,13 @@
 ==================================== INPUT ====================================
 //- src/Page.js
 
-// The query generated for a `@refetchable` fragment is a client query, so a
-// fragment that is refetched or paginated from the client (`@refetchable`,
-// `@connection`) cannot reach a Relay RSC field, even when a server query
-// hands it off. Both generated queries are rejected with a message that names
-// the fragment.
+// The query generated for a `@refetchable` fragment is a client query, so in a
+// project that does not allow client-rooted operations, a fragment that is
+// refetched or paginated from the client (`@refetchable`, `@connection`)
+// cannot reach a Relay RSC field, even when a server query hands it off. Both
+// generated queries are rejected with a message that names the fragment.
+// Where client-rooted operations are allowed, both execute through a server
+// request (`client_rooted_rsc_refetchable_query`).
 graphql`query ServerRscRefetchableQuery @server {
   me {
     ...Cards_card @alias(as: "card")
@@ -56,7 +58,7 @@ export function RscPanel() {}
       "featureFlags": {
         "enable_relay_rsc": true
       },
-      "relayRsc": {"mode": "cometjs"}
+      "relayRsc": {"mode": "cometjs", "allowClientRootedOperations": false}
     }
   }
 }
@@ -94,7 +96,7 @@ type PageInfo {
   endCursor: String
 }
 ==================================== OUTPUT ===================================
-✖︎ Fragment `Cards_card` cannot be refetched or paginated from the client (`@refetchable`, `@connection`): its generated query `CardsRefetchQuery` reaches a Relay RSC field, and client-rooted execution of that field is not supported yet. Read the new data with a `@server` query instead.
+✖︎ Fragment `Cards_card` cannot be refetched or paginated from the client (`@refetchable`, `@connection`): its generated query `CardsRefetchQuery` reaches a Relay RSC field, and this project does not allow client-rooted operations (`relayRsc.allowClientRootedOperations`). Read the new data with a `@server` query instead.
 
   src/Cards.js:2:18
     2 │ fragment Cards_card on User
@@ -109,7 +111,7 @@ type PageInfo {
       │          ^^^^^^^^
     6 │ }
 
-✖︎ Fragment `Cards_friends` cannot be refetched or paginated from the client (`@refetchable`, `@connection`): its generated query `CardsFriendsPaginationQuery` reaches a Relay RSC field, and client-rooted execution of that field is not supported yet. Read the new data with a `@server` query instead.
+✖︎ Fragment `Cards_friends` cannot be refetched or paginated from the client (`@refetchable`, `@connection`): its generated query `CardsFriendsPaginationQuery` reaches a Relay RSC field, and this project does not allow client-rooted operations (`relayRsc.allowClientRootedOperations`). Read the new data with a `@server` query instead.
 
   src/Cards.js:8:18
     8 │ fragment Cards_friends on User

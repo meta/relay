@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use common::NamedItem;
 use common::SourceLocationKey;
+use common::WithLocation;
 use fnv::FnvHashMap;
 use graphql_ir::FragmentDefinition;
 use graphql_ir::FragmentDefinitionName;
@@ -19,6 +20,7 @@ use graphql_text_printer::PrinterOptions;
 use graphql_text_printer::compute_operation_text;
 use graphql_text_printer::precompute_fragment_texts;
 use intern::Lookup;
+use intern::string_key::Intern;
 use intern::string_key::StringKey;
 use rayon::prelude::*;
 use relay_codegen::EXEC_TIME_RESOLVERS;
@@ -30,6 +32,7 @@ use relay_config::ModuleProvider;
 use relay_config::ResolversSchemaModuleConfig;
 use relay_transforms::ArtifactSourceKeyData;
 use relay_transforms::ClientEdgeGeneratedQueryMetadataDirective;
+use relay_transforms::ClientRootedServerRequest;
 use relay_transforms::PrefetchablePaginationEdgesFragmentMetadata;
 use relay_transforms::Programs;
 use relay_transforms::RawResponseGenerationMode;
@@ -238,6 +241,59 @@ pub fn generate_artifacts(
         .collect()
 }
 
+/// Adds the `<Name>$serverRequest` artifact of each
+/// client-rooted operation that reads Relay RSC fields or server values: the
+/// full request, with its server handoff metadata and text, for the server.
+/// It runs after persistence, so the pair has one persisted identity: the
+/// operation's, persisted once.
+pub fn add_client_rooted_server_requests(
+    project_config: &ProjectConfig,
+    artifacts: &mut Vec<Artifact>,
+) {
+    let server_requests: Vec<_> = artifacts
+        .iter()
+        .filter_map(|artifact| client_rooted_server_request(project_config, artifact))
+        .collect();
+    artifacts.extend(server_requests);
+}
+
+fn client_rooted_server_request(
+    project_config: &ProjectConfig,
+    artifact: &Artifact,
+) -> Option<Artifact> {
+    let ArtifactContent::Operation {
+        normalization_operation,
+        reader_operation,
+        typegen_operation,
+        source_hash,
+        text,
+        id_and_text_hash,
+        server_variables,
+    } = &artifact.content
+    else {
+        return None;
+    };
+    let server_request = ClientRootedServerRequest::find(&normalization_operation.directives)?;
+    let name = normalization_operation.name;
+    Some(Artifact {
+        artifact_source_keys: artifact.artifact_source_keys.clone(),
+        path: project_config.artifact_path_for_definition(WithLocation::new(
+            name.location,
+            format!("{}$serverRequest", name.item.0).intern(),
+        )),
+        content: ArtifactContent::Operation {
+            normalization_operation: Arc::clone(&server_request.0),
+            reader_operation: Arc::clone(reader_operation),
+            typegen_operation: Arc::clone(typegen_operation),
+            source_hash: source_hash.clone(),
+            text: text.clone(),
+            id_and_text_hash: id_and_text_hash.clone(),
+            server_variables: server_variables.clone(),
+        },
+        source_file: artifact.source_file,
+    })
+}
+
 /// For each client fragment a `@server` operation hands off whose
 /// normalization has provider-backed `@module` branches, a `'use client'`
 /// module that exports those providers. The provider functions in the
@@ -249,7 +305,14 @@ fn generate_module_providers(project_config: &ProjectConfig, programs: &Programs
         (&ServerOperationClientFragment, Vec<ArtifactSourceKey>),
     > = Default::default();
     for operation in programs.normalization.operations() {
-        let Some(handoff) = ServerOperationHandoffMetadata::find(&operation.directives) else {
+        // A client-rooted operation's handoff is on its
+        // server request.
+        let Some(handoff) =
+            ServerOperationHandoffMetadata::find(&operation.directives).or_else(|| {
+                ClientRootedServerRequest::find(&operation.directives)
+                    .and_then(|request| ServerOperationHandoffMetadata::find(&request.0.directives))
+            })
+        else {
             continue;
         };
         for client_fragment in &handoff.client_fragments {

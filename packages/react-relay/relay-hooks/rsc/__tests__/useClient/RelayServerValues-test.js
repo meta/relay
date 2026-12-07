@@ -268,7 +268,7 @@ describe('server values', () => {
     open();
     const chunk = await root?.next;
     expect(chunk?.payload).toEqual({
-      data: {serverValue$af96938a163b0bff: 'late Ada'},
+      data: {serverValuesTestAsync: 'late Ada'},
     });
     expect(await chunk?.next).toBe(null);
   });
@@ -627,9 +627,8 @@ describe('server values', () => {
       sinks[0].complete();
       const valuesIn = (data: unknown) =>
         (
-          (JSON.stringify(data) ?? '').match(
-            /"serverValue\$b399bccb74e0f37b":\d+/g,
-          ) ?? []
+          (JSON.stringify(data) ?? '').match(/"serverValuesTestLength":\d+/g) ??
+          []
         ).length;
       let lengths = valuesIn(root?.payload);
       let chunk: ?RelayHandoffChunk = await root?.next;

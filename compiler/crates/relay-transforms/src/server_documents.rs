@@ -31,6 +31,7 @@ use graphql_ir::Transformed;
 use graphql_ir::Transformer;
 use graphql_ir::Value;
 use graphql_ir::Visitor;
+use graphql_syntax::OperationKind;
 use intern::string_key::Intern;
 use intern::string_key::StringKey;
 use relay_config::DeferStreamInterface;
@@ -453,11 +454,11 @@ fn is_rsc_field_catch(program: &Program, selection: &Selection, directive: &Dire
 }
 
 /// Validates, after `transform_match` and `transform_refetchable_fragment`:
-/// - that only server queries read Relay RSC fields: every other operation
-///   that reaches one (a client query, mutation or subscription, or a
-///   generated refetch or pagination query) is rejected, whatever
-///   `relayRsc.allowClientRootedOperations` says, and so is a fragment
-///   selected with `@module` that reaches one;
+/// - that only server queries read Relay RSC fields, except client queries
+///   and mutations, including generated refetch and pagination queries, where
+///   `relayRsc.allowClientRootedOperations` allows them; every other operation
+///   that reaches one is rejected, and so is a fragment selected with
+///   `@module` that reaches one;
 /// - the incremental delivery and `@match`/`@module` the server would read,
 ///   for each server query and each local server fragment.
 pub(crate) fn validate_server_operation_incremental_delivery(
@@ -465,6 +466,7 @@ pub(crate) fn validate_server_operation_incremental_delivery(
     defer_stream_interface: &DeferStreamInterface,
     allow_incremental_delivery: bool,
     base_fragment_names: &FragmentDefinitionNameSet,
+    allow_client_rooted_operations: bool,
 ) -> DiagnosticsResult<()> {
     let has_rsc_fields = program
         .schema
@@ -500,11 +502,11 @@ pub(crate) fn validate_server_operation_incremental_delivery(
         program.fragments().for_each(|fragment| {
             finder.find_fragment(fragment.name.item, Context::Client);
         });
-        // Client-rooted operations cannot execute Relay RSC fields or server
-        // values yet, so one that reaches one is rejected whatever
-        // `relayRsc.allowClientRootedOperations` says. Once that path works,
-        // this check can honor the flag; hosts with it off (Next.js's
-        // default) keep it.
+        // This check honors
+        // `relayRsc.allowClientRootedOperations` for client queries and
+        // mutations (Relay RSC fields and server values alike); hosts with it
+        // off (Next.js's default) keep rejecting them, and subscriptions stay
+        // rejected everywhere.
         // In source order: generated refetch queries are added in no fixed
         // order.
         let mut operations: Vec<_> = program.operations().collect();
@@ -515,24 +517,47 @@ pub(crate) fn validate_server_operation_incremental_delivery(
             {
                 return None;
             }
-            let field_location = finder
-                .find(&operation.selections, Context::Client, false)
-                .rsc?;
+            let facts = finder.find(&operation.selections, Context::Client, false);
+            let field_location = facts.rsc?;
+            // Where the host allows client-rooted
+            // operations, a query or mutation that reaches Relay RSC fields
+            // or server values executes through a server request, once: it
+            // cannot request live delivery.
+            let client_rooted = allow_client_rooted_operations
+                && matches!(
+                    operation.kind,
+                    OperationKind::Query | OperationKind::Mutation
+                );
+            let live = live_directive_names(
+                &operation.directives,
+                LIVE_OPERATION_DIRECTIVES.as_slice(),
+                &[],
+            )
+            .first()
+            .map(|live| live.location)
+            .or(facts.live);
+            if client_rooted && live.is_none() {
+                return None;
+            }
             let message = match RefetchableDerivedFromMetadata::find(&operation.directives) {
-                Some(RefetchableDerivedFromMetadata(fragment_name)) => {
+                // A client-rooted refetch query is rejected only for its live
+                // delivery.
+                Some(RefetchableDerivedFromMetadata(fragment_name)) if !client_rooted => {
                     ValidationMessage::RefetchQueryReadsRscField {
                         operation_name: operation.name.item,
                         fragment_name: *fragment_name,
                     }
                 }
-                None => ValidationMessage::ClientOperationReadsRscField {
+                _ => ValidationMessage::ClientOperationReadsRscField {
                     operation_name: operation.name.item,
                 },
             };
-            Some(
-                Diagnostic::error(message, operation.name.location)
-                    .annotate("the Relay RSC field", field_location),
-            )
+            let diagnostic = Diagnostic::error(message, operation.name.location)
+                .annotate("the Relay RSC field", field_location);
+            Some(match live {
+                Some(live) if client_rooted => diagnostic.annotate("live delivery", live),
+                _ => diagnostic,
+            })
         }));
     }
     errors.extend(server_operations.iter().filter_map(|operation| {
@@ -660,11 +685,13 @@ enum Context {
 }
 
 /// What a selection set, or a fragment in a context, reaches: its first Relay
-/// RSC field, and its first rejected selection.
+/// RSC field, its first rejected selection, and its first
+/// live delivery directive.
 #[derive(Clone, Copy, Default)]
 struct RscFacts {
     rsc: Option<Location>,
     unsupported: Option<(Location, Unsupported)>,
+    live: Option<Location>,
 }
 
 impl RscFacts {
@@ -672,6 +699,7 @@ impl RscFacts {
         Self {
             rsc: self.rsc.or(next.rsc),
             unsupported: self.unsupported.or(next.unsupported),
+            live: self.live.or(next.live),
         }
     }
 }
@@ -770,13 +798,18 @@ impl IncrementalSelectionFinder<'_> {
                             self.program.schema.field(field.definition.item),
                         )
                         .then_some(field.definition.location),
-                        unsupported: None,
+                        ..Default::default()
                     }
                     .merge(self.find_resolver_fragments(field.definition.item, context)),
                 };
                 facts.unsupported = self
                     .reject_selection(selection, context, owned)
                     .or(facts.unsupported);
+                if !matches!(selection, Selection::Condition(_))
+                    && let Some(live) = selection.directives().named(*LIVE_DIRECTIVE)
+                {
+                    facts.live = Some(live.name.location);
+                }
                 facts
             })
             .fold(RscFacts::default(), RscFacts::merge)
@@ -882,7 +915,15 @@ impl IncrementalSelectionFinder<'_> {
         let owned = fragment.directives.named(*SERVER_DIRECTIVE).is_some()
             || (context != Context::Client
                 && fragment.directives.named(*INLINE_DIRECTIVE_NAME).is_some());
-        let result = self.find(&fragment.selections, context, owned);
+        let mut result = self.find(&fragment.selections, context, owned);
+        result.live = live_directive_names(
+            &fragment.directives,
+            LIVE_FRAGMENT_DIRECTIVES.as_slice(),
+            &[],
+        )
+        .first()
+        .map(|live| live.location)
+        .or(result.live);
         self.results.insert(key, result);
         result
     }
@@ -1006,7 +1047,7 @@ enum ValidationMessage {
     },
 
     #[error(
-        "Fragment `{fragment_name}` cannot be refetched or paginated from the client (`@refetchable`, `@connection`): its generated query `{operation_name}` reaches a Relay RSC field, and client-rooted execution of that field is not supported yet. Read the new data with a `@server` query instead."
+        "Fragment `{fragment_name}` cannot be refetched or paginated from the client (`@refetchable`, `@connection`): its generated query `{operation_name}` reaches a Relay RSC field, and this project does not allow client-rooted operations (`relayRsc.allowClientRootedOperations`). Read the new data with a `@server` query instead."
     )]
     RefetchQueryReadsRscField {
         operation_name: OperationDefinitionName,
@@ -1269,6 +1310,7 @@ mod tests {
                 &DeferStreamInterface::default(),
                 false,
                 &Default::default(),
+                false,
             )
             .expect_err(
                 "a deferred spread and @stream_connection both request incremental delivery"
@@ -1294,6 +1336,7 @@ mod tests {
                 &DeferStreamInterface::default(),
                 true,
                 &Default::default(),
+                false,
             )
             .expect_err("a server-owned @stream would render once and drop later items")
             .len(),
@@ -1319,6 +1362,7 @@ mod tests {
                 &DeferStreamInterface::default(),
                 true,
                 &Default::default(),
+                false,
             )
             .is_ok(),
             "a client fragment re-renders as streamed items arrive"
@@ -1353,6 +1397,7 @@ mod tests {
             &DeferStreamInterface::default(),
             true,
             &base_fragment_names,
+            false,
         )
         .expect_err("server-owned @stream is rejected with or without a server operation");
         assert_eq!(
@@ -1397,6 +1442,7 @@ mod tests {
                 &DeferStreamInterface::default(),
                 false,
                 &Default::default(),
+                false,
             )
             .is_ok(),
             "`if: false` removes the @defer, so nothing is delivered incrementally"
@@ -1418,6 +1464,7 @@ mod tests {
                 &DeferStreamInterface::default(),
                 false,
                 &Default::default(),
+                false,
             )
             .is_ok(),
             "statically unreachable @stream cannot require incremental delivery"
@@ -1438,6 +1485,7 @@ mod tests {
                 &DeferStreamInterface::default(),
                 false,
                 &Default::default(),
+                false,
             )
             .expect_err("a runtime condition can still reach @stream")
             .len(),

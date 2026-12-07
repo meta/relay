@@ -114,6 +114,9 @@ pub fn validate(
                 .feature_flags
                 .allow_required_in_mutation_response,
             project_config.feature_flags.enable_relay_resolver_mutations,
+            project_config
+                .relay_rsc_capabilities()
+                .is_some_and(|capabilities| capabilities.allow_client_rooted_operations),
         ),
         validate_fragment_alias_conflict(program),
     ]);

@@ -1,10 +1,12 @@
 //- src/Page.js
 
-// The query generated for a `@refetchable` fragment is a client query, so a
-// fragment that is refetched or paginated from the client (`@refetchable`,
-// `@connection`) cannot reach a Relay RSC field, even when a server query
-// hands it off. Both generated queries are rejected with a message that names
-// the fragment.
+// The query generated for a `@refetchable` fragment is a client query, so in a
+// project that does not allow client-rooted operations, a fragment that is
+// refetched or paginated from the client (`@refetchable`, `@connection`)
+// cannot reach a Relay RSC field, even when a server query hands it off. Both
+// generated queries are rejected with a message that names the fragment.
+// Where client-rooted operations are allowed, both execute through a server
+// request (`client_rooted_rsc_refetchable_query`).
 graphql`query ServerRscRefetchableQuery @server {
   me {
     ...Cards_card @alias(as: "card")
@@ -55,7 +57,7 @@ export function RscPanel() {}
       "featureFlags": {
         "enable_relay_rsc": true
       },
-      "relayRsc": {"mode": "cometjs"}
+      "relayRsc": {"mode": "cometjs", "allowClientRootedOperations": false}
     }
   }
 }

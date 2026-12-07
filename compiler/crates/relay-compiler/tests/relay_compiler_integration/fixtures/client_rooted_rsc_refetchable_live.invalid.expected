@@ -1,0 +1,80 @@
+==================================== INPUT ====================================
+//- src/Page.ts
+
+// Where client-rooted operations are allowed, the query generated for a
+// `@refetchable` fragment that reaches a Relay RSC field and requests live
+// delivery gets the error of a client-rooted operation that requests live
+// delivery, which points at the live delivery.
+graphql`fragment LiveCard_user on User
+@refetchable(queryName: "LiveCardRefetchQuery") {
+  name @live
+  panel: rscPanel(greeting: "live", options: {tags: [], size: 1})
+}`
+
+//- src/RscPanel.ts
+
+/**
+ * @relayField User.rscPanel(greeting: String!, options: PanelOptions!): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- relay.config.json
+{
+  "src": "./src",
+  "schema": "./schema.graphql",
+  "language": "typescript",
+  "featureFlags": {
+    "enable_relay_rsc": true
+  },
+  "relayRsc": {"mode": "cometjs"}
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+}
+
+input PanelOptions {
+  tags: [String!]!
+  size: Int
+}
+
+directive @live on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+==================================== OUTPUT ===================================
+✖︎ Operation `LiveCardRefetchQuery` reaches a server-resolved field, but client-rooted execution of that field is not supported here. Select it in a client fragment that a `@server` query hands off.
+
+  src/Page.ts:6:18
+    6 │ fragment LiveCard_user on User
+      │          ^^^^^^^^^^^^^
+    7 │ @refetchable(queryName: "LiveCardRefetchQuery") {
+
+  ℹ︎ the Relay RSC field
+
+  src/Page.ts:9:10
+    8 │   name @live
+    9 │   panel: rscPanel(greeting: "live", options: {tags: [], size: 1})
+      │          ^^^^^^^^
+   10 │ }
+
+  ℹ︎ live delivery
+
+  src/Page.ts:8:8
+    7 │ @refetchable(queryName: "LiveCardRefetchQuery") {
+    8 │   name @live
+      │        ^^^^^
+    9 │   panel: rscPanel(greeting: "live", options: {tags: [], size: 1})

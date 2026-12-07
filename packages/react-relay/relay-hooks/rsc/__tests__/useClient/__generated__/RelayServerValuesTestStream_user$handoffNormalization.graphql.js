@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<e2027d957b75ceacc6bf21f6efecfc66>>
+ * @generated SignedSource<<5e025575a92ade4343e472db5cc819ad>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -68,7 +68,7 @@ var node/*: NormalizationSplitOperation*/ = {
                       "storageKey": null
                     },
                     {
-                      "alias": null,
+                      "alias": "serverValuesTestLength",
                       "args": null,
                       "kind": "ScalarField",
                       "name": "serverValue$b399bccb74e0f37b",

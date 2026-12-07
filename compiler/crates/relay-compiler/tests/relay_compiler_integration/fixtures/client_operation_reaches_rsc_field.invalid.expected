@@ -1,10 +1,12 @@
 ==================================== INPUT ====================================
 //- src/Page.js
 
-// Only a server query reads Relay RSC fields. A client query, mutation or
-// subscription that reaches one through a client fragment is rejected, also in
-// CometJS mode (whose `allowClientRootedOperations` defaults to true), and so
-// is the client query that shares the fragment with a server query.
+// CometJS mode's `allowClientRootedOperations` defaults to
+// true, so the client query and mutation that reach a Relay RSC field through
+// a client fragment are admitted as client-rooted operations (also the query
+// that shares the fragment with a server query). The subscription is still
+// rejected. `client_operation_reaches_rsc_field_capability_off` keeps the
+// rejections with the capability off.
 graphql`query ServerRscSharedQuery @server {
   me {
     ...SharedCard_user @alias(as: "card")
@@ -99,42 +101,12 @@ type User implements Node {
   friends: [User]
 }
 ==================================== OUTPUT ===================================
-✖︎ Operation `ClientRscQuery` reaches a server-resolved field, but client-rooted execution of that field is not supported here. Select it in a client fragment that a `@server` query hands off.
-
-  src/Page.js:12:15
-   12 │ query ClientRscQuery {
-      │       ^^^^^^^^^^^^^^
-   13 │   me {
-
-  ℹ︎ the Relay RSC field
-
-  src/SharedCard.js:4:10
-    3 │   name
-    4 │   panel: rscPanel
-      │          ^^^^^^^^
-    5 │ }
-
-✖︎ Operation `ClientRscMutation` reaches a server-resolved field, but client-rooted execution of that field is not supported here. Select it in a client fragment that a `@server` query hands off.
-
-  src/Page.js:18:18
-   18 │ mutation ClientRscMutation {
-      │          ^^^^^^^^^^^^^^^^^
-   19 │   updateUser {
-
-  ℹ︎ the Relay RSC field
-
-  src/SharedCard.js:4:10
-    3 │   name
-    4 │   panel: rscPanel
-      │          ^^^^^^^^
-    5 │ }
-
 ✖︎ Operation `ClientRscSubscription` reaches a server-resolved field, but client-rooted execution of that field is not supported here. Select it in a client fragment that a `@server` query hands off.
 
-  src/Page.js:24:22
-   24 │ subscription ClientRscSubscription {
+  src/Page.js:26:22
+   26 │ subscription ClientRscSubscription {
       │              ^^^^^^^^^^^^^^^^^^^^^
-   25 │   userUpdated {
+   27 │   userUpdated {
 
   ℹ︎ the Relay RSC field
 

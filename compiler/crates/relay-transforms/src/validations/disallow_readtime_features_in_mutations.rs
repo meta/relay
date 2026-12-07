@@ -41,6 +41,7 @@ pub fn disallow_readtime_features_in_mutations(
     allow_resolvers_mutation_response: &FeatureFlag,
     allow_required_in_mutation_response: &FeatureFlag,
     enable_relay_resolver_mutations: bool,
+    allow_client_rooted_rsc_fields: bool,
 ) -> DiagnosticsResult<()> {
     let mut validator = DisallowReadtimeFeaturesInMutations::new(
         program,
@@ -48,6 +49,7 @@ pub fn disallow_readtime_features_in_mutations(
         allow_required_in_mutation_response.clone(),
         enable_relay_resolver_mutations,
     );
+    validator.allow_client_rooted_rsc_fields = allow_client_rooted_rsc_fields;
     validator.validate_program(program)
 }
 
@@ -58,6 +60,10 @@ struct DisallowReadtimeFeaturesInMutations<'program> {
     enable_relay_resolver_mutations: bool,
     allow_resolvers_for_this_mutation: bool,
     allow_required_for_this_mutation: bool,
+    /// The host executes client-rooted operations, so a
+    /// mutation's Relay RSC fields and server values are computed on the
+    /// server, not read-time Resolvers.
+    allow_client_rooted_rsc_fields: bool,
 }
 
 impl<'program> DisallowReadtimeFeaturesInMutations<'program> {
@@ -74,6 +80,7 @@ impl<'program> DisallowReadtimeFeaturesInMutations<'program> {
             enable_relay_resolver_mutations,
             allow_resolvers_for_this_mutation: false,
             allow_required_for_this_mutation: false,
+            allow_client_rooted_rsc_fields: false,
         }
     }
 
@@ -94,14 +101,14 @@ impl<'program> DisallowReadtimeFeaturesInMutations<'program> {
                 )]);
             }
         }
+        let schema_field = self.program.schema.field(field.definition().item);
         if !self.allow_resolvers_for_this_mutation
-            && self
-                .program
-                .schema
-                .field(field.definition().item)
+            && schema_field
                 .directives
                 .named(*RELAY_RESOLVER_DIRECTIVE_NAME)
                 .is_some()
+            && !(self.allow_client_rooted_rsc_fields
+                && crate::rsc_resolver_fields::is_rsc_seam_field(self.program, schema_field))
         {
             return Err(vec![Diagnostic::error(
                 ValidationMessage::ResolverInMutation,

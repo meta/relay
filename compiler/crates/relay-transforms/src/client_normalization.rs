@@ -33,6 +33,7 @@ use graphql_ir::VariableDefinition;
 use graphql_ir::VariableName;
 use graphql_ir::Visitor;
 use graphql_ir::associated_data_impl;
+use graphql_syntax::OperationKind;
 use intern::Lookup;
 use intern::string_key::Intern;
 use intern::string_key::StringKey;
@@ -48,6 +49,8 @@ use crate::NoInlineFragmentSpreadMetadata;
 use crate::RelayResolverMetadata;
 use crate::RscSeamMetadata;
 use crate::SERVER_DIRECTIVE;
+use crate::SplitOperationMetadata;
+use crate::rsc_resolver_fields::is_rsc_seam_field;
 use crate::rsc_seam_arguments;
 
 /// Compiler-only references required to hydrate a server operation response.
@@ -119,6 +122,24 @@ impl ModuleProviderBranch {
 pub struct HandoffRscSeamMetadata;
 associated_data_impl!(HandoffRscSeamMetadata);
 
+/// On a client-rooted operation that reads RSC fields, the full
+/// request the server executes. The operation itself keeps the client-safe
+/// normalization; codegen writes this one to `<Name>$serverRequest`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ClientRootedServerRequest(pub Arc<OperationDefinition>);
+impl std::hash::Hash for ClientRootedServerRequest {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.name.item.hash(state);
+    }
+}
+associated_data_impl!(ClientRootedServerRequest);
+
+/// Marks that full server request, whose artifact carries
+/// the operation's text with its persisted ID: the server executes it.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct ClientRootedServerHalf;
+associated_data_impl!(ClientRootedServerHalf);
+
 /// Records on every explicit server query what it hands off to the client
 /// (`serverHandoff`): its client fragments, with the operation variables each
 /// one reads, and the Relay RSC Resolver fields it selects.
@@ -126,34 +147,95 @@ pub(crate) fn generate_server_operation_handoffs(
     program: &Program,
     fragments_program: &Program,
     module_import_config: &ModuleImportConfig,
+    allow_client_rooted_operations: bool,
 ) -> DiagnosticsResult<Program> {
-    let mut server_operations: Vec<_> = program
-        .operations()
-        .filter(|operation| operation.directives.named(*SERVER_DIRECTIVE).is_some())
-        .cloned()
-        .collect();
-    if server_operations.is_empty() {
-        return Ok(program.clone());
-    }
-    server_operations.sort_unstable_by_key(|operation| operation.name.item);
-
-    let mut next_program = program.clone();
-    let mut handoffs = FxHashMap::default();
-    let mut errors = Vec::new();
     let mut nested = NestedDocuments {
         program,
         fragments_program,
         edges: Default::default(),
         handoffs: Default::default(),
     };
-
-    for operation in server_operations {
+    // A client query or mutation that reaches a Relay RSC
+    // field or a server value, where the host allows client-rooted
+    // operations, gets the same handoff metadata on a full server request,
+    // plus a client-safe normalization of its own. Validation has rejected
+    // the rest (subscriptions, a host without the capability). One projection
+    // classifies an operation and builds its handoff.
+    // A server value is known by its `@server` root fragment, which only the
+    // program before inlining still has.
+    let classify = allow_client_rooted_operations
+        && fragments_program
+            .schema
+            .get_fields()
+            .any(|field| is_rsc_seam_field(fragments_program, field));
+    let mut client_rooted: FxHashSet<OperationDefinitionName> = FxHashSet::default();
+    let mut server_operations = Vec::new();
+    for operation in program.operations() {
+        let is_server = operation.directives.named(*SERVER_DIRECTIVE).is_some();
+        if !is_server
+            && !(classify
+                && matches!(
+                    operation.kind,
+                    OperationKind::Query | OperationKind::Mutation
+                )
+                && SplitOperationMetadata::find(&operation.directives).is_none())
+        {
+            continue;
+        }
         let mut collector = HandoffCollector::new(program);
         collector.visit_selections(&operation.selections);
+        if !is_server {
+            let reaches_seam = !collector.rsc_seams.is_empty()
+                || collector.client_fragments.iter().any(|client_fragment| {
+                    nested.reaches_rsc_field(client_fragment.client_normalization_operation)
+                });
+            if !reaches_seam {
+                continue;
+            }
+            client_rooted.insert(operation.name.item);
+        }
+        server_operations.push((Arc::clone(operation), collector));
+    }
+    let mut safe_selections: FxHashMap<OperationDefinitionName, Vec<Selection>> =
+        FxHashMap::default();
+    if server_operations.is_empty() {
+        return Ok(program.clone());
+    }
+    server_operations.sort_unstable_by_key(|(operation, _)| operation.name.item);
+
+    let mut next_program = program.clone();
+    let mut handoffs = FxHashMap::default();
+    let mut errors = Vec::new();
+
+    for (operation, mut collector) in server_operations {
         nested.close_over(&mut collector);
         if !collector.errors.is_empty() {
             errors.append(&mut collector.errors);
             continue;
+        }
+        if client_rooted.contains(&operation.name.item) {
+            let mut transform = HandoffSeams {
+                documents: &mut nested,
+                unsafe_location: None,
+            };
+            let selections = transform.transform_selections(&operation.selections);
+            // The client-safe normalization replaces every field it reaches;
+            // one reached through a separate normalization artifact cannot
+            // be replaced, so the operation is rejected.
+            match (transform.unsafe_location, selections) {
+                (None, TransformedValue::Replace(selections)) => {
+                    safe_selections.insert(operation.name.item, selections);
+                }
+                (location, _) => {
+                    errors.push(Diagnostic::error(
+                        ValidationMessage::ClientRootedRscFieldUnsupported {
+                            operation_name: operation.name.item,
+                        },
+                        location.unwrap_or(operation.name.location),
+                    ));
+                    continue;
+                }
+            }
         }
 
         collector.client_fragments.sort_unstable();
@@ -229,7 +311,102 @@ pub(crate) fn generate_server_operation_handoffs(
             Arc::make_mut(operation).directives.push(handoff.into());
         }
     }
+    // Placement. The operation keeps its client-safe normalization
+    // and carries the full request for the server. Its provided variables are
+    // only those its client-safe selections read: the client computes and
+    // sends those; the server computes the rest (server-only selections).
+    // The full request is an operation of its own until the normalization
+    // transforms after this one have run (see
+    // `attach_client_rooted_server_requests`).
+    let client_used: FxHashMap<OperationDefinitionName, FxHashSet<VariableName>> = safe_selections
+        .iter()
+        .map(|(name, selections)| {
+            let mut collector = UsedVariableCollector::new(&next_program, fragments_program);
+            collector.visit_selections(selections);
+            (*name, collector.names)
+        })
+        .collect();
+    let mut server_requests = Vec::new();
+    for operation in &mut next_program.operations {
+        if let Some(selections) = safe_selections.remove(&operation.name.item)
+            && let Some(original) = program.operation(operation.name.item)
+        {
+            let mut server_request = operation.as_ref().clone();
+            server_request.name.item = server_request_name(operation.name.item);
+            server_request
+                .directives
+                .push(ClientRootedServerHalf.into());
+            server_requests.push(Arc::new(server_request));
+            let directives = original.directives.clone();
+            let used = &client_used[&operation.name.item];
+            let variable_definitions = original
+                .variable_definitions
+                .iter()
+                .filter(|definition| {
+                    ProvidedVariableMetadata::find(&definition.directives).is_none()
+                        || used.contains(&definition.name.item)
+                })
+                .cloned()
+                .collect();
+            *operation = Arc::new(OperationDefinition {
+                selections,
+                directives,
+                variable_definitions,
+                ..original.as_ref().clone()
+            });
+        }
+    }
+    for server_request in server_requests {
+        next_program.insert_operation(server_request);
+    }
     Ok(next_program)
+}
+
+fn server_request_name(name: OperationDefinitionName) -> OperationDefinitionName {
+    OperationDefinitionName(format!("{name}$serverRequest").intern())
+}
+
+/// Moves each client-rooted operation's full server
+/// request, which the normalization transforms after
+/// `generate_server_operation_handoffs` processed as an operation of its own,
+/// back onto the operation (`ClientRootedServerRequest`) under its name.
+pub(crate) fn attach_client_rooted_server_requests(program: &Program) -> Program {
+    let mut requests: FxHashMap<OperationDefinitionName, Arc<OperationDefinition>> = program
+        .operations()
+        .filter(|operation| ClientRootedServerHalf::find(&operation.directives).is_some())
+        .filter_map(|operation| {
+            let name = operation
+                .name
+                .item
+                .0
+                .lookup()
+                .strip_suffix("$serverRequest")?;
+            let name = OperationDefinitionName(name.intern());
+            let mut request = operation.as_ref().clone();
+            request.name.item = name;
+            Some((name, Arc::new(request)))
+        })
+        .collect();
+    if requests.is_empty() {
+        return program.clone();
+    }
+    let mut next_program = Program::new(Arc::clone(&program.schema));
+    for fragment in program.fragments() {
+        next_program.insert_fragment(Arc::clone(fragment));
+    }
+    for operation in program.operations() {
+        if ClientRootedServerHalf::find(&operation.directives).is_some() {
+            continue;
+        }
+        let mut operation = Arc::clone(operation);
+        if let Some(request) = requests.remove(&operation.name.item) {
+            Arc::make_mut(&mut operation)
+                .directives
+                .push(ClientRootedServerRequest(request).into());
+        }
+        next_program.insert_operation(operation);
+    }
+    next_program
 }
 
 /// The `@module` selections with module providers in an artifact's
@@ -774,5 +951,12 @@ enum ValidationMessage {
     )]
     NoInlineRscField {
         fragment_name: FragmentDefinitionName,
+    },
+
+    #[error(
+        "Client-rooted operation `{operation_name}` reaches a Relay RSC field through a fragment whose normalization is its own artifact (`@no_inline`, or a base project's), which Relay RSC does not support yet."
+    )]
+    ClientRootedRscFieldUnsupported {
+        operation_name: OperationDefinitionName,
     },
 }
