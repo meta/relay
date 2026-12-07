@@ -1,0 +1,37 @@
+//- src/ProfileCard.js
+
+// A server fragment's refetch query is a server query, which cannot be
+// `@preloadable`.
+graphql`fragment ProfileCard_user on User
+  @server
+  @refetchable(queryName: "ProfileCardRefetchQuery", directives: ["@preloadable"]) {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+interface Node {
+  id: ID!
+}
+
+type Query {
+  node(id: ID!): Node
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+}

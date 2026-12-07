@@ -53,6 +53,7 @@ use crate::SplitOperationMetadata;
 use crate::UPDATABLE_DIRECTIVE;
 use crate::fragment_alias_directive::FRAGMENT_ALIAS_DIRECTIVE_NAME;
 use crate::get_all_resolver_fragment_dependency_names;
+use crate::refetchable_fragment::RefetchableDirective;
 use crate::relay_directive::RELAY_DIRECTIVE_NAME;
 use crate::rsc_resolver_fields::is_rsc_seam_field;
 
@@ -86,12 +87,15 @@ static ALLOWED_SERVER_OPERATION_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 3
             *THROW_ON_FIELD_ERROR_DIRECTIVE,
         ]
     });
-static ALLOWED_SERVER_FRAGMENT_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 3]> =
+// A `@refetchable` server fragment's refetch query is a server query
+// (`transform_refetchable_fragment` gives it the fragment's `@server`).
+static ALLOWED_SERVER_FRAGMENT_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 4]> =
     LazyLock::new(|| {
         [
             *SERVER_DIRECTIVE,
             *NO_INLINE_DIRECTIVE_NAME,
             *THROW_ON_FIELD_ERROR_DIRECTIVE,
+            *REFETCHABLE_NAME,
         ]
     });
 // A server-owned operation normalizes and hands off connections like any other
@@ -118,6 +122,20 @@ static ALLOWED_SERVER_OPERATION_SELECTION_EXTENSION_DIRECTIVES: LazyLock<[Direct
             stream_connection,
         ]
     });
+
+fn unsupported_server_operation_directive(
+    operation_name: OperationDefinitionName,
+    directive_name: DirectiveName,
+) -> ValidationMessage {
+    if directive_name == *PRELOADABLE_DIRECTIVE {
+        ValidationMessage::ServerOperationPreloadable { operation_name }
+    } else {
+        ValidationMessage::UnsupportedServerOperationDirective {
+            operation_name,
+            directive_name,
+        }
+    }
+}
 
 fn is_allowed_server_directive(
     program: &Program,
@@ -197,17 +215,10 @@ pub(crate) fn validate_server_documents(
                 ALLOWED_SERVER_OPERATION_EXTENSION_DIRECTIVES.as_slice(),
             )
         }) {
-            let message = if directive.name.item == *PRELOADABLE_DIRECTIVE {
-                ValidationMessage::ServerOperationPreloadable {
-                    operation_name: operation.name.item,
-                }
-            } else {
-                ValidationMessage::UnsupportedServerOperationDirective {
-                    operation_name: operation.name.item,
-                    directive_name: directive.name.item,
-                }
-            };
-            errors.push(Diagnostic::error(message, directive.name.location));
+            errors.push(Diagnostic::error(
+                unsupported_server_operation_directive(operation.name.item, directive.name.item),
+                directive.name.location,
+            ));
         }
         validate_server_selection_directives(
             program,
@@ -245,10 +256,6 @@ pub(crate) fn validate_server_documents(
                 ValidationMessage::UpdatableFragment {
                     fragment_name: fragment.name.item,
                 }
-            } else if directive.name.item == *REFETCHABLE_NAME {
-                ValidationMessage::RefetchableFragment {
-                    fragment_name: fragment.name.item,
-                }
             } else {
                 ValidationMessage::UnsupportedServerFragmentDirective {
                     fragment_name: fragment.name.item,
@@ -256,6 +263,51 @@ pub(crate) fn validate_server_documents(
                 }
             };
             errors.push(Diagnostic::error(message, directive.name.location));
+        }
+        // The refetch query is a server query, so the directives `@refetchable`
+        // lists for it meet the same contract as an authored server query's.
+        if let Some(refetchable) = fragment.directives.named(*REFETCHABLE_NAME)
+            && let Ok(RefetchableDirective {
+                query_name,
+                directives,
+                ..
+            }) = RefetchableDirective::from_directive(&program.schema, refetchable)
+        {
+            errors.extend(
+                directives
+                    .iter()
+                    .filter(|directive| {
+                        !is_allowed_server_directive(
+                            program,
+                            directive.name.item,
+                            ALLOWED_SERVER_OPERATION_EXTENSION_DIRECTIVES.as_slice(),
+                        )
+                    })
+                    .map(|directive| {
+                        Diagnostic::error(
+                            unsupported_server_operation_directive(
+                                query_name.item,
+                                directive.name.item,
+                            ),
+                            refetchable.name.location,
+                        )
+                    }),
+            );
+            if relay_rsc_enabled {
+                errors.extend(
+                    live_directive_names(&directives, LIVE_OPERATION_DIRECTIVES.as_slice(), &[])
+                        .into_iter()
+                        .map(|directive_name| {
+                            Diagnostic::error(
+                                ValidationMessage::ServerOwnedLiveDelivery {
+                                    document_name: query_name.item.0,
+                                    directive_name: directive_name.item,
+                                },
+                                refetchable.name.location,
+                            )
+                        }),
+                );
+            }
         }
         validate_server_selection_directives(
             program,
@@ -1012,13 +1064,6 @@ enum ValidationMessage {
     },
 
     #[error(
-        "Server-owned fragment `{fragment_name}` cannot also use `@refetchable`; its generated query would not preserve server ownership."
-    )]
-    RefetchableFragment {
-        fragment_name: FragmentDefinitionName,
-    },
-
-    #[error(
         "Server-owned document `{document_name}` cannot use `@{directive_name}` on a selection because this directive has not been validated inside server-owned documents."
     )]
     UnsupportedServerSelectionDirective {
@@ -1208,7 +1253,6 @@ mod tests {
         for source in [
             "fragment ServerUser on User @server @inline { id }",
             "fragment ServerUser on User @server @updatable { id }",
-            "fragment ServerUser on User @server @refetchable(queryName: \"ServerUserRefetchQuery\") { id }",
         ] {
             let program = program(source);
             assert_eq!(
@@ -1216,6 +1260,15 @@ mod tests {
                 1
             );
         }
+    }
+
+    #[test]
+    fn accepts_refetchable_server_fragment() {
+        let program = program(
+            "fragment ServerUser on User @server @refetchable(queryName: \"ServerUserRefetchQuery\") { id }",
+        );
+
+        assert!(validate_server_documents(&program, true).is_ok());
     }
 
     #[test]

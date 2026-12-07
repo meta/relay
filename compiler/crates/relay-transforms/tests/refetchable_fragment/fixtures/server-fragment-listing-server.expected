@@ -1,0 +1,44 @@
+==================================== INPUT ====================================
+# The refetch query of a `@server` fragment that also lists `@server` in
+# `@refetchable(directives:)` carries one `@server`.
+fragment RefetchableFragment on User
+  @server
+  @refetchable(queryName: "RefetchableFragmentQuery", directives: ["@server"]) {
+  id
+  name
+}
+==================================== OUTPUT ===================================
+query RefetchableFragmentQuery(
+  $id: ID!
+) @server @__RefetchableDerivedFromMetadata
+# RefetchableDerivedFromMetadata(
+#     FragmentDefinitionName(
+#         "RefetchableFragment",
+#     ),
+# )
+ {
+  node(id: $id) {
+    ...RefetchableFragment
+  }
+}
+
+fragment RefetchableFragment on User @server @refetchable(queryName: "RefetchableFragmentQuery", directives: ["@server"]) @__RefetchableMetadata
+# RefetchableMetadata {
+#     operation_name: OperationDefinitionName(
+#         "RefetchableFragmentQuery",
+#     ),
+#     path: [
+#         "node",
+#     ],
+#     identifier_info: Some(
+#         RefetchableIdentifierInfo {
+#             identifier_field: "id",
+#             identifier_query_variable_name: "id",
+#         },
+#     ),
+#     is_prefetchable_pagination: false,
+# }
+ {
+  id
+  name
+}

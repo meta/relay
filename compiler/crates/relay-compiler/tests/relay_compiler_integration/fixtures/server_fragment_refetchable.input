@@ -1,0 +1,37 @@
+//- src/ProfileCard.js
+
+// A `@server` fragment can be `@refetchable`: its refetch query, the stock
+// `node(id:)` query, is a server query (it carries the fragment's `@server`).
+graphql`fragment ProfileCard_user on User
+  @server
+  @refetchable(queryName: "ProfileCardRefetchQuery") {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+interface Node {
+  id: ID!
+}
+
+type Query {
+  node(id: ID!): Node
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+}

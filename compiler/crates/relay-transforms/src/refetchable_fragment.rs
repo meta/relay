@@ -51,7 +51,7 @@ use utils::*;
 use viewer_query_generator::VIEWER_QUERY_GENERATOR;
 
 pub use self::refetchable_directive::REFETCHABLE_NAME;
-use self::refetchable_directive::RefetchableDirective;
+pub(crate) use self::refetchable_directive::RefetchableDirective;
 use self::validation_message::ValidationMessage;
 use crate::connections::ConnectionConstants;
 use crate::connections::extract_connection_metadata_from_directive;
@@ -112,6 +112,12 @@ pub fn transform_refetchable_fragment(
                     })
                     .cloned();
                 directives.extend(directives_to_copy);
+                // The refetch query of a server fragment is a server query.
+                if directives.named(*crate::SERVER_DIRECTIVE).is_none()
+                    && let Some(server) = fragment.directives.named(*crate::SERVER_DIRECTIVE)
+                {
+                    directives.push(server.clone());
+                }
 
                 next_program.insert_operation(Arc::new(OperationDefinition {
                     kind: OperationKind::Query,

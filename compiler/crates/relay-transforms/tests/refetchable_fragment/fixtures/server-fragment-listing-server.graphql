@@ -1,0 +1,8 @@
+# The refetch query of a `@server` fragment that also lists `@server` in
+# `@refetchable(directives:)` carries one `@server`.
+fragment RefetchableFragment on User
+  @server
+  @refetchable(queryName: "RefetchableFragmentQuery", directives: ["@server"]) {
+  id
+  name
+}
