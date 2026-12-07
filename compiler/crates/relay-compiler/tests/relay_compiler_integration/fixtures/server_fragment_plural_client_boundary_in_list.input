@@ -1,0 +1,39 @@
+//- src/ServerParent.ts
+// A server fragment hands off a plural client fragment, the only selection of
+// a list: the list's items are the fragment's references, as in Relay.
+graphql`fragment ServerParent_user on User @server {
+  friends {
+    ...ClientCards_user
+  }
+}`
+
+//- src/ClientCards.ts
+graphql`fragment ClientCards_user on User @relay(plural: true) {
+  id
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  friends: [User]
+}

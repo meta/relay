@@ -1,0 +1,37 @@
+//- src/Fragments.js
+// A plural client fragment spread in a list must be the list's only selection:
+// the list's items would also carry the server's fields.
+graphql`fragment ServerParent_user on User @server {
+  friends {
+    name
+    ...ClientCards_user
+  }
+}`
+
+graphql`fragment ClientCards_user on User @relay(plural: true) {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  name: String
+  friends: [User]
+}

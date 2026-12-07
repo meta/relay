@@ -32,7 +32,7 @@ type User {
   name: String
 }
 ==================================== OUTPUT ===================================
-✖︎ Server-owned document `ServerParent_user` cannot hand off plural client fragment `ClientCards_user`; spread it from each singular item instead.
+✖︎ Server-owned document `ServerParent_user` must use `@alias` when it spreads client fragment `ClientCards_user`.
 
   src/Fragments.js:3:6
     2 │ fragment ServerParent_user on User @server {

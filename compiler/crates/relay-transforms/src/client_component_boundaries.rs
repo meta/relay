@@ -13,12 +13,16 @@ use common::FeatureFlag;
 use common::Location;
 use common::NamedItem;
 use common::WithLocation;
+use graphql_ir::Condition;
 use graphql_ir::ExecutableDefinitionName;
+use graphql_ir::Field;
 use graphql_ir::FragmentDefinition;
 use graphql_ir::FragmentDefinitionName;
 use graphql_ir::FragmentDefinitionNameMap;
 use graphql_ir::FragmentDefinitionNameSet;
 use graphql_ir::FragmentSpread;
+use graphql_ir::InlineFragment;
+use graphql_ir::LinkedField;
 use graphql_ir::OperationDefinition;
 use graphql_ir::OperationDefinitionName;
 use graphql_ir::Program;
@@ -32,6 +36,8 @@ use intern::string_key::Intern;
 use intern::string_key::StringKey;
 use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
+use schema::SDLSchema;
+use schema::Schema;
 use thiserror::Error;
 
 use crate::INLINE_DIRECTIVE_NAME;
@@ -124,6 +130,10 @@ struct ClientComponentBoundaryTransform<'program, 'flag> {
     base_fragment_names: &'program FragmentDefinitionNameSet,
     document_name: Option<ExecutableDefinitionName>,
     document_is_server: bool,
+    list_position: ListPosition,
+    // The response keys that the reader merges from several selections at
+    // the current level, or `None` inside a field merged from several.
+    repeated_keys: Option<FxHashSet<StringKey>>,
     split_operations: FragmentDefinitionNameMap<(SplitOperationMetadata, OperationDefinition)>,
     no_inline_fragments: FragmentDefinitionNameMap<Vec<ExecutableDefinitionName>>,
     errors: Vec<Diagnostic>,
@@ -141,6 +151,8 @@ impl<'program, 'flag> ClientComponentBoundaryTransform<'program, 'flag> {
             base_fragment_names,
             document_name: None,
             document_is_server: false,
+            list_position: ListPosition::NotInList,
+            repeated_keys: Some(Default::default()),
             split_operations: Default::default(),
             no_inline_fragments: Default::default(),
             errors: Vec::new(),
@@ -253,6 +265,11 @@ impl Transformer<'_> for ClientComponentBoundaryTransform<'_, '_> {
     ) -> Transformed<OperationDefinition> {
         self.document_name = Some(operation.name.item.into());
         self.document_is_server = operation.directives.named(*SERVER_DIRECTIVE).is_some();
+        self.list_position = ListPosition::NotInList;
+        self.repeated_keys = Some(repeated_response_keys(
+            &self.program.schema,
+            &operation.selections,
+        ));
         self.default_transform_operation(operation)
     }
 
@@ -262,7 +279,56 @@ impl Transformer<'_> for ClientComponentBoundaryTransform<'_, '_> {
     ) -> Transformed<FragmentDefinition> {
         self.document_name = Some(fragment.name.item.into());
         self.document_is_server = fragment.directives.named(*SERVER_DIRECTIVE).is_some();
+        self.list_position = ListPosition::NotInList;
+        self.repeated_keys = Some(repeated_response_keys(
+            &self.program.schema,
+            &fragment.selections,
+        ));
         self.default_transform_fragment(fragment)
+    }
+
+    fn transform_linked_field(&mut self, field: &LinkedField) -> Transformed<Selection> {
+        let schema = &self.program.schema;
+        // A field the reader merges from several selections (or nested in
+        // one) gets its children from all of them.
+        let merged = self
+            .repeated_keys
+            .as_ref()
+            .is_none_or(|keys| keys.contains(&field.alias_or_name(schema)));
+        let list_position = if !schema.field(field.definition.item).type_.is_list() {
+            ListPosition::NotInList
+        } else if field.selections.len() == 1 && !merged {
+            ListPosition::OnlySelection
+        } else {
+            ListPosition::NotOnlySelection
+        };
+        let repeated_keys = (!merged).then(|| repeated_response_keys(schema, &field.selections));
+        let previous_position = std::mem::replace(&mut self.list_position, list_position);
+        let previous_keys = std::mem::replace(&mut self.repeated_keys, repeated_keys);
+        let transformed = self.default_transform_linked_field(field);
+        self.list_position = previous_position;
+        self.repeated_keys = previous_keys;
+        transformed
+    }
+
+    fn transform_inline_fragment(&mut self, fragment: &InlineFragment) -> Transformed<Selection> {
+        let previous = self.list_position;
+        if previous == ListPosition::OnlySelection {
+            self.list_position = ListPosition::NotOnlySelection;
+        }
+        let transformed = self.default_transform_inline_fragment(fragment);
+        self.list_position = previous;
+        transformed
+    }
+
+    fn transform_condition(&mut self, condition: &Condition) -> Transformed<Selection> {
+        let previous = self.list_position;
+        if previous == ListPosition::OnlySelection {
+            self.list_position = ListPosition::NotOnlySelection;
+        }
+        let transformed = self.default_transform_condition(condition);
+        self.list_position = previous;
+        transformed
     }
 
     fn transform_fragment_spread(&mut self, spread: &FragmentSpread) -> Transformed<Selection> {
@@ -283,17 +349,6 @@ impl Transformer<'_> for ClientComponentBoundaryTransform<'_, '_> {
         }
 
         if target_is_server || !self.document_is_server {
-            return Transformed::Keep;
-        }
-
-        if RelayDirective::find(&target.directives).is_some_and(|directive| directive.plural) {
-            self.errors.push(Diagnostic::error(
-                ValidationMessage::PluralClientFragment {
-                    server_document_name: self.document_name_key(),
-                    client_fragment_name: target.name.item,
-                },
-                spread.fragment.location,
-            ));
             return Transformed::Keep;
         }
 
@@ -346,8 +401,27 @@ impl Transformer<'_> for ClientComponentBoundaryTransform<'_, '_> {
             return Transformed::Keep;
         }
 
+        // Relay rejects `@alias` on a plural fragment spread in a list field
+        // (`fragment_alias_directive`): there the list's items are the plural
+        // fragment's references. They are its only data when the spread is the
+        // field's only selection, as an aliased spread's object is.
+        let plural =
+            RelayDirective::find(&target.directives).is_some_and(|directive| directive.plural);
         match spread.alias() {
             Ok(Some(_)) => self.open_client_boundary(spread),
+            Ok(None) if plural && self.list_position == ListPosition::OnlySelection => {
+                self.open_client_boundary(spread)
+            }
+            Ok(None) if plural && self.list_position == ListPosition::NotOnlySelection => {
+                self.errors.push(Diagnostic::error(
+                    ValidationMessage::PluralClientBoundaryRequiresOwnList {
+                        server_document_name: self.document_name_key(),
+                        client_fragment_name: target.name.item,
+                    },
+                    spread.fragment.location,
+                ));
+                Transformed::Keep
+            }
             Ok(None) => {
                 self.errors.push(Diagnostic::error(
                     ValidationMessage::ClientBoundaryRequiresAlias {
@@ -364,6 +438,52 @@ impl Transformer<'_> for ClientComponentBoundaryTransform<'_, '_> {
             }
         }
     }
+}
+
+/// The response keys that several of `selections` select, through inline
+/// fragments and conditions: the reader merges their data into one value.
+fn repeated_response_keys(schema: &SDLSchema, selections: &[Selection]) -> FxHashSet<StringKey> {
+    fn visit(
+        schema: &SDLSchema,
+        selections: &[Selection],
+        seen: &mut FxHashSet<StringKey>,
+        repeated: &mut FxHashSet<StringKey>,
+    ) {
+        for selection in selections {
+            let key = match selection {
+                Selection::LinkedField(field) => field.alias_or_name(schema),
+                Selection::ScalarField(field) => field.alias_or_name(schema),
+                Selection::InlineFragment(fragment) => {
+                    visit(schema, &fragment.selections, seen, repeated);
+                    continue;
+                }
+                Selection::Condition(condition) => {
+                    visit(schema, &condition.selections, seen, repeated);
+                    continue;
+                }
+                Selection::FragmentSpread(_) => continue,
+            };
+            if !seen.insert(key) {
+                repeated.insert(key);
+            }
+        }
+    }
+    let mut seen = FxHashSet::default();
+    let mut repeated = FxHashSet::default();
+    visit(schema, selections, &mut seen, &mut repeated);
+    repeated
+}
+
+/// Where a fragment spread is relative to the list field it is in, if any.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ListPosition {
+    NotInList,
+    /// The list field's only selection.
+    OnlySelection,
+    /// Beside other selections of the list field, inside an inline fragment
+    /// or condition in it, or in a list field the reader merges from several
+    /// selections.
+    NotOnlySelection,
 }
 
 /// The first client fragment spread that an `@inline` fragment's selections
@@ -431,9 +551,9 @@ enum ValidationMessage {
         client_fragment_name: FragmentDefinitionName,
     },
     #[error(
-        "Server-owned document `{server_document_name}` cannot hand off plural client fragment `{client_fragment_name}`; spread it from each singular item instead."
+        "Server-owned document `{server_document_name}` must spread plural client fragment `{client_fragment_name}` as the only selection of its list field, under a response key that no other selection merges into that field: the list's items are then the fragment's references (Relay does not allow `@alias` on a plural fragment spread in a list). Select the list again for the spread, under a field alias of its own."
     )]
-    PluralClientFragment {
+    PluralClientBoundaryRequiresOwnList {
         server_document_name: StringKey,
         client_fragment_name: FragmentDefinitionName,
     },

@@ -1,0 +1,46 @@
+//- src/ServerFriends.js
+// A server query hands off a plural client fragment spread with arguments, the
+// only selection of a list. The spread's arguments, here an operation
+// variable, reach each item's handoff as they do for a singular client
+// fragment.
+graphql`query ServerFriendsQuery($size: Int) @server {
+  me {
+    friends {
+      ...ClientFriends_users @arguments(size: $size)
+    }
+  }
+}`
+
+//- src/ClientFriends.js
+graphql`fragment ClientFriends_users on User
+  @relay(plural: true)
+  @argumentDefinitions(size: {type: "Int"}) {
+  name
+  avatar(size: $size)
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "flow",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  avatar(size: Int): String
+  friends: [User]
+}

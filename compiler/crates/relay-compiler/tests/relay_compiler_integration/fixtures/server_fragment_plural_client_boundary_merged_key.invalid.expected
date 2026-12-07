@@ -1,0 +1,69 @@
+==================================== INPUT ====================================
+//- src/Fragments.js
+// A plural client fragment spread must be the only selection of a list field
+// that no other selection merges into: here the reader merges both `friends`
+// selections, so the list's items would also carry the server's fields.
+graphql`fragment ServerParent_user on User @server {
+  friends {
+    ...ClientCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+// Merged through a parent field selected twice.
+graphql`fragment ServerGrandparent_query on Query @server {
+  me {
+    friends {
+      ...ClientCards_user
+    }
+  }
+  me {
+    name
+  }
+}`
+
+graphql`fragment ClientCards_user on User @relay(plural: true) {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  name: String
+  friends: [User]
+}
+==================================== OUTPUT ===================================
+✖︎ Server-owned document `ServerParent_user` must spread plural client fragment `ClientCards_user` as the only selection of its list field, under a response key that no other selection merges into that field: the list's items are then the fragment's references (Relay does not allow `@alias` on a plural fragment spread in a list). Select the list again for the spread, under a field alias of its own.
+
+  src/Fragments.js:6:8
+    5 │   friends {
+    6 │     ...ClientCards_user
+      │        ^^^^^^^^^^^^^^^^
+    7 │   }
+
+✖︎ Server-owned document `ServerGrandparent_query` must spread plural client fragment `ClientCards_user` as the only selection of its list field, under a response key that no other selection merges into that field: the list's items are then the fragment's references (Relay does not allow `@alias` on a plural fragment spread in a list). Select the list again for the spread, under a field alias of its own.
+
+  src/Fragments.js:17:10
+   16 │     friends {
+   17 │       ...ClientCards_user
+      │          ^^^^^^^^^^^^^^^^
+   18 │     }
