@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+use std::ops::Deref;
 use std::sync::Arc;
 
 use common::Diagnostic;
@@ -140,6 +141,43 @@ associated_data_impl!(ClientRootedServerRequest);
 pub struct ClientRootedServerHalf;
 associated_data_impl!(ClientRootedServerHalf);
 
+/// A program with its operations indexed by name: `Program::operation` scans
+/// every operation, and these passes look one up per server operation, split
+/// operation and spread. As with `Program::operation`, the first operation
+/// with a name wins.
+struct IndexedProgram<'program> {
+    program: &'program Program,
+    operations: FxHashMap<OperationDefinitionName, &'program Arc<OperationDefinition>>,
+}
+
+impl<'program> IndexedProgram<'program> {
+    fn new(program: &'program Program) -> Self {
+        let mut operations = FxHashMap::default();
+        for operation in program.operations() {
+            operations.entry(operation.name.item).or_insert(operation);
+        }
+        Self {
+            program,
+            operations,
+        }
+    }
+
+    fn operation(
+        &self,
+        name: OperationDefinitionName,
+    ) -> Option<&'program Arc<OperationDefinition>> {
+        self.operations.get(&name).copied()
+    }
+}
+
+impl Deref for IndexedProgram<'_> {
+    type Target = Program;
+
+    fn deref(&self) -> &Program {
+        self.program
+    }
+}
+
 /// Records on every explicit server query what it hands off to the client
 /// (`serverHandoff`): its client fragments, with the operation variables each
 /// one reads, and the Relay RSC Resolver fields it selects.
@@ -149,8 +187,10 @@ pub(crate) fn generate_server_operation_handoffs(
     module_import_config: &ModuleImportConfig,
     allow_client_rooted_operations: bool,
 ) -> DiagnosticsResult<Program> {
+    let indexed_program = IndexedProgram::new(program);
+    let indexed_fragments_program = IndexedProgram::new(fragments_program);
     let mut nested = NestedDocuments {
-        program,
+        program: &indexed_program,
         fragments_program,
         edges: Default::default(),
         handoffs: Default::default(),
@@ -182,7 +222,7 @@ pub(crate) fn generate_server_operation_handoffs(
         {
             continue;
         }
-        let mut collector = HandoffCollector::new(program);
+        let mut collector = HandoffCollector::new(&indexed_program);
         collector.visit_selections(&operation.selections);
         if !is_server {
             let reaches_seam = !collector.rsc_seams.is_empty()
@@ -262,14 +302,14 @@ pub(crate) fn generate_server_operation_handoffs(
                 None => None,
             };
             client_fragment.root_variables = boundary_root_variables(
-                program,
-                fragments_program,
+                &indexed_program,
+                &indexed_fragments_program,
                 &operation,
                 client_fragment,
                 normalization,
             );
             let mut branches: Vec<_> =
-                module_branches(program, module_normalization, module_import_config)
+                module_branches(&indexed_program, module_normalization, module_import_config)
                     .into_iter()
                     .map(|module| ModuleProviderBranch {
                         document_name: module.key,
@@ -318,10 +358,12 @@ pub(crate) fn generate_server_operation_handoffs(
     // The full request is an operation of its own until the normalization
     // transforms after this one have run (see
     // `attach_client_rooted_server_requests`).
+    let indexed_next_program = IndexedProgram::new(&next_program);
     let client_used: FxHashMap<OperationDefinitionName, FxHashSet<VariableName>> = safe_selections
         .iter()
         .map(|(name, selections)| {
-            let mut collector = UsedVariableCollector::new(&next_program, fragments_program);
+            let mut collector =
+                UsedVariableCollector::new(&indexed_next_program, fragments_program);
             collector.visit_selections(selections);
             (*name, collector.names)
         })
@@ -329,7 +371,7 @@ pub(crate) fn generate_server_operation_handoffs(
     let mut server_requests = Vec::new();
     for operation in &mut next_program.operations {
         if let Some(selections) = safe_selections.remove(&operation.name.item)
-            && let Some(original) = program.operation(operation.name.item)
+            && let Some(original) = indexed_program.operation(operation.name.item)
         {
             let mut server_request = operation.as_ref().clone();
             server_request.name.item = server_request_name(operation.name.item);
@@ -413,7 +455,7 @@ pub(crate) fn attach_client_rooted_server_requests(program: &Program) -> Program
 /// normalization, which inlines every fragment it spreads but a `@no_inline`
 /// one (its own artifact) and an RSC field's root fragment.
 fn module_branches(
-    program: &Program,
+    program: &IndexedProgram<'_>,
     name: OperationDefinitionName,
     config: &ModuleImportConfig,
 ) -> Vec<ModuleMetadata> {
@@ -478,7 +520,7 @@ struct Edges {
 /// client boundaries, at any depth. Each split operation's edges are found
 /// once for all server operations.
 struct NestedDocuments<'program> {
-    program: &'program Program,
+    program: &'program IndexedProgram<'program>,
     fragments_program: &'program Program,
     edges: FxHashMap<OperationDefinitionName, Arc<Edges>>,
     handoffs: FxHashMap<OperationDefinitionName, Option<Result<OperationDefinition, Location>>>,
@@ -569,7 +611,7 @@ impl<'program> NestedDocuments<'program> {
 }
 
 struct HandoffCollector<'program> {
-    program: &'program Program,
+    program: &'program IndexedProgram<'program>,
     /// Where to find a spread fragment that is not inlined yet.
     fragments: Option<&'program Program>,
     client_fragments: Vec<ServerOperationClientFragment>,
@@ -579,7 +621,7 @@ struct HandoffCollector<'program> {
 }
 
 impl<'program> HandoffCollector<'program> {
-    fn new(program: &'program Program) -> Self {
+    fn new(program: &'program IndexedProgram<'program>) -> Self {
         Self {
             program,
             fragments: None,
@@ -769,8 +811,8 @@ impl Transformer<'_> for HandoffSeams<'_, '_> {
 /// The operation variables a client boundary's normalization reads, excluding
 /// its own fragment arguments.
 fn boundary_root_variables(
-    program: &Program,
-    fragments_program: &Program,
+    program: &IndexedProgram<'_>,
+    fragments_program: &IndexedProgram<'_>,
     operation: &OperationDefinition,
     client_fragment: &ServerOperationClientFragment,
     // Its client-safe handoff normalization, if it has one.
@@ -824,7 +866,7 @@ fn boundary_root_variables(
 /// normalization operations of the fragments they spread: those split
 /// operations read operation variables at runtime too.
 struct UsedVariableCollector<'program> {
-    program: &'program Program,
+    program: &'program IndexedProgram<'program>,
     // Where a base project's fragments are defined: a derived project's
     // normalizations spread them, but `program` has neither their
     // definitions nor their split operations.
@@ -836,7 +878,10 @@ struct UsedVariableCollector<'program> {
 }
 
 impl<'program> UsedVariableCollector<'program> {
-    fn new(program: &'program Program, fragments_program: &'program Program) -> Self {
+    fn new(
+        program: &'program IndexedProgram<'program>,
+        fragments_program: &'program Program,
+    ) -> Self {
         Self {
             program,
             fragments_program,

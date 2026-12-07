@@ -245,9 +245,14 @@ pub(crate) fn lower_rsc_resolver_fields(
 
     let mut split_operations: Vec<_> = transform.split_operations.drain().collect();
     split_operations.sort_unstable_by_key(|(fragment_name, _)| *fragment_name);
+    // `Program::operation` scans every operation.
+    let mut names: FxHashSet<OperationDefinitionName> = next_program
+        .operations()
+        .map(|operation| operation.name.item)
+        .collect();
     for (_, (metadata, mut operation)) in split_operations {
         operation.directives.push(metadata.into());
-        if next_program.operation(operation.name.item).is_some() {
+        if !names.insert(operation.name.item) {
             transform.errors.push(Diagnostic::error(
                 format!(
                     "Relay RSC normalization operation `{}` already exists.",

@@ -30,6 +30,7 @@ use graphql_ir::associated_data_impl;
 use graphql_syntax::OperationKind;
 use intern::string_key::Intern;
 use intern::string_key::StringKey;
+use rustc_hash::FxHashMap;
 use rustc_hash::FxHashSet;
 use thiserror::Error;
 
@@ -87,16 +88,25 @@ pub(crate) fn infer_client_component_boundaries(
 
     let mut split_operations: Vec<_> = transform.split_operations.drain().collect();
     split_operations.sort_unstable_by_key(|(fragment_name, _)| *fragment_name);
+    // Where each operation is defined: `Program::operation` scans every
+    // operation. As with it, the first operation with a name wins.
+    let mut locations: FxHashMap<OperationDefinitionName, Location> = FxHashMap::default();
+    for operation in next_program.operations() {
+        locations
+            .entry(operation.name.item)
+            .or_insert(operation.name.location);
+    }
     for (_, (metadata, mut operation)) in split_operations {
         operation.directives.push(metadata.into());
-        if let Some(previous) = next_program.operation(operation.name.item) {
+        if let Some(previous) = locations.get(&operation.name.item) {
             transform.errors.push(Diagnostic::error(
                 ValidationMessage::DuplicateSplitOperation {
                     operation_name: operation.name.item,
                 },
-                previous.name.location,
+                *previous,
             ));
         } else {
+            locations.insert(operation.name.item, operation.name.location);
             next_program.insert_operation(Arc::new(operation));
         }
     }
