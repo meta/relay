@@ -22,9 +22,11 @@ export type RscSteps = {
   countFlightRows: () => Promise<{rows: number, outlined: number}>,
   countRequests: (request: string) => number,
   evaluate: (expression: string) => Promise<void>,
+  back: () => void,
   navigate: (search: string) => void,
   readWire: () => Promise<string>,
   releaseGate: (name: string) => Promise<void>,
+  settleRefresh: () => Promise<void>,
   waitForHydration: () => Promise<void>,
   waitForServerLog: (text: string) => Promise<void>,
 };
@@ -38,6 +40,8 @@ const USAGE = `Expected step syntax:
 
   Server Component fixtures (with a Page.tsx) also support:
   navigate "?id=2"           — render the page for new search params, in a transition
+  back                       — render the previous page again from its cached
+                               Flight response, in a transition
   release "gate"             — open the gate server code awaits with waitForGate("gate")
   server-log "Text"          — wait for a server process to log a line containing "Text"
                                ("rsc: Text" or "ssr: Text" for one process)
@@ -184,6 +188,7 @@ function expectCount(token: string | void, line: string): number {
 }
 
 const RSC_ACTIONS = [
+  'back',
   'navigate',
   'release',
   'server-log',
@@ -214,6 +219,15 @@ async function runRscStep(line: string, rsc: ?RscSteps): Promise<boolean> {
     throw new Error(`Too many arguments in step: ${line}\n\n${USAGE}`);
   }
   switch (action) {
+    case 'back': {
+      if (argument != null) {
+        throw new Error(`Too many arguments in step: ${line}\n\n${USAGE}`);
+      }
+      await act(async () => rsc.back());
+      // A refresh the page's readers asked the host for (see rscClient.js).
+      await act(async () => rsc.settleRefresh());
+      break;
+    }
     case 'navigate': {
       const search = expectQuoted(argument, 'search', line);
       await act(async () => rsc.navigate(search));
