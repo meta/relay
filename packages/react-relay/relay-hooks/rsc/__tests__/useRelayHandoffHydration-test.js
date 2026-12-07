@@ -60,6 +60,7 @@ const {
   Environment: RelayEnvironment,
   Network,
   Observable,
+  Record,
   RecordSource,
   RelayFeatureFlags,
   Store,
@@ -1770,6 +1771,141 @@ describe('hydrating a handed-off reference', () => {
         });
         expect(errors).toEqual([]);
         expect(container.textContent).toBe('Ada: Hello world');
+      });
+
+      // Two roots read one user: the older root's handoff carries the name
+      // Ada, the newer root's (and the older root's later chunk) the name Grace.
+      async function serveRenamedUser(): Promise<{
+        newer: useRelayHandoffHydrationTestNameLength_user$key,
+        older: useRelayHandoffHydrationTestNameLength_user$key,
+      }> {
+        const sinks: Array<Sink<GraphQLResponse>> = [];
+        const server = new Environment({
+          isServer: true,
+          network: Network.create(() =>
+            Observable.create((sink: Sink<GraphQLResponse>) => {
+              sinks.push(sink);
+            }),
+          ),
+          store: new Store(new RecordSource()),
+        });
+        const resultA = serverQuery(server, NameLengthAQuery, {});
+        sinks[0].next({
+          data: {me: {__typename: 'User', id: '4', name: 'Ada'}},
+          extensions: {is_final: false},
+        });
+        const older = (await resultA).me?.client;
+        const resultB = serverQuery(server, NameLengthBQuery, {});
+        sinks[1].next({
+          data: {
+            me: {__typename: 'User', id: '4', lastName: 'L', name: 'Grace'},
+          },
+          extensions: {is_final: false},
+        });
+        const newer = (await resultB).me?.client;
+        sinks[0].complete();
+        sinks[1].complete();
+        if (older == null || newer == null) {
+          throw new Error('Expected handed-off references.');
+        }
+        await settleHandoff(older);
+        await settleHandoff(newer);
+        return {newer, older};
+      }
+
+      function storedName(client: Environment): unknown {
+        const user = client.getStore().getSource().get('4');
+        return user != null ? Record.getValue(user, 'name') : null;
+      }
+
+      it('hydrates an older root from its own records and server value, and publishes them last', async () => {
+        const {newer, older} = await serveRenamedUser();
+        const client = createClient();
+        const shownNames: Array<?string> = [];
+        component ShownName(
+          user: useRelayHandoffHydrationTestNameLength_user$key,
+        ) {
+          const data = useFragment(NameLengthFragment, user);
+          shownNames.push(data.name);
+          return <span>{data.name}</span>;
+        }
+        const shown = document.createElement('div');
+        const shownRoot = ReactDOMClient.createRoot(shown);
+        await act(async () => {
+          shownRoot.render(
+            <RelayEnvironmentProvider environment={client}>
+              <ShownName user={newer} />
+            </RelayEnvironmentProvider>,
+          );
+        });
+        expect(shown.textContent).toBe('Grace');
+        let releaseReady: ?() => void = null;
+        const ready = new Promise<void>(resolve => {
+          releaseReady = resolve;
+        });
+        component Gate() {
+          use(ready);
+          return null;
+        }
+        // The server rendered the older root's reader from its own records.
+        const container = document.createElement('div');
+        container.innerHTML =
+          '<!--$--><span>Ada<!-- --> <!-- -->3</span><!--/$-->';
+        const errors: Array<string> = [];
+        // What the older root's reader rendered, with the Store's name at
+        // the time, and what it committed.
+        const olderReads: Array<string> = [];
+        const olderCommits: Array<string> = [];
+        component OlderName(
+          user: useRelayHandoffHydrationTestNameLength_user$key,
+        ) {
+          const data = useFragment(NameLengthFragment, user);
+          const text = `${data.name ?? ''} ${String(data.relayHandoffTestNameLength)}`;
+          olderReads.push(`${text} (Store: ${String(storedName(client))})`);
+          useLayoutEffect(() => {
+            olderCommits.push(text);
+          });
+          return (
+            <span>
+              {data.name} {data.relayHandoffTestNameLength}
+            </span>
+          );
+        }
+        let hydratedRoot: ?{readonly unmount: () => void, ...} = null;
+        try {
+          await act(async () => {
+            hydratedRoot = ReactDOMClient.hydrateRoot(
+              container,
+              <RelayEnvironmentProvider environment={client}>
+                <React.Suspense fallback="loading">
+                  <Gate />
+                  <OlderName user={older} />
+                </React.Suspense>
+              </RelayEnvironmentProvider>,
+              {onRecoverableError: error => errors.push(String(error))},
+            );
+          });
+          expect(olderCommits).toEqual([]);
+          expect(container.textContent).toBe('Ada 3');
+          await act(async () => {
+            releaseReady?.();
+          });
+          expect(errors).toEqual([]);
+          // It hydrated from its root's own name, which it published: the
+          // last to arrive, it is the Store's. (The newer query's rename, a
+          // write the older root's own payloads did not make, is not handed
+          // off to it.)
+          expect(olderReads[0]).toBe('Ada 3 (Store: Ada)');
+          expect(olderCommits[olderCommits.length - 1]).toBe('Ada 3');
+          expect(container.textContent).toBe('Ada 3');
+          expect(shown.textContent).toBe('Ada');
+          expect(storedName(client)).toBe('Ada');
+        } finally {
+          await act(async () => {
+            hydratedRoot?.unmount();
+            shownRoot.unmount();
+          });
+        }
       });
 
       it('reads a Relay Resolver field from the own records of a hydrating root', async () => {
