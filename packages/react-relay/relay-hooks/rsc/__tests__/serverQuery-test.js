@@ -12,7 +12,10 @@
 'use strict';
 
 import type {Fragment, FragmentType, IEnvironment} from 'relay-runtime';
-import type {GraphQLResponse} from 'relay-runtime/network/RelayNetworkTypes';
+import type {
+  GraphQLResponse,
+  PayloadError,
+} from 'relay-runtime/network/RelayNetworkTypes';
 import type {Sink} from 'relay-runtime/network/RelayObservable';
 
 const {createServerEnvironment} = require('../../../rsc_EXPERIMENTAL');
@@ -70,6 +73,31 @@ const RequiredLogQuery = graphql`
 const DeferredFragment = graphql`
   fragment serverQueryTestDeferred_user on User @server {
     lastName
+  }
+`;
+
+const CatchQuery = graphql`
+  query serverQueryTestCatchQuery @server {
+    me {
+      name @catch
+      ...serverQueryTestCatch_user
+      ...serverQueryTestRequired_user
+    }
+  }
+`;
+
+const CatchFragment = graphql`
+  fragment serverQueryTestCatch_user on User @server @throwOnFieldError {
+    lastName @catch
+    username @catch(to: NULL)
+    emailAddresses
+  }
+`;
+
+const RequiredFragment = graphql`
+  fragment serverQueryTestRequired_user on User @server {
+    firstName @required(action: THROW)
+    alternate_name @required(action: LOG)
   }
 `;
 
@@ -466,6 +494,114 @@ describe('serverQuery', () => {
     expect(data.me?.lastName).toBe('Berg');
     expect(getRelayHandoff(data.me?.client)?.payload?.data).toMatchObject({
       name: 'Zuck',
+    });
+  });
+
+  describe('a caught field', () => {
+    const ME = {
+      __typename: 'User',
+      alternate_name: 'A',
+      emailAddresses: ['zuck@example.com'],
+      firstName: 'Mark',
+      id: '4',
+      lastName: null,
+      name: null,
+      username: null,
+    };
+    const ERRORS: Array<PayloadError> = [
+      {message: 'name failed', path: ['me', 'name']},
+      {message: 'lastName failed', path: ['me', 'lastName']},
+      {message: 'username failed', path: ['me', 'username']},
+    ];
+
+    it('reads as a result, or null, in a server query and a server fragment, and is logged as handled', async () => {
+      const {environment, sinks} = createServer();
+      const events: Array<unknown> = [];
+      environment.relayFieldLogger = event => {
+        events.push(event);
+      };
+      const result = serverQuery(environment, CatchQuery, {});
+      sinks[0].next({data: {me: ME}, errors: ERRORS});
+      sinks[0].complete();
+      const data = await result;
+      // As in a client fragment, a caught payload error keeps neither its
+      // message nor its path.
+      expect(data.me?.name).toEqual({errors: [{}], ok: false});
+      const me = data.me;
+      if (me == null) {
+        throw new Error('Expected me.');
+      }
+      expect(await serverRead(environment, CatchFragment, me)).toEqual({
+        emailAddresses: ['zuck@example.com'],
+        lastName: {errors: [{}], ok: false},
+        username: null,
+      });
+      expect(events).toEqual(
+        ['name failed', 'lastName failed', 'username failed'].map(message =>
+          expect.objectContaining({
+            error: {message},
+            handled: true,
+            kind: 'relay_field_payload.error',
+          }),
+        ),
+      );
+    });
+
+    it('does not keep an uncaught sibling of a @throwOnFieldError server fragment from throwing', async () => {
+      const {environment, sinks} = createServer();
+      const result = serverQuery(environment, CatchQuery, {});
+      sinks[0].next({
+        data: {me: {...ME, emailAddresses: null}},
+        errors: [
+          ...ERRORS,
+          {message: 'emailAddresses failed', path: ['me', 'emailAddresses']},
+        ],
+      });
+      sinks[0].complete();
+      const me = (await result).me;
+      if (me == null) {
+        throw new Error('Expected me.');
+      }
+      await expect(serverRead(environment, CatchFragment, me)).rejects.toThrow(
+        /^Relay: Received a field error in the server response for field .* in 'serverQueryTestCatch_user'\. Message: emailAddresses failed$/,
+      );
+    });
+
+    it('applies @required in a server fragment as a fragment read does', async () => {
+      const {environment, sinks} = createServer();
+      const events: Array<unknown> = [];
+      environment.relayFieldLogger = event => {
+        events.push(event);
+      };
+      const result = serverQuery(environment, CatchQuery, {});
+      sinks[0].next({data: {me: {...ME, alternate_name: null}}});
+      sinks[0].complete();
+      const me = (await result).me;
+      if (me == null) {
+        throw new Error('Expected me.');
+      }
+      expect(await serverRead(environment, RequiredFragment, me)).toBe(null);
+      expect(events).toEqual([
+        expect.objectContaining({
+          fieldPath: 'alternate_name',
+          kind: 'missing_required_field.log',
+          owner: 'serverQueryTestRequired_user',
+        }),
+      ]);
+
+      const thrown = createServer();
+      const second = serverQuery(thrown.environment, CatchQuery, {});
+      thrown.sinks[0].next({data: {me: {...ME, firstName: null}}});
+      thrown.sinks[0].complete();
+      const secondMe = (await second).me;
+      if (secondMe == null) {
+        throw new Error('Expected me.');
+      }
+      await expect(
+        serverRead(thrown.environment, RequiredFragment, secondMe),
+      ).rejects.toThrow(
+        "Relay: Missing @required value at path 'firstName' in 'serverQueryTestRequired_user': the server returned null.",
+      );
     });
   });
 

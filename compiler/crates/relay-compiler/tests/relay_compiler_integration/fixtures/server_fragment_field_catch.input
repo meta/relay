@@ -1,0 +1,46 @@
+//- src/ServerCatch.js
+
+// `@catch` in a server query's own selections and in a server fragment is read
+// as in client documents: the Reader wraps the field in a `CatchField`
+// (`RESULT` by default, or `NULL`) and types it as a `Result`. The server
+// operation, the handoff normalization and the Cell reader read the field
+// itself.
+graphql`query ServerCatchQuery @server {
+  me {
+    bestFriend @catch(to: NULL) {
+      name
+    }
+    ...ServerCatch_user
+  }
+}`
+
+graphql`fragment ServerCatch_user on User @server @throwOnFieldError {
+  name @catch
+  nickname @catch(to: NULL)
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "flow",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  nickname: String
+  bestFriend: User
+}

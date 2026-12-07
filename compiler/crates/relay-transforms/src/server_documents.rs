@@ -100,26 +100,16 @@ static ALLOWED_SERVER_FRAGMENT_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 4]
     });
 // A server-owned operation normalizes and hands off connections like any other
 // records. `@stream_connection` is admitted so that the incremental delivery
-// validation owns its diagnostic.
-static ALLOWED_SERVER_SELECTION_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 3]> =
+// validation owns its diagnostic. `serverQuery` and `readServerFragment` handle
+// field errors as a fragment read does, so `@required` is admitted too.
+static ALLOWED_SERVER_SELECTION_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 4]> =
     LazyLock::new(|| {
         let connection_constants = ConnectionConstants::default();
         [
+            *REQUIRED_DIRECTIVE_NAME,
             *FRAGMENT_ALIAS_DIRECTIVE_NAME,
             connection_constants.connection_directive_name,
             connection_constants.stream_connection_directive_name,
-        ]
-    });
-// `serverQuery` handles a server query's own field errors as a fragment read
-// does, so its selections may also use `@required`.
-static ALLOWED_SERVER_OPERATION_SELECTION_EXTENSION_DIRECTIVES: LazyLock<[DirectiveName; 4]> =
-    LazyLock::new(|| {
-        let [alias, connection, stream_connection] = *ALLOWED_SERVER_SELECTION_EXTENSION_DIRECTIVES;
-        [
-            *REQUIRED_DIRECTIVE_NAME,
-            alias,
-            connection,
-            stream_connection,
         ]
     });
 
@@ -223,7 +213,7 @@ pub(crate) fn validate_server_documents(
         validate_server_selection_directives(
             program,
             operation.name.item.0,
-            ALLOWED_SERVER_OPERATION_SELECTION_EXTENSION_DIRECTIVES.as_slice(),
+            ALLOWED_SERVER_SELECTION_EXTENSION_DIRECTIVES.as_slice(),
             &operation.selections,
             &mut errors,
         );
@@ -469,7 +459,7 @@ fn validate_server_selection_directives(
                 .iter()
                 .filter(|directive| {
                     !is_allowed_server_directive(program, directive.name.item, allowed)
-                        && !is_rsc_field_catch(program, selection, directive)
+                        && !is_field_catch(selection, directive)
                 })
                 .map(|directive| {
                     let directive_name = directive.name.item;
@@ -497,12 +487,15 @@ fn validate_server_selection_directives(
     }
 }
 
-/// An RSC field's value is an ordinary field value, with an ordinary field
-/// error when it fails, so it may be caught.
-fn is_rsc_field_catch(program: &Program, selection: &Selection, directive: &Directive) -> bool {
+/// A field's `@catch` changes only its Reader, which both server read paths
+/// use. An RSC field's value is an ordinary field value, with an ordinary field
+/// error when it fails.
+fn is_field_catch(selection: &Selection, directive: &Directive) -> bool {
     directive.name.item == *CATCH_DIRECTIVE_NAME
-        && matches!(selection, Selection::ScalarField(field)
-            if is_rsc_seam_field(program, program.schema.field(field.definition.item)))
+        && matches!(
+            selection,
+            Selection::ScalarField(_) | Selection::LinkedField(_)
+        )
 }
 
 /// Validates, after `transform_match` and `transform_refetchable_fragment`:
@@ -1303,6 +1296,9 @@ mod tests {
             }
             fragment ServerUser on User @server {
               name @catch
+              ... on User @catch {
+                id
+              }
               friends(first: 1) @connection(key: "ServerUser_friends") {
                 edges { node { id } }
               }
@@ -1319,7 +1315,7 @@ mod tests {
                 )
                 .len(),
             2,
-            "only the two server documents' own selections are checked; @connection, and @required in a server query, are allowed"
+            "only the two server documents' own selections are checked; @connection, @required, and @catch on a field are allowed"
         );
     }
 
