@@ -1999,9 +1999,18 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         frag_spread: &FragmentSpread,
         boundary: &ClientComponentBoundaryMetadata,
     ) -> Primitive {
+        // A `@no_inline` spread names its fragment's split operation: the
+        // client fragment's, or its copy's in a Relay RSC root fragment
+        // instance.
+        let normalization_operation =
+            if NoInlineFragmentSpreadMetadata::find(&frag_spread.directives).is_some() {
+                OperationDefinitionName(frag_spread.fragment.item.0)
+            } else {
+                boundary.normalization_operation
+            };
         let fragment = self.build_graphql_artifact_dependency(WithLocation::new(
             boundary.fragment_location,
-            boundary.normalization_operation.into(),
+            normalization_operation.into(),
         ));
         let kind = Primitive::String(CODEGEN_CONSTANTS.fragment_spread);
 

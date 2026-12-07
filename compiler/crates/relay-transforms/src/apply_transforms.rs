@@ -414,6 +414,9 @@ fn apply_reader_transforms(
     program = log_event.time("remove_base_fragments", || {
         remove_base_fragments(&program, &base_fragment_names)
     });
+    program = log_event.time("remove_rsc_root_fragment_instances", || {
+        remove_rsc_root_fragment_instances(&program)
+    });
 
     log_event.time("flatten", || flatten(&mut program, true, false))?;
     program = log_event.time("skip_redundant_nodes", || {
@@ -947,6 +950,9 @@ fn apply_typegen_transforms(
     });
     program = log_event.time("remove_base_fragments", || {
         remove_base_fragments(&program, &base_fragment_names)
+    });
+    program = log_event.time("remove_rsc_root_fragment_instances", || {
+        remove_rsc_root_fragment_instances(&program)
     });
 
     program = log_event.time("generate_typename_union", || {

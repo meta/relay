@@ -1,0 +1,71 @@
+//- src/Page.js
+
+// A root fragment passes its argument to an RSC field it selects. Each
+// instance reads its own copy of that field's root fragment, as the field's
+// instance, with the copy's split operation, in which the field that reads the
+// argument is aliased.
+graphql`query ServerRscRootFragmentRscArgumentQuery @server {
+  me {
+    thumbnail: rscPanel(size: 32)
+    enlarged: rscPanel(size: 128)
+  }
+}`
+
+//- src/RscPanel.js
+
+/**
+ * @relayField User.rscPanel(size: Int): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server {
+  rscBadge(size: $size)
+}`
+
+export function RscPanel() {}
+
+//- src/RscBadge.js
+
+/**
+ * @relayField User.rscBadge(size: Int): RelayRscValue
+ * @rootFragment RscBadge_user
+ */
+graphql`fragment RscBadge_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server {
+  profilePicture(size: $size) {
+    uri
+  }
+}`
+
+export function RscBadge() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  profilePicture(size: Int): Image
+}
+
+type Image {
+  uri: String
+}

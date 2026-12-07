@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<0426dba4a9d4babfac052dc1c5b0b686>>
+ * @generated SignedSource<<d43308f460fa281ce9027fd90ddadbf5>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -106,7 +106,7 @@ return {
                 "value": (v1/*:: as any*/)
               }
             ],
-            "fragment": require('./RelayRscRootVariablesTestArgumentPanel_user$normalization.graphql'),
+            "fragment": require('./RelayRscRootVariablesTestArgumentPanel_user_rsc89b2cf2f$normalization.graphql'),
             "kind": "FragmentSpread",
             "rscIdentityArgs": (v3/*:: as any*/),
             "rscRenderID": "rsc-render:v2:43:RelayRscRootVariablesTestArgumentPanel_user:80:react-relay/relay-hooks/rsc/__tests__/cometjs/RelayRscRootVariablesTestResolvers:26:RootVariablesArgumentPanel"
@@ -159,12 +159,12 @@ return {
     ]
   },
   "params": {
-    "cacheID": "6046c5cd7bb3e6061a63221eca59c779",
+    "cacheID": "ae44c14b4c3d202b3a5b450ecc9bd08e",
     "id": null,
     "metadata": {},
     "name": "RelayRscRootVariablesTestArgumentQuery",
     "operationKind": "query",
-    "text": "query RelayRscRootVariablesTestArgumentQuery(\n  $scale: [Int]\n) {\n  me {\n    ...RelayRscRootVariablesTestArgumentPanel_user_ShfEa\n    id\n  }\n}\n\nfragment RelayRscRootVariablesTestArgumentCard_user on User {\n  global: profilePicture(size: $scale) {\n    uri\n  }\n}\n\nfragment RelayRscRootVariablesTestArgumentPanel_user_ShfEa on User {\n  local: profilePicture(size: [2]) {\n    uri\n  }\n  ...RelayRscRootVariablesTestArgumentCard_user\n}\n"
+    "text": "query RelayRscRootVariablesTestArgumentQuery(\n  $scale: [Int]\n) {\n  me {\n    ...RelayRscRootVariablesTestArgumentPanel_user_rsc89b2cf2f_ShfEa\n    id\n  }\n}\n\nfragment RelayRscRootVariablesTestArgumentCard_user on User {\n  global: profilePicture(size: $scale) {\n    uri\n  }\n}\n\nfragment RelayRscRootVariablesTestArgumentPanel_user_rsc89b2cf2f_ShfEa on User {\n  local_rsc89b2cf2f: profilePicture(size: [2]) {\n    uri\n  }\n  ...RelayRscRootVariablesTestArgumentCard_user\n}\n"
   },
   "serverHandoff": {
     "clientFragments": [
@@ -181,7 +181,7 @@ return {
         "componentModuleProvider": () => require('../RelayRscRootVariablesTestResolvers'),
         "definitionID": "9f2bd19521cf8546",
         "fragmentPropName": "user",
-        "normalizationFragment": require('./RelayRscRootVariablesTestArgumentPanel_user$normalization.graphql'),
+        "normalizationFragment": require('./RelayRscRootVariablesTestArgumentPanel_user_rsc89b2cf2f$normalization.graphql'),
         "readerFragment": require('./RelayRscRootVariablesTestArgumentPanel_user.graphql'),
         "renderID": "rsc-render:v2:43:RelayRscRootVariablesTestArgumentPanel_user:80:react-relay/relay-hooks/rsc/__tests__/cometjs/RelayRscRootVariablesTestResolvers:26:RootVariablesArgumentPanel"
       }

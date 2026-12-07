@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<96f666b434a539abf30d77fe480fdca3>>
+ * @generated SignedSource<<b31327cade4348910c21d832b6008f33>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -106,7 +106,7 @@ return {
                 "value": (v1/*:: as any*/)
               }
             ],
-            "fragment": require('./RelayRscRootVariablesNoInlineTestArgumentPanel_user$normalization.graphql'),
+            "fragment": require('./RelayRscRootVariablesNoInlineTestArgumentPanel_user_rsc1362b01d$normalization.graphql'),
             "kind": "FragmentSpread",
             "rscIdentityArgs": (v3/*:: as any*/),
             "rscRenderID": "rsc-render:v2:51:RelayRscRootVariablesNoInlineTestArgumentPanel_user:89:react-relay/relay-hooks/rsc/__tests__/noInline/RelayRscRootVariablesNoInlineTestResolvers:34:RootVariablesNoInlineArgumentPanel"
@@ -159,12 +159,12 @@ return {
     ]
   },
   "params": {
-    "cacheID": "d69eae17ecf0c4adaea705ebe526f2e1",
+    "cacheID": "4e84f2edc018cab07ac735f8834f387a",
     "id": null,
     "metadata": {},
     "name": "RelayRscRootVariablesNoInlineTestArgumentQuery",
     "operationKind": "query",
-    "text": "query RelayRscRootVariablesNoInlineTestArgumentQuery(\n  $scale: [Int]\n) {\n  me {\n    ...RelayRscRootVariablesNoInlineTestArgumentPanel_user_ShfEa\n    id\n  }\n}\n\nfragment RelayRscRootVariablesNoInlineTestArgumentCard_user on User {\n  global: profilePicture(size: $scale) {\n    uri\n  }\n}\n\nfragment RelayRscRootVariablesNoInlineTestArgumentPanel_user_ShfEa on User {\n  local: profilePicture(size: [2]) {\n    uri\n  }\n  ...RelayRscRootVariablesNoInlineTestArgumentCard_user\n}\n"
+    "text": "query RelayRscRootVariablesNoInlineTestArgumentQuery(\n  $scale: [Int]\n) {\n  me {\n    ...RelayRscRootVariablesNoInlineTestArgumentPanel_user_rsc1362b01d_ShfEa\n    id\n  }\n}\n\nfragment RelayRscRootVariablesNoInlineTestArgumentCard_user on User {\n  global: profilePicture(size: $scale) {\n    uri\n  }\n}\n\nfragment RelayRscRootVariablesNoInlineTestArgumentPanel_user_rsc1362b01d_ShfEa on User {\n  local_rsc1362b01d: profilePicture(size: [2]) {\n    uri\n  }\n  ...RelayRscRootVariablesNoInlineTestArgumentCard_user\n}\n"
   },
   "serverHandoff": {
     "clientFragments": [
@@ -181,7 +181,7 @@ return {
         "componentModuleProvider": () => require('../RelayRscRootVariablesNoInlineTestResolvers'),
         "definitionID": "3168bd6a96295647",
         "fragmentPropName": "user",
-        "normalizationFragment": require('./RelayRscRootVariablesNoInlineTestArgumentPanel_user$normalization.graphql'),
+        "normalizationFragment": require('./RelayRscRootVariablesNoInlineTestArgumentPanel_user_rsc1362b01d$normalization.graphql'),
         "readerFragment": require('./RelayRscRootVariablesNoInlineTestArgumentPanel_user.graphql'),
         "renderID": "rsc-render:v2:51:RelayRscRootVariablesNoInlineTestArgumentPanel_user:89:react-relay/relay-hooks/rsc/__tests__/noInline/RelayRscRootVariablesNoInlineTestResolvers:34:RootVariablesNoInlineArgumentPanel"
       }

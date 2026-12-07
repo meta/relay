@@ -27,6 +27,7 @@ use rustc_hash::FxHashSet;
 use schema::SDLSchema;
 
 use crate::RESOLVER_BELONGS_TO_BASE_SCHEMA_DIRECTIVE;
+use crate::RscRootFragmentInstance;
 use crate::SplitOperationMetadata;
 use crate::get_normalization_operation_name;
 use crate::get_resolver_fragment_dependency_name;
@@ -51,8 +52,16 @@ pub fn generate_relay_resolvers_root_fragment_split_operation(
     program: &Program,
 ) -> DiagnosticsResult<Program> {
     let mut operations = vec![];
+    // A Relay RSC root fragment read through instances has no normalization
+    // operation: each selection reads its instance's.
+    let instanced_roots: FxHashSet<FragmentDefinitionName> = program
+        .fragments()
+        .filter_map(|fragment| RscRootFragmentInstance::find(&fragment.directives))
+        .map(|instance| instance.root)
+        .collect();
     for fragment in program.fragments() {
         if IsResolverRootFragment::find(&fragment.directives).is_some()
+            && !instanced_roots.contains(&fragment.name.item)
             // A Relay RSC root fragment's normalization operation is the one
             // RSC lowering wrote, whose variables cannot shadow the root
             // variables that the fragments it spreads read.

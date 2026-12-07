@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<a26f57ba49968d5289349fc33daac131>>
+ * @generated SignedSource<<bf3b8972d78bd49487204638761694d6>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -25,20 +25,20 @@ var node/*: NormalizationSplitOperation*/ = {
     {
       "defaultValue": null,
       "kind": "LocalArgument",
-      "name": "RelayRscRootVariablesNoInlineTestArgumentPanel_user$scale"
+      "name": "RelayRscRootFragmentInstancesTestBadge_user$size"
     }
   ],
   "kind": "SplitOperation",
   "metadata": {},
-  "name": "RelayRscRootVariablesNoInlineTestArgumentPanel_user$normalization",
+  "name": "RelayRscRootFragmentInstancesTestBadge_user_rsc280c7d16$normalization",
   "selections": [
     {
-      "alias": "local",
+      "alias": "profilePicture_rsc280c7d16",
       "args": [
         {
           "kind": "Variable",
           "name": "size",
-          "variableName": "RelayRscRootVariablesNoInlineTestArgumentPanel_user$scale"
+          "variableName": "RelayRscRootFragmentInstancesTestBadge_user$size"
         }
       ],
       "concreteType": "Image",
@@ -55,16 +55,8 @@ var node/*: NormalizationSplitOperation*/ = {
         }
       ],
       "storageKey": null
-    },
-    {
-      "fragment": require('./RelayRscRootVariablesNoInlineTestArgumentCard_user$normalization.graphql'),
-      "kind": "FragmentSpread"
     }
   ]
 };
-
-if (__DEV__) {
-  (node/*:: as any*/).hash = "2db72f2cedc1f421de78db1798f43a9d";
-}
 
 module.exports = node;

@@ -260,6 +260,23 @@ impl Transformer<'_> for ApplyFragmentArgumentsTransform<'_, '_, '_> {
     }
 
     fn transform_fragment_spread(&mut self, spread: &FragmentSpread) -> Transformed<Selection> {
+        // A Relay RSC field whose root fragment is read through instances
+        // spreads the instance for its arguments.
+        if let Some(instance) =
+            RscSeamMetadata::find(&spread.directives).and_then(|seam| seam.instance_fragment)
+            && instance != spread.fragment.item
+        {
+            let spread = FragmentSpread {
+                fragment: WithLocation::new(spread.fragment.location, instance),
+                ..spread.clone()
+            };
+            return match self.transform_fragment_spread(&spread) {
+                Transformed::Keep => {
+                    Transformed::Replace(Selection::FragmentSpread(Arc::new(spread)))
+                }
+                transformed => transformed,
+            };
+        }
         let fragment = self
             .program
             .fragment(spread.fragment.item)

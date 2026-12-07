@@ -70,6 +70,9 @@ use crate::relay_resolvers::ResolverSchemaGenType;
 use crate::relay_resolvers::get_resolver_info;
 use crate::remove_directive;
 use crate::root_variables::InferVariablesVisitor;
+use crate::rsc_root_fragment_instances::build_instance;
+use crate::rsc_root_fragment_instances::has_instances;
+use crate::rsc_root_fragment_instances::instance_name;
 use crate::util::get_normalization_operation_name;
 use crate::util::pass_through_fragment_variables;
 
@@ -90,6 +93,10 @@ pub struct RscSeamMetadata {
     /// The field's `@catch`, which the Reader applies: the catch transform
     /// runs after the field is lowered.
     pub catch_to: Option<CatchTo>,
+    /// The instance of the root fragment that the server operation reads for
+    /// this selection's arguments (see `rsc_root_fragment_instances`), whose
+    /// split operation is `normalization_operation`.
+    pub instance_fragment: Option<FragmentDefinitionName>,
 }
 associated_data_impl!(RscSeamMetadata);
 
@@ -191,6 +198,8 @@ pub(crate) fn lower_rsc_resolver_fields(
         // The project that owns a root fragment writes its normalization
         // artifact even when none of its own documents selects the field, so
         // that derived projects can import it rather than writing a second one.
+        // A root fragment read through instances has none: every selection, in
+        // any project, reads the instance for its arguments.
         let root_fragment_names: FragmentDefinitionNameSet = program
             .schema
             .get_fields()
@@ -200,10 +209,38 @@ pub(crate) fn lower_rsc_resolver_fields(
         for fragment_name in root_fragment_names {
             if let Some(fragment) = program.fragment(fragment_name)
                 && !transform.split_operations.contains_key(&fragment_name)
+                && !transform.has_instances(fragment)
             {
                 transform.ensure_split_operation(fragment, fragment_name.into());
             }
         }
+    }
+
+    // Each instance a selection reads, built from its root fragment as lowered
+    // (see `rsc_root_fragment_instances`), with its split operation.
+    let mut instances: Vec<_> = transform.instances.drain().collect();
+    instances.sort_unstable_by_key(|(name, _)| *name);
+    for (name, (root_name, suffix, parent_documents)) in instances {
+        let Some(root) = next_program.fragment(root_name).cloned() else {
+            continue;
+        };
+        let (instance, copies) = build_instance(&next_program, &root, name, suffix);
+        let (mut metadata, operation) = split_operation(&instance, root_name);
+        metadata.parent_documents = parent_documents;
+        for (copy, copy_root) in copies {
+            if let Some(copy_root) = copy_root {
+                let (mut copy_metadata, copy_operation) = split_operation(&copy, copy_root);
+                copy_metadata.parent_documents = metadata.parent_documents.clone();
+                transform
+                    .split_operations
+                    .insert(copy.name.item, (copy_metadata, copy_operation));
+            }
+            next_program.insert_fragment(Arc::new(copy));
+        }
+        transform
+            .split_operations
+            .insert(name, (metadata, operation));
+        next_program.insert_fragment(Arc::new(instance));
     }
 
     let mut split_operations: Vec<_> = transform.split_operations.drain().collect();
@@ -234,6 +271,54 @@ pub(crate) fn lower_rsc_resolver_fields(
 /// operation, and in the arguments a server operation passes it.
 pub fn rsc_root_variable_name(fragment_name: FragmentDefinitionName, name: StringKey) -> StringKey {
     format_local_variable(fragment_name, name)
+}
+
+/// The split operation that normalizes `fragment`: a root fragment, or an
+/// instance of root fragment `root` (see `rsc_root_fragment_instances`). Its
+/// variables are named with `root`'s prefix (see `rsc_root_variable_name`).
+/// The caller adds its parent documents.
+fn split_operation(
+    fragment: &FragmentDefinition,
+    root: FragmentDefinitionName,
+) -> (SplitOperationMetadata, OperationDefinition) {
+    // The root fragment's own variables are prefixed in its split operation,
+    // so they cannot shadow an operation variable read by a fragment it
+    // spreads (a client fragment it hands off).
+    let (variable_definitions, arguments) = pass_through_fragment_variables(fragment, |name| {
+        VariableName(rsc_root_variable_name(root, name.0))
+    });
+    (
+        SplitOperationMetadata {
+            derived_from: Some(fragment.name.item),
+            location: fragment.name.location,
+            parent_documents: FxHashSet::default(),
+            raw_response_type_generation_mode: None,
+        },
+        OperationDefinition {
+            name: WithLocation::new(
+                fragment.name.location,
+                OperationDefinitionName(
+                    get_normalization_operation_name(fragment.name.item.0).intern(),
+                ),
+            ),
+            type_: fragment.type_condition,
+            kind: OperationKind::Query,
+            variable_definitions: variable_definitions
+                .into_iter()
+                .map(|definition| VariableDefinition {
+                    default_value: None,
+                    ..definition
+                })
+                .collect(),
+            directives: Vec::new(),
+            selections: vec![Selection::FragmentSpread(Arc::new(FragmentSpread {
+                fragment: fragment.name,
+                arguments,
+                directives: Vec::new(),
+                signature: Some(fragment.into()),
+            }))],
+        },
+    )
 }
 
 /// The prop an RSC component receives its root fragment under. Projects without
@@ -292,6 +377,14 @@ struct RscResolverFieldTransform<'program> {
     document_name: Option<ExecutableDefinitionName>,
     root_variables: InferVariablesVisitor<'program>,
     split_operations: FragmentDefinitionNameMap<(SplitOperationMetadata, OperationDefinition)>,
+    // Root fragments read through instances, and the instances selected, with
+    // their root fragment, suffix and parent documents.
+    has_instances: FragmentDefinitionNameMap<bool>,
+    instances: FragmentDefinitionNameMap<(
+        FragmentDefinitionName,
+        StringKey,
+        FxHashSet<ExecutableDefinitionName>,
+    )>,
     errors: Vec<Diagnostic>,
 }
 
@@ -310,6 +403,8 @@ impl<'program> RscResolverFieldTransform<'program> {
             document_name: None,
             root_variables: InferVariablesVisitor::new_server_read(program),
             split_operations: Default::default(),
+            has_instances: Default::default(),
+            instances: Default::default(),
             errors: Vec::new(),
         }
     }
@@ -549,17 +644,14 @@ impl<'program> RscResolverFieldTransform<'program> {
             }
         };
         let alias = field.alias.map_or(field_name, |alias| alias.item);
-        let normalization_operation = self.ensure_split_operation(
-            fragment,
-            self.document_name
-                .expect("An RSC field is transformed inside a document."),
-        );
+        let normalization_operation =
+            OperationDefinitionName(get_normalization_operation_name(fragment_name.0).intern());
         let definition_id = rsc_definition_id(
             fragment_name,
             resolver_info.import_path,
             component_export_name,
         );
-        let metadata = RscSeamMetadata {
+        let mut metadata = RscSeamMetadata {
             definition_id,
             alias,
             normalization_operation,
@@ -572,6 +664,7 @@ impl<'program> RscResolverFieldTransform<'program> {
             field_variable_definitions,
             component_arguments,
             catch_to,
+            instance_fragment: None,
         };
         let mut spread = FragmentSpread {
             fragment: fragment.name,
@@ -614,6 +707,27 @@ impl<'program> RscResolverFieldTransform<'program> {
                 }
             })
             .collect();
+        if self.has_instances(fragment) {
+            let (name, suffix) =
+                instance_name(&self.program.schema, fragment.name.item, &spread.arguments);
+            metadata.normalization_operation =
+                OperationDefinitionName(get_normalization_operation_name(name.0).intern());
+            metadata.instance_fragment = Some(name);
+            self.instances
+                .entry(name)
+                .or_insert_with(|| (fragment.name.item, suffix, FxHashSet::default()))
+                .2
+                .insert(
+                    self.document_name
+                        .expect("An RSC field is transformed inside a document."),
+                );
+        } else {
+            self.ensure_split_operation(
+                fragment,
+                self.document_name
+                    .expect("An RSC field is transformed inside a document."),
+            );
+        }
         spread.directives.push(metadata.into());
         Transformed::Replace(Selection::InlineFragment(Arc::new(InlineFragment {
             type_condition: Some(fragment.type_condition),
@@ -621,6 +735,14 @@ impl<'program> RscResolverFieldTransform<'program> {
             selections: vec![Selection::FragmentSpread(Arc::new(spread))],
             spread_location: field.definition.location,
         })))
+    }
+
+    fn has_instances(&mut self, fragment: &FragmentDefinition) -> bool {
+        let program = self.program;
+        *self
+            .has_instances
+            .entry(fragment.name.item)
+            .or_insert_with(|| has_instances(program, fragment))
     }
 
     fn ensure_split_operation(
@@ -638,44 +760,7 @@ impl<'program> RscResolverFieldTransform<'program> {
         let (metadata, _) = self
             .split_operations
             .entry(fragment.name.item)
-            .or_insert_with(|| {
-                let mut parent_documents = FxHashSet::default();
-                parent_documents.insert(document_name);
-                // The root fragment's own variables are prefixed in its split
-                // operation, so they cannot shadow an operation variable read
-                // by a fragment it spreads (a client fragment it hands off).
-                let (variable_definitions, arguments) =
-                    pass_through_fragment_variables(fragment, |name| {
-                        VariableName(rsc_root_variable_name(fragment.name.item, name.0))
-                    });
-                (
-                    SplitOperationMetadata {
-                        derived_from: Some(fragment.name.item),
-                        location: fragment.name.location,
-                        parent_documents,
-                        raw_response_type_generation_mode: None,
-                    },
-                    OperationDefinition {
-                        name: WithLocation::new(fragment.name.location, normalization_operation),
-                        type_: fragment.type_condition,
-                        kind: OperationKind::Query,
-                        variable_definitions: variable_definitions
-                            .into_iter()
-                            .map(|definition| VariableDefinition {
-                                default_value: None,
-                                ..definition
-                            })
-                            .collect(),
-                        directives: Vec::new(),
-                        selections: vec![Selection::FragmentSpread(Arc::new(FragmentSpread {
-                            fragment: fragment.name,
-                            arguments,
-                            directives: Vec::new(),
-                            signature: Some(fragment.into()),
-                        }))],
-                    },
-                )
-            });
+            .or_insert_with(|| split_operation(fragment, fragment.name.item));
         metadata.parent_documents.insert(document_name);
         normalization_operation
     }

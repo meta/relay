@@ -1,0 +1,66 @@
+//- src/Page.js
+
+// A root fragment passes its argument to a client fragment it hands off. Each
+// instance hands off its own copy of the client fragment, whose field that
+// reads the argument is aliased, and which the server operation normalizes.
+// The hand-off still names `ClientPhoto_user` and its normalization, which
+// read storage keys.
+graphql`query ServerRscRootFragmentClientArgumentQuery @server {
+  me {
+    thumbnail: rscPanel(size: 32)
+    enlarged: rscPanel(size: 128)
+  }
+}`
+
+//- src/RscPanel.js
+
+/**
+ * @relayField User.rscPanel(size: Int): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server {
+  ...ClientPhoto_user @arguments(size: $size) @alias(as: "photo")
+}`
+
+export function RscPanel() {}
+
+//- src/ClientPhoto.js
+
+graphql`fragment ClientPhoto_user on User
+  @argumentDefinitions(size: {type: "Int"}) {
+  profilePicture(size: $size) {
+    uri
+  }
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  profilePicture(size: Int): Image
+}
+
+type Image {
+  uri: String
+}

@@ -1,0 +1,68 @@
+//- src/Page.js
+
+// Two selections of one RSC field on one parent bind different root fragment
+// arguments. Each argument set reads its own instance of the root fragment,
+// in which the field that reads `$size` is aliased, normalized by the
+// instance's split operation. The client fragment the root fragment hands off
+// reads no root fragment argument, so both instances hand off the same one.
+// Every fragment may be `@no_inline` in this project.
+graphql`query ServerRscRootFragmentInstancesQuery @server {
+  me {
+    small: rscPanel(size: 32)
+    large: rscPanel(size: 128)
+  }
+}`
+
+//- src/RscPanel.js
+
+/**
+ * @relayField User.rscPanel(size: Int): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server {
+  profilePicture(size: $size) {
+    uri
+  }
+  ...ClientName_user @alias(as: "client")
+}`
+
+export function RscPanel() {}
+
+//- src/ClientName.js
+
+graphql`fragment ClientName_user on User {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true,
+        "no_inline": {"kind": "enabled"}
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  profilePicture(size: Int): Image
+}
+
+type Image {
+  uri: String
+}

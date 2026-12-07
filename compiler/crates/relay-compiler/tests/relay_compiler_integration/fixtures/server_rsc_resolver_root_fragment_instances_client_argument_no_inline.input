@@ -1,0 +1,66 @@
+//- src/Page.js
+
+// As `server_rsc_resolver_root_fragment_instances_client_argument`, with a
+// `@no_inline` client fragment: the server operation normalizes each copy with
+// the copy's own normalization.
+graphql`query ServerRscRootFragmentClientArgumentNoInlineQuery @server {
+  me {
+    thumbnail: rscPanel(size: 32)
+    enlarged: rscPanel(size: 128)
+  }
+}`
+
+//- src/RscPanel.js
+
+/**
+ * @relayField User.rscPanel(size: Int): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server {
+  ...ClientPhoto_user @arguments(size: $size) @alias(as: "photo")
+}`
+
+export function RscPanel() {}
+
+//- src/ClientPhoto.js
+
+graphql`fragment ClientPhoto_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @no_inline {
+  profilePicture(size: $size) {
+    uri
+  }
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true,
+        "no_inline": {"kind": "enabled"}
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  profilePicture(size: Int): Image
+}
+
+type Image {
+  uri: String
+}

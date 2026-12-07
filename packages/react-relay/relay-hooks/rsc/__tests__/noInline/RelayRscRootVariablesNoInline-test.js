@@ -114,14 +114,15 @@ describe('a Relay RSC root fragment variable named like a root variable', () => 
       {scale: [5]};
     const result = serverQuery(environment, ArgumentQuery, variables);
     // As the server answers the query text: `local` with the root fragment's
-    // argument, `global` with the root variable.
+    // argument (aliased in the root fragment's instance), `global` with the
+    // root variable.
     sinks[0].next({
       data: {
         me: {
           __typename: 'User',
           global: {uri: 'pic@5'},
           id: '4',
-          local: {uri: 'pic@2'},
+          local_rsc1362b01d: {uri: 'pic@2'},
         },
       },
     });

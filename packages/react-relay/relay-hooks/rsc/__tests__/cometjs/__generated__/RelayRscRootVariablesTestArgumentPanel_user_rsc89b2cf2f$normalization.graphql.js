@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<02e37330fb868ed4f5be8d0264341912>>
+ * @generated SignedSource<<a70bfb539b7ea6026d3cdaa0d12d22ec>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -40,10 +40,10 @@ return {
   ],
   "kind": "SplitOperation",
   "metadata": {},
-  "name": "RelayRscRootVariablesTestArgumentPanel_user$normalization",
+  "name": "RelayRscRootVariablesTestArgumentPanel_user_rsc89b2cf2f$normalization",
   "selections": [
     {
-      "alias": "local",
+      "alias": "local_rsc89b2cf2f",
       "args": [
         {
           "kind": "Variable",
@@ -77,9 +77,5 @@ return {
   ]
 };
 })();
-
-if (__DEV__) {
-  (node/*:: as any*/).hash = "6eabf3adbdf385bc79cc44b478724def";
-}
 
 module.exports = node;

@@ -1,0 +1,78 @@
+//- src/Page.js
+
+// A reusable RSC panel passes its argument to a fragment it spreads, which passes
+// it on to a fragment it spreads in turn. Each argument set reads its own
+// instance of the root fragment, with its own copy of each spread fragment, in
+// which the fields that read the argument are aliased; `name` reads none and is
+// shared. No generic root split operation is written: every selection reads an
+// instance.
+graphql`query ServerRscRootFragmentSpreadArgumentQuery @server {
+  me {
+    thumbnail: rscPanel(size: 32)
+    enlarged: rscPanel(size: 128)
+  }
+}`
+
+//- src/RscPanel.js
+
+/**
+ * @relayField User.rscPanel(size: Int): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server {
+  name
+  ...PanelPhoto_user @arguments(size: $size)
+}`
+
+export function RscPanel() {}
+
+//- src/PanelPhoto.js
+
+graphql`fragment PanelPhoto_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server {
+  profilePicture(size: $size) {
+    uri
+  }
+  ...PanelPhotoFrame_user @arguments(width: $size)
+}`
+
+graphql`fragment PanelPhotoFrame_user on User
+  @argumentDefinitions(width: {type: "Int"})
+  @server {
+  frame: profilePicture(size: $width) {
+    uri
+  }
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  profilePicture(size: Int): Image
+}
+
+type Image {
+  uri: String
+}

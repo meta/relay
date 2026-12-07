@@ -1,0 +1,75 @@
+//- src/Page.js
+
+// As `server_rsc_resolver_root_fragment_instances_spread_argument`, with a
+// `@no_inline` spread fragment: each instance's copy has its own normalization.
+graphql`query ServerRscRootFragmentSpreadArgumentNoInlineQuery @server {
+  me {
+    thumbnail: rscPanel(size: 32)
+    enlarged: rscPanel(size: 128)
+  }
+}`
+
+//- src/RscPanel.js
+
+/**
+ * @relayField User.rscPanel(size: Int): RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server {
+  name
+  ...PanelPhoto_user @arguments(size: $size)
+}`
+
+export function RscPanel() {}
+
+//- src/PanelPhoto.js
+
+graphql`fragment PanelPhoto_user on User
+  @argumentDefinitions(size: {type: "Int"})
+  @server @no_inline {
+  profilePicture(size: $size) {
+    uri
+  }
+  ...PanelPhotoFrame_user @arguments(width: $size)
+}`
+
+graphql`fragment PanelPhotoFrame_user on User
+  @argumentDefinitions(width: {type: "Int"})
+  @server {
+  frame: profilePicture(size: $width) {
+    uri
+  }
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true,
+        "no_inline": {"kind": "enabled"}
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  profilePicture(size: Int): Image
+}
+
+type Image {
+  uri: String
+}
