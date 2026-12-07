@@ -119,16 +119,16 @@ const failable: WeakSet<RelayRscFieldValue> = new WeakSet();
 /**
  * At the exit point: the element an RSC field value renders as, owned by the
  * request that hands it to React. Its key names the value's coordinate and
- * where it was read, so siblings (two aliases, list items) never collide. It
- * names no request: the same record read at the same site in two requests'
- * results has the same key, so an author who renders those results in one
- * list keys their own wrapper elements.
+ * where it was read (`site`), so siblings (two aliases, list items) never
+ * collide. It names no request: the same record read at the same site in two
+ * requests' results has the same key, so an author who renders those results
+ * in one list keys their own wrapper elements.
  */
 function bindRscFieldValue(
   environment: IEnvironment,
   value: RelayRscFieldValue,
   owner: RequestDescriptor,
-  site: RscReadSite,
+  site: ?RscReadSite,
 ): React.Node {
   const {descriptor, payload, storageKey} = value;
   const {dataID} = payload;

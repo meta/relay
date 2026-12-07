@@ -24,7 +24,11 @@ import type {
 } from 'relay-runtime';
 
 const SuspenseResource = require('../SuspenseResource');
-const {getHandoffOperation, getRelayHandoff} = require('./RelayHandoff');
+const {
+  RelayRscLeaf,
+  getHandoffOperation,
+  getRelayHandoff,
+} = require('./RelayHandoff');
 const {
   startTransition,
   useEffect,
@@ -117,10 +121,32 @@ function getRoot(
   return root;
 }
 
-// A payload as the client's executor reads it.
-declare function toResponse(payload: RelayHandoffPayload): GraphQLResponse;
-function toResponse(payload: RelayHandoffPayload): unknown {
-  return payload;
+// A payload's data as the client normalizes it: each React node in it is an
+// RSC field's value, wrapped as a `RelayRscLeaf`.
+function wrapRscNodes(value: unknown): unknown {
+  if (value == null || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(wrapRscNodes);
+  }
+  if (typeof value.$$typeof === 'symbol') {
+    return new RelayRscLeaf(value);
+  }
+  const copy: {[key: string]: unknown} = {};
+  Object.keys(value).forEach(key => {
+    copy[key] = wrapRscNodes(value[key]);
+  });
+  return copy;
+}
+
+// A payload as the client's executor reads it: each React node in its data is
+// an RSC field's value (see `wrapRscNodes`).
+declare function wrapPayload(payload: RelayHandoffPayload): GraphQLResponse;
+function wrapPayload(payload: RelayHandoffPayload): unknown {
+  return payload.data == null
+    ? payload
+    : {...payload, data: wrapRscNodes(payload.data)};
 }
 
 /**
@@ -149,6 +175,7 @@ function executeHandoff(
   // MultiActorEnvironment, have no such scope: payloads already here publish,
   // and without a scheduler notify, during the render.)
   const deferNotify = environment instanceof Environment ? environment : null;
+  let synchronous = deferNotify != null;
   const execute = () => {
     fetchQueryDeduped(environment, root.operation.request.identifier, () =>
       environment.executeWithSource({
@@ -181,13 +208,18 @@ function executeHandoff(
           const step = (run: () => void) => {
             if (held != null) {
               held.push(run);
-            } else {
+            } else if (synchronous) {
               run();
+            } else {
+              // In a transition: an RSC field value may still be on its way,
+              // and React keeps what is already revealed while new Suspense
+              // boundaries show their fallbacks.
+              startTransition(run);
             }
           };
           let first = true;
           const deliver = (received: RelayHandoffPayload) => {
-            const payload = toResponse(received);
+            const payload = wrapPayload(received);
             if (
               holding &&
               held == null &&
@@ -258,6 +290,7 @@ function executeHandoff(
   };
   if (deferNotify != null) {
     const notify = deferNotify.__runWithDeferredNotify(execute);
+    synchronous = false;
     root.notify = notify;
     if (!environment.isServer()) {
       setTimeout(notify, 0);

@@ -26,6 +26,19 @@ import type {
 
 const {createOperationDescriptor} = require('relay-runtime');
 
+// An RSC field's value as the client normalizes it: an already fulfilled
+// thenable, which Relay stores as an opaque value and React renders inline.
+class RelayRscLeaf {
+  readonly status: 'fulfilled' = 'fulfilled';
+  readonly value: unknown;
+  constructor(value: unknown) {
+    this.value = value;
+  }
+  then(onFulfilled: (value: unknown) => unknown): void {
+    onFulfilled(this.value);
+  }
+}
+
 /**
  * The data of one client fragment root that a server component hands to a
  * client component, carried on the fragment reference as `__handoff`: the
@@ -165,4 +178,9 @@ function getHandoffOperation(handoff: {
   );
 }
 
-module.exports = {getHandoffOperation, getRelayHandoff, someModuleImport};
+module.exports = {
+  RelayRscLeaf,
+  getHandoffOperation,
+  getRelayHandoff,
+  someModuleImport,
+};
