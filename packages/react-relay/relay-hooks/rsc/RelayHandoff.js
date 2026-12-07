@@ -16,6 +16,7 @@ import type {
   DataID,
   NormalizationSplitOperation,
   OperationDescriptor,
+  PayloadError,
   Variables,
 } from 'relay-runtime';
 import type {
@@ -27,48 +28,36 @@ const {createOperationDescriptor} = require('relay-runtime');
 
 /**
  * The data of one client fragment root that a server component hands to a
- * client component, carried on the fragment reference as `__handoff`. The
- * records are Relay Store record JSON: exactly the fields the client
- * fragment's normalization selects under `dataID`, with `variables` (the
- * fragment's arguments and the operation variables it reads). `next`
- * resolves with the records that later payloads (`@defer`, `@stream`) add or
- * change, and with `null` once the server query is complete. A list that
- * only grew is sent as `{__refsAppend, __refsAppendFrom}`.
- *
- * Several server queries of one request write one server Store, so the roots
- * they hand off can carry the same fields. `sequence` orders the records of
- * the handoff and of each chunk among all of the request's writes (those of
- * `serverStore`), so that the client applies the newest value of each field
- * whatever order its readers render in.
+ * client component, carried on the fragment reference as `__handoff`: the
+ * GraphQL payloads the server received, as the client fragment's
+ * normalization (`fragment`) reads them from the record `dataID` (of type
+ * `typeName`), with `variables` (the fragment's arguments and the operation
+ * variables it reads). `payload` is the first (null while it waits for its
+ * data or a `@module` normalization); `next` resolves with each later one
+ * (`@defer`, `@stream`, with its label and its path from the root), and with
+ * `null` once the server query is complete. The client executes them as Relay
+ * executes a network response.
  */
-export type RelayHandoffRecords = {
-  readonly [dataID: DataID]: {readonly [storageKey: string]: unknown},
-};
-
-// The normalizations of the `@module` operations the records name, by
-// operation reference: the client's garbage collection of the root reads the
-// module's data with them before the client loads the module itself.
-export type RelayHandoffModules = {
-  readonly [reference: string]: NormalizationSplitOperation,
+export type RelayHandoffPayload = {
+  readonly data: ?{readonly [responseKey: string]: unknown},
+  readonly errors?: ReadonlyArray<PayloadError>,
+  readonly label?: string,
+  readonly path?: ReadonlyArray<string | number>,
 };
 
 export type RelayHandoffChunk = {
-  readonly records: RelayHandoffRecords,
-  readonly sequence: number,
-  readonly modules?: RelayHandoffModules,
+  readonly payload: RelayHandoffPayload,
   readonly next: Promise<?RelayHandoffChunk>,
 };
 
 export type RelayHandoff = {
   readonly id: string,
   readonly dataID: DataID,
+  readonly typeName: ?string,
   readonly fragment: NormalizationSplitOperation,
   readonly variables: Variables,
-  readonly records: RelayHandoffRecords,
-  readonly modules?: RelayHandoffModules,
+  readonly payload: ?RelayHandoffPayload,
   readonly next: Promise<?RelayHandoffChunk>,
-  readonly serverStore: string,
-  readonly sequence: number,
 };
 
 declare function getRelayHandoff(fragmentRef: unknown): ?RelayHandoff;
@@ -131,6 +120,7 @@ function getHandoffOperation(handoff: {
   readonly id: string,
   readonly dataID: DataID,
   readonly fragment: NormalizationSplitOperation,
+  readonly typeName?: ?string,
   readonly variables: Variables,
   ...
 }): OperationDescriptor {
@@ -158,7 +148,8 @@ function getHandoffOperation(handoff: {
     params: {
       cacheID: handoff.id,
       id: null,
-      metadata: {},
+      // The executor normalizes the record's payloads with its type.
+      metadata: {rootType: handoff.typeName},
       name: normalization.name,
       operationKind: 'query',
       text: null,

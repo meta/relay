@@ -12,6 +12,7 @@
 'use strict';
 
 import type {RelayServerHandoffTestModule_user$key} from './__generated__/RelayServerHandoffTestModule_user.graphql';
+import type {useRelayHandoffTestAbstract_user$key} from './__generated__/useRelayHandoffTestAbstract_user.graphql';
 import type {useRelayHandoffTestActors_user$key} from './__generated__/useRelayHandoffTestActors_user.graphql';
 import type {useRelayHandoffTestCard_user$key} from './__generated__/useRelayHandoffTestCard_user.graphql';
 import type {useRelayHandoffTestDeferChild_user$key} from './__generated__/useRelayHandoffTestDeferChild_user.graphql';
@@ -21,6 +22,8 @@ import type {useRelayHandoffTestFieldErrorCatch_user$key} from './__generated__/
 import type {useRelayHandoffTestFieldErrorThrow_user$key} from './__generated__/useRelayHandoffTestFieldErrorThrow_user.graphql';
 import type {useRelayHandoffTestFriends_user$key} from './__generated__/useRelayHandoffTestFriends_user.graphql';
 import type {useRelayHandoffTestModuleArgs_user$key} from './__generated__/useRelayHandoffTestModuleArgs_user.graphql';
+import type {useRelayHandoffTestModuleStream_user$key} from './__generated__/useRelayHandoffTestModuleStream_user.graphql';
+import type {useRelayHandoffTestModuleStreamName_name$key} from './__generated__/useRelayHandoffTestModuleStreamName_name.graphql';
 import type {useRelayHandoffTestModuleTwoArgs_user$key} from './__generated__/useRelayHandoffTestModuleTwoArgs_user.graphql';
 import type {useRelayHandoffTestNestedCard_user$key} from './__generated__/useRelayHandoffTestNestedCard_user.graphql';
 import type {useRelayHandoffTestProvided_user$key} from './__generated__/useRelayHandoffTestProvided_user.graphql';
@@ -28,7 +31,7 @@ import type {useRelayHandoffTestQuery$variables} from './__generated__/useRelayH
 import type {useRelayHandoffTestScaled_user$key} from './__generated__/useRelayHandoffTestScaled_user.graphql';
 import type {useRelayHandoffTestStream_user$key} from './__generated__/useRelayHandoffTestStream_user.graphql';
 import type {useRelayHandoffTestStreamConnection_user$key} from './__generated__/useRelayHandoffTestStreamConnection_user.graphql';
-import type {NormalizationSplitOperation, OperationLoader} from 'relay-runtime';
+import type {OperationLoader} from 'relay-runtime';
 import type {GraphQLResponse} from 'relay-runtime/network/RelayNetworkTypes';
 import type {Sink} from 'relay-runtime/network/RelayObservable';
 import type {EnvironmentConfig} from 'relay-runtime/store/RelayModernEnvironment';
@@ -40,6 +43,7 @@ const useLazyLoadQuery = require('../../useLazyLoadQuery');
 const usePaginationFragment = require('../../usePaginationFragment');
 const {getHandoffOperation, getRelayHandoff} = require('../RelayHandoff');
 const serverQuery = require('../serverQuery');
+const collectGarbage = require('./RelayHandoffTestCollectGarbage');
 const {
   ADA,
   actorsPayload,
@@ -56,6 +60,7 @@ const {getActivity} = require('./useRelayHandoffTestActivity');
 const React = require('react');
 const TestRenderer = require('react-test-renderer');
 const {
+  __internal: {markReferences},
   Environment: RelayEnvironment,
   Network,
   Observable,
@@ -235,6 +240,25 @@ const ProvidedFragment = graphql`
   }
 `;
 
+// A client fragment with an abstract type refinement.
+const AbstractQuery = graphql`
+  query useRelayHandoffTestAbstractQuery @server {
+    me {
+      ...useRelayHandoffTestAbstract_user @alias(as: "client")
+    }
+  }
+`;
+
+const AbstractFragment = graphql`
+  fragment useRelayHandoffTestAbstract_user on User {
+    nameRenderer {
+      ... on UserNameRenderable {
+        name
+      }
+    }
+  }
+`;
+
 const ModuleArgsQuery = graphql`
   query useRelayHandoffTestModuleArgsQuery @server {
     me {
@@ -260,6 +284,33 @@ graphql`
     plaintext
     data @include(if: $withData) {
       text
+    }
+  }
+`;
+
+const ModuleStreamQuery = graphql`
+  query useRelayHandoffTestModuleStreamQuery @server {
+    me {
+      ...useRelayHandoffTestModuleStream_user @alias(as: "client")
+    }
+  }
+`;
+
+const ModuleStreamFragment = graphql`
+  fragment useRelayHandoffTestModuleStream_user on User {
+    nameRenderer @match {
+      ...useRelayHandoffTestModuleStreamName_name
+        @module(name: "PlainUserNameRenderer.react")
+    }
+  }
+`;
+
+const ModuleStreamNameFragment = graphql`
+  fragment useRelayHandoffTestModuleStreamName_name on PlainUserNameRenderer {
+    user {
+      actors @stream(initial_count: 1, label: "actors") {
+        name
+      }
     }
   }
 `;
@@ -821,8 +872,8 @@ describe('useFragment with a handed-off reference', () => {
         expect(renderer.toJSON()).toBe('Zuck');
         TestRenderer.act(() => renderer.unmount());
         await TestRenderer.act(() => flush());
-        // Nothing retains the root's records now.
-        expect(client.source.has('4')).toBe(false);
+        // The handoff, still held, keeps the root's records.
+        expect(client.source.has('4')).toBe(true);
         const kept = spread;
         if (kept == null) {
           throw new Error('Expected the spread reference.');
@@ -830,10 +881,6 @@ describe('useFragment with a handed-off reference', () => {
         const later = render(client.environment, <Child user={kept} />);
         await TestRenderer.act(() => flush());
         expect(later.toJSON()).toBe(' Zuckerberg');
-        // Once no reader holds a reference, nothing retains the records.
-        TestRenderer.act(() => later.unmount());
-        await TestRenderer.act(() => flush());
-        expect(client.source.has('4')).toBe(false);
       } finally {
         RelayFeatureFlags.ENABLE_ACTIVITY_COMPATIBILITY = flag;
       }
@@ -933,59 +980,308 @@ describe('useFragment with a handed-off reference', () => {
       throw new Error('Expected the spread reference.');
     }
     // An Environment that never read the handed-off reference reads the
-    // spread one: it publishes and retains the root's records itself.
+    // spread one: it executes the root and retains its records itself.
     const other = createClient();
     const later = render(other.environment, <Child user={kept} />);
     await TestRenderer.act(() => flush());
     expect(later.toJSON()).toBe(' Zuckerberg');
     TestRenderer.act(() => later.unmount());
     await TestRenderer.act(() => flush());
-    expect(other.source.has('4')).toBe(false);
+    other.store.__gc();
+    expect(other.source.has('4')).toBe(true);
   });
 
-  it('refills only missing fields when a collected root mounts again', async () => {
+  it('does not publish its handoff again over a newer link whose record lacks a field', async () => {
     const {me, sink} = await serve();
     sink.complete();
     await TestRenderer.act(() => flush());
     const client = createClient();
-    const lastName = createOperationDescriptor(LastNameQuery, {});
     const first = render(client.environment, <Card user={me.card} />);
     expect(first.toJSON()).toBe('Zuckerberg 4.jpg');
     await TestRenderer.act(() => flush());
+    // A newer write links the picture to a record without the `uri` the
+    // fragment reads.
+    TestRenderer.act(() => {
+      client.environment.commitUpdate(proxies => {
+        const picture = proxies.create('picture:newer', 'Image');
+        proxies.get('4')?.setLinkedRecord(picture, 'profilePicture', {
+          size: [32],
+        });
+      });
+    });
+    TestRenderer.act(() => first.unmount());
+    const second = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    expect(second.toJSON()).toBe('Zuckerberg ');
+    const user = client.source.get('4');
+    expect(
+      user != null
+        ? RelayModernRecord.getLinkedRecordID(user, 'profilePicture(size:[32])')
+        : null,
+    ).toBe('picture:newer');
+  });
+
+  it('does not publish its handoff again for a type record no write created', async () => {
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      store: new Store(new RecordSource()),
+    });
+    const result = serverQuery(server, AbstractQuery, {});
+    sinks[0].next({
+      data: {
+        me: {
+          __typename: 'User',
+          id: '4',
+          nameRenderer: {
+            __isUserNameRenderable: 'PlainUserNameRenderer',
+            __typename: 'PlainUserNameRenderer',
+            name: 'Zuck',
+          },
+        },
+      },
+    });
+    sinks[0].complete();
+    const user = (await result).me?.client;
+    if (user == null) {
+      throw new Error('Expected a reference.');
+    }
+    component RendererName(user: useRelayHandoffTestAbstract_user$key) {
+      const data = useFragment(AbstractFragment, user);
+      return data.nameRenderer?.name ?? 'none';
+    }
+    const client = createClient();
+    const first = render(client.environment, <RendererName user={user} />);
+    await TestRenderer.act(() => flush());
+    expect(first.toJSON()).toBe('Zuck');
+    // A newer write links a renderer of another type, whose type record no
+    // write created.
+    TestRenderer.act(() => {
+      client.environment.commitUpdate(proxies => {
+        const renderer = proxies.create(
+          'renderer:newer',
+          'MarkdownUserNameRenderer',
+        );
+        renderer.setValue('Mark', 'name');
+        proxies.get('4')?.setLinkedRecord(renderer, 'nameRenderer');
+      });
+    });
+    TestRenderer.act(() => first.unmount());
+    render(client.environment, <RendererName user={user} />);
+    await TestRenderer.act(() => flush());
+    const record = client.source.get('4');
+    expect(
+      record != null
+        ? RelayModernRecord.getLinkedRecordID(record, 'nameRenderer')
+        : null,
+    ).toBe('renderer:newer');
+  });
+
+  it('keeps a newer link when garbage collection removed the record it replaced', async () => {
+    const {me, sink} = await serve();
+    sink.complete();
+    await TestRenderer.act(() => flush());
+    const client = createClient();
+    const tree = (
+      <RelayEnvironmentProvider environment={client.environment}>
+        <ErrorBoundary>
+          <React.Suspense fallback="loading">
+            <Card user={me.card} />
+          </React.Suspense>
+        </ErrorBoundary>
+      </RelayEnvironmentProvider>
+    );
+    const renderer = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    expect(renderer.toJSON()).toBe('Zuckerberg 4.jpg');
+    // A newer write links the picture to another record, and garbage
+    // collection removes the record it replaced.
+    TestRenderer.act(() => {
+      client.environment.commitUpdate(proxies => {
+        const picture = proxies.create('picture:newer', 'Image');
+        picture.setValue('newer.jpg', 'uri');
+        proxies.get('4')?.setLinkedRecord(picture, 'profilePicture', {
+          size: [32],
+        });
+      });
+    });
+    client.store.__gc();
+    expect(client.source.has('client:4:profilePicture(size:[32])')).toBe(false);
+    // A render does not execute the root again: the newer link stays.
+    const executeWithSource = jest.spyOn(
+      client.environment,
+      'executeWithSource',
+    );
+    await TestRenderer.act(async () => {
+      renderer.update(tree);
+      await flush();
+    });
+    expect(renderer.toJSON()).toBe('Zuckerberg newer.jpg');
+    expect(executeWithSource).not.toHaveBeenCalled();
+  });
+
+  it('does not check a retained root for collected records when its reader renders again', async () => {
+    const {me, sink} = await serve();
+    sink.complete();
+    await TestRenderer.act(() => flush());
+    const client = createClient();
+    const tree = (
+      <RelayEnvironmentProvider environment={client.environment}>
+        <ErrorBoundary>
+          <React.Suspense fallback="loading">
+            <Card user={me.card} />
+          </React.Suspense>
+        </ErrorBoundary>
+      </RelayEnvironmentProvider>
+    );
+    const renderer = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    expect(renderer.toJSON()).toBe('Zuckerberg 4.jpg');
+    const has = jest.spyOn(client.source, 'has');
+    await TestRenderer.act(async () => {
+      renderer.update(tree);
+      await flush();
+    });
+    expect(renderer.toJSON()).toBe('Zuckerberg 4.jpg');
+    expect(has).not.toHaveBeenCalled();
+  });
+
+  it('keeps a newer value written while no reader of the root was mounted', async () => {
+    const {me, sink} = await serve();
+    sink.complete();
+    await TestRenderer.act(() => flush());
+    const client = createClient();
+    const first = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    // Another query keeps the user, but not its picture, and writes a newer
+    // last name.
+    const lastName = createOperationDescriptor(LastNameQuery, {});
+    const retained = client.environment.retain(lastName);
     client.environment.commitPayload(lastName, {
       node: {__typename: 'User', id: '4', lastName: 'Z.'},
     });
     TestRenderer.act(() => first.unmount());
-    // As if collected.
-    client.source.remove('client:4:profilePicture(size:[32])');
+    await TestRenderer.act(() => flush());
+    client.store.__gc();
+    // The handoff, still held, keeps the root's records.
+    expect(client.source.has('client:4:profilePicture(size:[32])')).toBe(true);
+    const executeWithSource = jest.spyOn(
+      client.environment,
+      'executeWithSource',
+    );
     const second = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
     expect(second.toJSON()).toBe('Z. 4.jpg');
-    expect(client.requests).toEqual([]);
+    expect(executeWithSource).not.toHaveBeenCalled();
+    retained.dispose();
   });
 
-  it('releases every retain on unmount, after any number of renders', async () => {
-    const {me, sink} = await serve();
-    sink.complete();
-    await TestRenderer.act(() => flush());
-    const client = createClient();
-    const renderer = render(client.environment, <Card user={me.card} />);
-    await TestRenderer.act(() => flush());
-    for (let ii = 0; ii < 3; ii++) {
-      TestRenderer.act(() => {
-        renderer.update(
-          <RelayEnvironmentProvider environment={client.environment}>
-            <ErrorBoundary>
-              <React.Suspense fallback="loading">
-                <Card user={me.card} />
-              </React.Suspense>
-            </ErrorBoundary>
-          </RelayEnvironmentProvider>,
-        );
-      });
+  it("normalizes a handoff with the client Environment's getDataID", async () => {
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      store: new Store(new RecordSource()),
+    });
+    const result = serverQuery(server, ActorsQuery, {});
+    sinks[0].next({
+      data: {
+        me: {
+          __typename: 'User',
+          actors: [
+            {__typename: 'User', id: 'a1', name: 'Ada'},
+            {__typename: 'User', id: 'a2', name: 'Grace'},
+          ],
+          id: '4',
+        },
+      },
+    });
+    sinks[0].complete();
+    const actors = (await result).me?.actors;
+    if (actors == null) {
+      throw new Error('Expected an actors reference.');
     }
-    TestRenderer.act(() => renderer.unmount());
+    // The client names records by type and ID.
+    const source = new RecordSource();
+    const store = new Store(source, {gcReleaseBufferSize: 0});
+    const client = new Environment({
+      getDataID: (fieldValue, typeName) =>
+        `${typeName}:${String(fieldValue.id)}`,
+      network: Network.create(() => Observable.create(() => {})),
+      store,
+    });
+    const renderer = render(client, <ActorNames user={actors} />);
     await TestRenderer.act(() => flush());
-    expect(client.source.has('client:4:profilePicture(size:[32])')).toBe(false);
+    expect(renderer.toJSON()).toBe('Ada,Grace');
+    // The root's execution names its records as the page's Store does.
+    expect(source.has('User:a2')).toBe(true);
+    expect(source.has('a2')).toBe(false);
+  });
+
+  it('releases a root once its handoff is garbage-collected, after any number of renders', async () => {
+    const picture = 'client:4:profilePicture(size:[32])';
+    const client = createClient();
+    // React creates Errors the first time it creates and renders an element,
+    // and their stacks would keep the handoff below reachable: do both once
+    // before.
+    TestRenderer.act(() => TestRenderer.create(<React.Fragment />).unmount());
+    // Holds the handoff, as a cached response does.
+    let held: ?useRelayHandoffTestCard_user$key = null;
+    await (async () => {
+      const {me, sink} = await serve();
+      sink.complete();
+      await TestRenderer.act(() => flush());
+      held = me.card;
+      const renderer = render(client.environment, <Card user={me.card} />);
+      await TestRenderer.act(() => flush());
+      for (let ii = 0; ii < 3; ii++) {
+        TestRenderer.act(() => {
+          renderer.update(
+            <RelayEnvironmentProvider environment={client.environment}>
+              <ErrorBoundary>
+                <React.Suspense fallback="loading">
+                  <Card user={me.card} />
+                </React.Suspense>
+              </ErrorBoundary>
+            </RelayEnvironmentProvider>,
+          );
+        });
+      }
+      TestRenderer.act(() => renderer.unmount());
+      await TestRenderer.act(() => flush());
+    })();
+    await collectGarbage();
+    client.store.__gc();
+    expect(client.source.has(picture)).toBe(true);
+    // Rendered again from the held handoff: its data is there. (In a scope of
+    // its own: a test renderer keeps the props it last rendered.)
+    await (async () => {
+      if (held == null) {
+        throw new Error('Expected the held reference.');
+      }
+      const again = render(client.environment, <Card user={held} />);
+      await TestRenderer.act(() => flush());
+      expect(again.toJSON()).toBe('Zuckerberg 4.jpg');
+      TestRenderer.act(() => again.unmount());
+      await TestRenderer.act(() => flush());
+    })();
+    held = null;
+    let collected = false;
+    for (let ii = 0; ii < 20 && !collected; ii++) {
+      await collectGarbage();
+      client.store.__gc();
+      collected = !client.source.has(picture);
+    }
+    expect(collected).toBe(true);
   });
 
   it('keeps the roots of a hidden reader, with newer client data, across GC', async () => {
@@ -1063,98 +1359,6 @@ describe('useFragment with a handed-off reference', () => {
     expect(renderer.toJSON()).toBe(
       'error: Relay: The server query completed without the data of `useRelayHandoffTestDeferred_user$normalization`.',
     );
-  });
-
-  it('publishes again when records were collected before the first commit', async () => {
-    const {me, sink} = await serve();
-    sink.complete();
-    await TestRenderer.act(() => flush());
-    const client = createClient();
-    const Activity = getActivity();
-    component Host(mode: 'hidden' | 'visible') {
-      return (
-        <Activity mode={mode}>
-          <Card user={me.card} />
-        </Activity>
-      );
-    }
-    // A hidden Activity renders the reader but does not commit its effects.
-    const renderer = render(client.environment, <Host mode="hidden" />);
-    await TestRenderer.act(() => flush());
-    client.source.remove('client:4:profilePicture(size:[32])');
-    await TestRenderer.act(async () => {
-      renderer.update(
-        <RelayEnvironmentProvider environment={client.environment}>
-          <ErrorBoundary>
-            <React.Suspense fallback="loading">
-              <Host mode="visible" />
-            </React.Suspense>
-          </ErrorBoundary>
-        </RelayEnvironmentProvider>,
-      );
-      await flush();
-    });
-    expect(renderer.toJSON()).toBe('Zuckerberg 4.jpg');
-  });
-
-  it('publishes again at commit when a reader revealed without rendering again lost its records before it committed', async () => {
-    const {me, sink} = await serve();
-    sink.complete();
-    await TestRenderer.act(() => flush());
-    const client = createClient();
-    const Activity = getActivity();
-    let renders = 0;
-    const shown: Array<string> = [];
-    component ShownCard(user: useRelayHandoffTestCard_user$key) {
-      const data = useFragment(CardFragment, user);
-      const text = `${data.lastName ?? ''} ${data.profilePicture?.uri ?? ''}`;
-      shown.push(text);
-      return text;
-    }
-    component CountedCard(user: useRelayHandoffTestCard_user$key) {
-      renders++;
-      return <ShownCard user={user} />;
-    }
-    const MemoCard = React.memo(CountedCard);
-    component Host(mode: 'hidden' | 'visible') {
-      return (
-        <Activity mode={mode}>
-          <MemoCard user={me.card} />
-        </Activity>
-      );
-    }
-    const wrap = (mode: 'hidden' | 'visible') => (
-      <RelayEnvironmentProvider environment={client.environment}>
-        <ErrorBoundary>
-          <React.Suspense fallback="loading">
-            <Host mode={mode} />
-          </React.Suspense>
-        </ErrorBoundary>
-      </RelayEnvironmentProvider>
-    );
-    // The hidden reader has not committed its effects. Remove a record below to
-    // verify commit-time replay; its render still has Relay's temporary retain.
-    let renderer;
-    await TestRenderer.act(async () => {
-      renderer = TestRenderer.create(wrap('hidden'), {
-        createNodeMock: () => null,
-        unstable_isConcurrent: true,
-      });
-      await flush();
-    });
-    const hiddenRenders = renders;
-    expect(hiddenRenders).toBeGreaterThan(0);
-    client.source.remove('client:4:profilePicture(size:[32])');
-    // Revealed, the memoized reader commits without rendering again, so only
-    // its commit can publish the records again.
-    await TestRenderer.act(async () => {
-      renderer?.update(wrap('visible'));
-      await flush();
-    });
-    expect(renders).toBe(hiddenRenders);
-    expect(client.source.has('client:4:profilePicture(size:[32])')).toBe(true);
-    expect(renderer?.toJSON()).toBe('Zuckerberg 4.jpg');
-    expect(shown.filter(text => text !== 'Zuckerberg 4.jpg')).toEqual([]);
   });
 
   it('keeps a record a list repeats when the server appends it again', async () => {
@@ -1257,6 +1461,81 @@ describe('useFragment with a handed-off reference', () => {
     expect(renderer.toJSON()).toEqual(['Ada,Grace', 'Ada,Grace']);
   });
 
+  it('skips a streamed item once the client changed its list, as Relay does', async () => {
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      store: new Store(new RecordSource()),
+    });
+    const resultA = serverQuery(server, ActorsQuery, {});
+    const resultB = serverQuery(server, ActorsBQuery, {});
+    const initial: GraphQLResponse = {
+      data: {
+        me: {
+          __typename: 'User',
+          actors: [{__typename: 'User', id: 'a1', name: 'Ada'}],
+          id: '4',
+        },
+      },
+      extensions: {is_final: false},
+    };
+    sinks[0].next(initial);
+    sinks[1].next(initial);
+    const a = (await resultA).me?.actors;
+    const b = (await resultB).me?.actors;
+    if (a == null || b == null) {
+      throw new Error('Expected actors references.');
+    }
+    const client = createClient();
+    component Actors(user: useRelayHandoffTestActors_user$key) {
+      const value = useFragment(ActorsFragment, user);
+      return (value.actors ?? []).map(actor => actor?.name).join(',');
+    }
+    const renderer = render(
+      client.environment,
+      <>
+        <Actors user={a} />
+        <Actors user={b} />
+      </>,
+    );
+    const item = (id: string, name: string, index: number) => ({
+      data: {__typename: 'User', id, name},
+      label: 'useRelayHandoffTestActors_user$stream$actors',
+      path: ['me', 'actors', index],
+    });
+    // Both roots hand off the appended item; the second write is B's.
+    await TestRenderer.act(async () => {
+      sinks[0].next(item('a2', 'Grace', 1));
+      await flush();
+    });
+    expect(renderer.toJSON()).toEqual(['Ada,Grace', 'Ada,Grace']);
+    // The client puts an item of its own first.
+    TestRenderer.act(() => {
+      client.environment.commitUpdate(store => {
+        const user = store.get('4');
+        const local = store.create('local', 'User');
+        local.setValue('Local', 'name');
+        user?.setLinkedRecords(
+          [local, ...(user.getLinkedRecords('actors') ?? [])],
+          'actors',
+        );
+      });
+    });
+    expect(renderer.toJSON()).toEqual(['Local,Ada,Grace', 'Local,Ada,Grace']);
+    // The client's list no longer continues the stream's, so Relay's executor
+    // skips A's next item, as for any stream.
+    await TestRenderer.act(async () => {
+      sinks[0].next(item('a3', 'Linus', 2));
+      await flush();
+    });
+    expect(renderer.toJSON()).toEqual(['Local,Ada,Grace', 'Local,Ada,Grace']);
+  });
+
   it('appends streamed items once when another request handed off the whole list first', async () => {
     const createServer = (sinks: Array<Sink<GraphQLResponse>>) =>
       new Environment({
@@ -1319,7 +1598,7 @@ describe('useFragment with a handed-off reference', () => {
     expect(renderer.toJSON()).toEqual(['Ada,Grace,Linus', 'Ada,Grace,Linus']);
   });
 
-  it('appends streamed items after another request handed off the list as null', async () => {
+  it('keeps the list another request handed off last when an older stream continues, as Relay does', async () => {
     const createServer = (sinks: Array<Sink<GraphQLResponse>>) =>
       new Environment({
         isServer: true,
@@ -1384,14 +1663,141 @@ describe('useFragment with a handed-off reference', () => {
       });
       await flush();
     });
-    expect(renderer.toJSON()).toEqual([
-      'Ada,Grace,Linus',
-      'Ada,Grace,Linus',
-      'Ada,Grace,Linus',
-    ]);
+    // C wrote the list last (as null), so A's executor skips its items.
+    expect(renderer.toJSON()).toBe(null);
+    const user = client.environment.getStore().getSource().get('4');
+    expect(user != null ? RelayModernRecord.getValue(user, 'actors') : 0).toBe(
+      null,
+    );
   });
 
-  it('appends streamed items to a list the client changed', async () => {
+  it("keeps a client write to a root's field when the root's deferred payload arrives", async () => {
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      store: new Store(new RecordSource()),
+    });
+    const result = serverQuery(server, DeferChildQuery, {});
+    sinks[0].next({
+      data: {me: {__typename: 'User', id: '4', name: 'Zuck'}},
+      extensions: {is_final: false},
+    });
+    const parent = (await result).me?.parent;
+    if (parent == null) {
+      throw new Error('Expected a reference.');
+    }
+    const client = createClient();
+    component Name(user: useRelayHandoffTestDeferParent_user$key) {
+      return useFragment(DeferParentFragment, user).name ?? '';
+    }
+    const renderer = render(client.environment, <Name user={parent} />);
+    await TestRenderer.act(() => flush());
+    expect(renderer.toJSON()).toBe('Zuck');
+    // The client writes the root's name (as a mutation's response would)
+    // while the root's deferred fragment is still on its way.
+    TestRenderer.act(() => {
+      client.environment.commitUpdate(store => {
+        store.get('4')?.setValue('Zuck (edited)', 'name');
+      });
+    });
+    await TestRenderer.act(async () => {
+      sinks[0].next({
+        data: {__typename: 'User', id: '4', lastName: 'Zuckerberg'},
+        label: 'useRelayHandoffTestDeferParent_user$defer$child',
+        path: ['me'],
+      });
+      sinks[0].complete();
+      await flush();
+    });
+    // The deferred payload writes only its own field.
+    const user = client.source.get('4');
+    expect(
+      user != null ? RelayModernRecord.getValue(user, 'lastName') : null,
+    ).toBe('Zuckerberg');
+    expect(renderer.toJSON()).toBe('Zuck (edited)');
+  });
+
+  it('normalizes only the item of each streamed payload, in client work linear in the list', async () => {
+    component List(user: useRelayHandoffTestStream_user$key) {
+      const value = useFragment(StreamFragment, user);
+      return (value.friends?.edges ?? [])
+        .map(edge => edge?.node?.name)
+        .join(',');
+    }
+    const stream = async (count: number) => {
+      const sinks: Array<Sink<GraphQLResponse>> = [];
+      const server = new Environment({
+        isServer: true,
+        network: Network.create(() =>
+          Observable.create((sink: Sink<GraphQLResponse>) => {
+            sinks.push(sink);
+          }),
+        ),
+        store: new Store(new RecordSource()),
+      });
+      const result = serverQuery(server, StreamQuery, {});
+      const node = (index: number) => ({
+        __typename: 'User',
+        id: `f${index}`,
+        name: `f${index}`,
+      });
+      sinks[0].next({
+        data: {
+          me: {
+            __typename: 'User',
+            friends: {edges: [{node: node(0)}]},
+            id: '4',
+          },
+        },
+        extensions: {is_final: false},
+      });
+      const list = (await result).me?.list;
+      if (list == null) {
+        throw new Error('Expected a list reference.');
+      }
+      const client = createClient();
+      // The records each publish to the client's Store writes.
+      const published: Array<number> = [];
+      const publish = client.store.publish.bind(client.store);
+      jest
+        .spyOn(client.store, 'publish')
+        .mockImplementation((source, invalidated) => {
+          published.push(source.size());
+          publish(source, invalidated);
+        });
+      const renderer = render(client.environment, <List user={list} />);
+      await TestRenderer.act(async () => {
+        for (let ii = 1; ii < count; ii++) {
+          sinks[0].next({
+            data: {node: node(ii)},
+            label: 'useRelayHandoffTestStream_user$stream$edges',
+            path: ['me', 'friends', 'edges', ii],
+          });
+        }
+        sinks[0].complete();
+        for (let ii = 0; ii < count; ii++) {
+          await flush();
+        }
+      });
+      expect(String(renderer.toJSON()).split(',')).toHaveLength(count);
+      return {
+        largest: Math.max(...published.slice(1)),
+        total: published.reduce((sum, size) => sum + size, 0),
+      };
+    };
+    const small = await stream(50);
+    const large = await stream(100);
+    // Each streamed payload publishes its own edge and node, not the root.
+    expect(large.largest).toBeLessThan(5);
+    expect(large.total / small.total).toBeLessThan(2.2);
+  });
+
+  it('keeps a connection list the client changed when more items stream, as Relay does', async () => {
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
       isServer: true,
@@ -1452,10 +1858,12 @@ describe('useFragment with a handed-off reference', () => {
       });
       await flush();
     });
-    expect(renderer.toJSON()).toBe('Local,f0,f1');
+    // The client's list no longer continues the stream's, so Relay's executor
+    // skips the item, as for any stream.
+    expect(renderer.toJSON()).toBe('Local,f0');
   });
 
-  it('publishes streamed items again when a collected root mounts again', async () => {
+  it('ends a stream whose chunk fails to apply, and releases its root', async () => {
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
       isServer: true,
@@ -1479,84 +1887,26 @@ describe('useFragment with a handed-off reference', () => {
       },
       extensions: {is_final: false},
     });
-    const list = (await result).me?.list;
-    if (list == null) {
+    const served = (await result).me?.list;
+    const handoff = getRelayHandoff(served);
+    if (served == null || handoff == null) {
       throw new Error('Expected a list reference.');
     }
-    sinks[0].next({
-      data: {node: {__typename: 'User', id: 'f1', name: 'f1'}},
-      label: 'useRelayHandoffTestStream_user$stream$edges',
-      path: ['me', 'friends', 'edges', 1],
-    });
-    sinks[0].complete();
-    const client = createClient();
-    component List(user: useRelayHandoffTestStream_user$key) {
-      const value = useFragment(StreamFragment, user);
-      return (value.friends?.edges ?? [])
-        .map(edge => edge?.node?.name)
-        .join(',');
-    }
-    const first = render(client.environment, <List user={list} />);
-    await TestRenderer.act(() => flush());
-    expect(first.toJSON()).toBe('f0,f1');
-    TestRenderer.act(() => first.unmount());
-    // Only the streamed item's node is collected: the list is not appended
-    // to twice.
-    client.source.remove('f1');
-    const second = render(client.environment, <List user={list} />);
-    await TestRenderer.act(() => flush());
-    expect(second.toJSON()).toBe('f0,f1');
-    TestRenderer.act(() => second.unmount());
-    await TestRenderer.act(() => flush());
-    expect(client.source.has('client:4:friends(first:10)')).toBe(false);
-    // The list record is created again by the first chunk, and takes the
-    // streamed item from the next one.
-    const third = render(client.environment, <List user={list} />);
-    await TestRenderer.act(() => flush());
-    expect(third.toJSON()).toBe('f0,f1');
-    // A record that was not collected keeps the client's newer data, while
-    // the list record created again takes the streamed item.
-    TestRenderer.act(() => {
-      client.environment.commitUpdate(store => {
-        store.get('f0')?.setValue('F0-new', 'name');
-      });
-    });
-    TestRenderer.act(() => third.unmount());
-    client.source.remove('client:4:friends(first:10)');
-    const fourth = render(client.environment, <List user={list} />);
-    await TestRenderer.act(() => flush());
-    expect(fourth.toJSON()).toBe('F0-new,f1');
-    expect(client.requests).toEqual([]);
-  });
-
-  it("ends a stream whose chunk fails to apply to the client's records, and releases its root", async () => {
-    const sinks: Array<Sink<GraphQLResponse>> = [];
-    const server = new Environment({
-      isServer: true,
-      network: Network.create(() =>
-        Observable.create((sink: Sink<GraphQLResponse>) => {
-          sinks.push(sink);
+    // A payload the client cannot normalize: the list's record is a string.
+    let deliver: () => void = () => {};
+    const list = {
+      ...served,
+      __handoff: {
+        ...handoff,
+        next: new Promise(resolve => {
+          deliver = () =>
+            resolve({
+              next: new Promise(() => {}),
+              payload: {data: {__typename: 'User', friends: 'none'}},
+            });
         }),
-      ),
-      store: new Store(new RecordSource()),
-    });
-    const result = serverQuery(server, StreamQuery, {});
-    sinks[0].next({
-      data: {
-        me: {
-          __typename: 'User',
-          friends: {
-            edges: [{node: {__typename: 'User', id: 'f0', name: 'f0'}}],
-          },
-          id: '4',
-        },
       },
-      extensions: {is_final: false},
-    });
-    const list = (await result).me?.list;
-    if (list == null) {
-      throw new Error('Expected a list reference.');
-    }
+    };
     const client = createClient();
     component List(user: useRelayHandoffTestStream_user$key) {
       const value = useFragment(StreamFragment, user);
@@ -1570,17 +1920,8 @@ describe('useFragment with a handed-off reference', () => {
     // The stream keeps the root retained after its reader unmounts.
     TestRenderer.act(() => renderer.unmount());
     await TestRenderer.act(() => flush());
-    // A client update leaves the list field as a scalar, so the streamed item
-    // cannot be appended to it.
-    client.environment.commitUpdate(proxies => {
-      proxies.get('client:4:friends(first:10)')?.setValue('none', 'edges');
-    });
     await TestRenderer.act(async () => {
-      sinks[0].next({
-        data: {node: {__typename: 'User', id: 'f1', name: 'f1'}},
-        label: 'useRelayHandoffTestStream_user$stream$edges',
-        path: ['me', 'friends', 'edges', 1],
-      });
+      deliver();
       await flush();
     });
     // The failed execution ended, so nothing retains the root any more.
@@ -1645,7 +1986,7 @@ describe('useFragment with a handed-off reference', () => {
     expect(client.requests).toEqual([]);
   });
 
-  it('holds a root for all its readers until the last one unmounts and its stream ends', async () => {
+  it('keeps a root after its readers unmount and its stream ends', async () => {
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
       isServer: true,
@@ -1697,11 +2038,12 @@ describe('useFragment with a handed-off reference', () => {
       sinks[0].complete();
       await flush();
     });
+    // The handoff, still held, keeps it.
     client.store.__gc();
-    expect(client.source.has(friends)).toBe(false);
+    expect(client.source.has(friends)).toBe(true);
   });
 
-  it('keeps a root a reader acquires again before its stream ends, until that reader unmounts', async () => {
+  it('keeps a root a reader acquires again before its stream ends', async () => {
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
       isServer: true,
@@ -1750,10 +2092,6 @@ describe('useFragment with a handed-off reference', () => {
     client.store.__gc();
     expect(client.source.has(friends)).toBe(true);
     expect(second.toJSON()).toBe('f0');
-    TestRenderer.act(() => second.unmount());
-    await TestRenderer.act(() => flush());
-    client.store.__gc();
-    expect(client.source.has(friends)).toBe(false);
   });
 
   it('paginates a handed-off connection whose edges streamed', async () => {
@@ -1850,18 +2188,93 @@ describe('useFragment with a handed-off reference', () => {
     expect(renderer.toJSON()).toEqual(['P1,P2,P3,P4,P5', 'Zuckerberg 4.jpg']);
   });
 
-  it('does not overwrite edges the client created when a handoff arrives', async () => {
+  it('loads no more of a handed-off connection while its handoff still streams', async () => {
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      store: new Store(new RecordSource()),
+    });
+    const person = (index: number) => ({
+      cursor: `cursor:${index}`,
+      node: {__typename: 'User', id: `p${index}`, name: `P${index}`},
+    });
+    const result = serverQuery(server, StreamConnectionQuery, {});
+    sinks[0].next({
+      data: {
+        me: {
+          __typename: 'User',
+          friends: {
+            edges: [person(1)],
+            // The page's info, with its last edge's cursor.
+            pageInfo: {endCursor: 'cursor:2', hasNextPage: true},
+          },
+          id: '4',
+        },
+      },
+      extensions: {is_final: false},
+    });
+    const people = (await result).me?.people;
+    if (people == null) {
+      throw new Error('Expected a reference.');
+    }
+    const client = createClient();
+    let loadNext = null;
+    component People(user: useRelayHandoffTestStreamConnection_user$key) {
+      const value = usePaginationFragment(StreamConnectionFragment, user);
+      loadNext = value.loadNext;
+      return (value.data.friends?.edges ?? [])
+        .map(edge => edge?.node?.name)
+        .join(',');
+    }
+    const renderer = render(client.environment, <People user={people} />);
+    await TestRenderer.act(() => flush());
+    expect(renderer.toJSON()).toBe('P1');
+    // The handoff's root owns the reference and is active while it streams,
+    // so loading more does nothing, as while a query's own payloads arrive.
+    TestRenderer.act(() => {
+      loadNext?.(2);
+    });
+    expect(client.requests).toEqual([]);
+    await TestRenderer.act(async () => {
+      sinks[0].next({
+        data: person(2),
+        label: 'useRelayHandoffTestStreamConnection_user$stream$people',
+        path: ['me', 'friends', 'edges', 1],
+      });
+      await flush();
+    });
+    expect(renderer.toJSON()).toBe('P1,P2');
+    await TestRenderer.act(async () => {
+      sinks[0].complete();
+      await flush();
+    });
+    // Once it ends, the next page follows the page's last edge.
+    TestRenderer.act(() => {
+      loadNext?.(2);
+    });
+    expect(client.requests).toEqual([
+      expect.objectContaining({
+        variables: expect.objectContaining({cursor: 'cursor:2'}),
+      }),
+    ]);
+  });
+
+  it("numbers a connection's edges after the client's edge counter", async () => {
     const {me, sink} = await serve();
     sink.complete();
     await TestRenderer.act(() => flush());
     const client = createClient();
-    // An edge the client's own ConnectionHandler created, for another user.
-    const nativeEdge =
-      'client:4:__useRelayHandoffTest_friends_connection:edges:0';
+    // The client's own ConnectionHandler numbered edges before.
+    const connectionID = 'client:4:__useRelayHandoffTest_friends_connection';
     client.environment.commitUpdate(store => {
-      const node = store.create('6', 'User');
-      node.setValue('Grace', 'name');
-      store.create(nativeEdge, 'FriendsEdge').setLinkedRecord(node, 'node');
+      store
+        .create(connectionID, 'FriendsConnection')
+        .setValue(5, '__connection_next_edge_index');
     });
     const hold = client.store.holdGC();
     component Friends(user: useRelayHandoffTestFriends_user$key) {
@@ -1872,14 +2285,16 @@ describe('useFragment with a handed-off reference', () => {
     }
     const renderer = render(client.environment, <Friends user={me.friends} />);
     expect(renderer.toJSON()).toBe('Ada');
-    const edge = client.source.get(nativeEdge);
+    const connection = client.source.get(connectionID);
     expect(
-      edge == null ? null : RelayModernRecord.getLinkedRecordID(edge, 'node'),
-    ).toBe('6');
+      connection == null
+        ? null
+        : RelayModernRecord.getLinkedRecordIDs(connection, 'edges'),
+    ).toEqual([`${connectionID}:edges:5`]);
     hold.dispose();
   });
 
-  it('keeps the edges a client query wrote when the server gives a streamed edge the same ID', async () => {
+  it('streams edges into the connection a client query wrote, as Relay does', async () => {
     const PaginationQuery = require('./__generated__/useRelayHandoffTestStreamConnectionPaginationQuery.graphql');
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
@@ -1951,10 +2366,12 @@ describe('useFragment with a handed-off reference', () => {
       sinks[0].complete();
       await flush();
     });
-    expect(renderer.toJSON()).toBe('G1,G2,P2');
+    // As in any stream, the streamed edge joins the connection the client
+    // query wrote.
+    expect(renderer.toJSON()).toBe('G1,P2');
   });
 
-  it('reads handed-off @module data without loading the module on the client', async () => {
+  it("reads and retains handed-off @module data with the client loader's normalization", async () => {
     const ModuleQuery = require('./__generated__/RelayServerHandoffTestModuleQuery.graphql');
     const ModuleFragment = require('./__generated__/RelayServerHandoffTestModule_user.graphql');
     const PlainNormalization = require('./__generated__/RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql');
@@ -2000,18 +2417,20 @@ describe('useFragment with a handed-off reference', () => {
       return data.nameRenderer == null ? 'none' : 'renderer';
     }
     // The client has not loaded the module: its loader's `get` returns null.
-    const never = () => new Promise<?NormalizationSplitOperation>(() => {});
-    const notLoaded: OperationLoader = {get: () => null, load: never};
+    const clientLoader: OperationLoader = {
+      get: () => PlainNormalization,
+      load: () => Promise.resolve(PlainNormalization),
+    };
     // The reader reads the module's data, and a mounted root retains it,
-    // including records it links to, without the client loading the module.
+    // including records it links to.
     const source = new RecordSource();
     const store = new Store(source, {
       gcReleaseBufferSize: 0,
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     const renderer = render(client, <ModuleReader user={user} />);
@@ -2021,7 +2440,180 @@ describe('useFragment with a handed-off reference', () => {
     expect(source.has('data')).toBe(true);
   });
 
-  it('retains handed-off @module data once its normalization arrives, before the client loads the module', async () => {
+  it('hands off the items a stream inside a loaded @module sends later', async () => {
+    const ModuleStreamNormalization = require('./__generated__/useRelayHandoffTestModuleStreamName_name$normalization.graphql');
+    const loader: OperationLoader = {
+      get: () => ModuleStreamNormalization,
+      load: () => Promise.resolve(ModuleStreamNormalization),
+    };
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      operationLoader: loader,
+      store: new Store(new RecordSource()),
+    });
+    const result = serverQuery(server, ModuleStreamQuery, {});
+    sinks[0].next({
+      data: {
+        me: {
+          __typename: 'User',
+          id: '4',
+          nameRenderer: {
+            __module_component_useRelayHandoffTestModuleStream_user:
+              'PlainUserNameRenderer.react',
+            __module_operation_useRelayHandoffTestModuleStream_user:
+              'useRelayHandoffTestModuleStreamName_name$normalization.graphql',
+            __typename: 'PlainUserNameRenderer',
+            user: {
+              __typename: 'User',
+              actors: [{__typename: 'User', id: 'a1', name: 'A'}],
+              id: 'u2',
+            },
+          },
+        },
+      },
+      extensions: {is_final: false},
+    });
+    const user = (await result).me?.client;
+    if (user == null) {
+      throw new Error('Expected a reference.');
+    }
+    // The stream's next item, at its path through the loaded module's data.
+    const label = 'useRelayHandoffTestModuleStreamName_name$stream$actors';
+    sinks[0].next({
+      data: {__typename: 'User', id: 'a2', name: 'B'},
+      label,
+      path: ['me', 'nameRenderer', 'user', 'actors', 1],
+    });
+    sinks[0].complete();
+    const labels: Array<?string> = [];
+    let next = await getRelayHandoff(user)?.next;
+    while (next != null) {
+      labels.push(next.payload.label);
+      next = await next.next;
+    }
+    expect(labels).toEqual([label]);
+    // A client that reads the root once the request ended has both items.
+    component Actors(renderer: useRelayHandoffTestModuleStreamName_name$key) {
+      const data = useFragment(ModuleStreamNameFragment, renderer);
+      return (data.user?.actors ?? []).map(actor => actor?.name).join(',');
+    }
+    component ModuleStreamReader(
+      user: useRelayHandoffTestModuleStream_user$key,
+    ) {
+      const data = useFragment(ModuleStreamFragment, user);
+      return data.nameRenderer == null ? (
+        'none'
+      ) : (
+        <Actors renderer={data.nameRenderer} />
+      );
+    }
+    const client = new Environment({
+      network: Network.create(() => Observable.create(() => {})),
+      operationLoader: loader,
+      store: new Store(new RecordSource(), {operationLoader: loader}),
+    });
+    const renderer = render(client, <ModuleStreamReader user={user} />);
+    await TestRenderer.act(() => flush());
+    expect(renderer.toJSON()).toBe('A,B');
+  });
+
+  it('hands off the items a stream inside a @module sends later when the server loader loads its split only asynchronously', async () => {
+    const ModuleStreamNormalization = require('./__generated__/useRelayHandoffTestModuleStreamName_name$normalization.graphql');
+    const loader: OperationLoader = {
+      get: () => ModuleStreamNormalization,
+      load: () => Promise.resolve(ModuleStreamNormalization),
+    };
+    // The server's loader never returns the split synchronously.
+    const asyncOnlyLoader: OperationLoader = {
+      get: () => null,
+      load: () => Promise.resolve(ModuleStreamNormalization),
+    };
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      operationLoader: asyncOnlyLoader,
+      store: new Store(new RecordSource()),
+    });
+    const result = serverQuery(server, ModuleStreamQuery, {});
+    sinks[0].next({
+      data: {
+        me: {
+          __typename: 'User',
+          id: '4',
+          nameRenderer: {
+            __module_component_useRelayHandoffTestModuleStream_user:
+              'PlainUserNameRenderer.react',
+            __module_operation_useRelayHandoffTestModuleStream_user:
+              'useRelayHandoffTestModuleStreamName_name$normalization.graphql',
+            __typename: 'PlainUserNameRenderer',
+            user: {
+              __typename: 'User',
+              actors: [{__typename: 'User', id: 'a1', name: 'A'}],
+              id: 'u2',
+            },
+          },
+        },
+      },
+      extensions: {is_final: false},
+    });
+    const user = (await result).me?.client;
+    if (user == null) {
+      throw new Error('Expected a reference.');
+    }
+    // The server's executor has loaded the split before the next item.
+    await TestRenderer.act(() => flush());
+    // The stream's next item, at its path through the loaded module's data.
+    const label = 'useRelayHandoffTestModuleStreamName_name$stream$actors';
+    sinks[0].next({
+      data: {__typename: 'User', id: 'a2', name: 'B'},
+      label,
+      path: ['me', 'nameRenderer', 'user', 'actors', 1],
+    });
+    sinks[0].complete();
+    const labels: Array<?string> = [];
+    let next = await getRelayHandoff(user)?.next;
+    while (next != null) {
+      labels.push(next.payload.label);
+      next = await next.next;
+    }
+    // The root's payload waits for the split, so it comes as a chunk too.
+    expect(labels).toEqual([undefined, label]);
+    // A client that reads the root once the request ended has both items.
+    component Actors(renderer: useRelayHandoffTestModuleStreamName_name$key) {
+      const data = useFragment(ModuleStreamNameFragment, renderer);
+      return (data.user?.actors ?? []).map(actor => actor?.name).join(',');
+    }
+    component ModuleStreamReader(
+      user: useRelayHandoffTestModuleStream_user$key,
+    ) {
+      const data = useFragment(ModuleStreamFragment, user);
+      return data.nameRenderer == null ? (
+        'none'
+      ) : (
+        <Actors renderer={data.nameRenderer} />
+      );
+    }
+    const client = new Environment({
+      network: Network.create(() => Observable.create(() => {})),
+      operationLoader: loader,
+      store: new Store(new RecordSource(), {operationLoader: loader}),
+    });
+    const renderer = render(client, <ModuleStreamReader user={user} />);
+    await TestRenderer.act(() => flush());
+    expect(renderer.toJSON()).toBe('A,B');
+  });
+  it('hands off @module data once the server loaded the module, and retains it', async () => {
     const ModuleQuery = require('./__generated__/RelayServerHandoffTestModuleQuery.graphql');
     const ModuleFragment = require('./__generated__/RelayServerHandoffTestModule_user.graphql');
     const PlainNormalization = require('./__generated__/RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql');
@@ -2076,30 +2668,30 @@ describe('useFragment with a handed-off reference', () => {
       const data = useFragment(ModuleFragment, user);
       return data.nameRenderer == null ? 'none' : 'renderer';
     }
-    const notLoaded: OperationLoader = {
-      get: () => null,
-      load: () => new Promise(() => {}),
+    const clientLoader: OperationLoader = {
+      get: () => PlainNormalization,
+      load: () => Promise.resolve(PlainNormalization),
     };
     const source = new RecordSource();
     const store = new Store(source, {
       gcReleaseBufferSize: 0,
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     const renderer = render(client, <ModuleReader user={user} />);
     await TestRenderer.act(() => flush());
-    expect(renderer.toJSON()).toBe('renderer');
-    // Before the normalization arrives, garbage collection skips the module,
-    // as for a module the client's loader has not loaded.
-    expect(() => store.__gc()).not.toThrow();
+    // The payload that selects the module waits until the server can read
+    // the module's data.
+    expect(renderer.toJSON()).toBe('loading');
     await TestRenderer.act(async () => {
       finishLoad();
       await flush();
     });
+    expect(renderer.toJSON()).toBe('renderer');
     expect(source.has('data')).toBe(true);
     // Then the root's retain keeps the module's data.
     store.__gc();
@@ -2107,11 +2699,12 @@ describe('useFragment with a handed-off reference', () => {
     sinks[0].complete();
     TestRenderer.act(() => renderer.unmount());
     await TestRenderer.act(() => flush());
+    // The handoff, still held, keeps it.
     store.__gc();
-    expect(source.has('data')).toBe(false);
+    expect(source.has('data')).toBe(true);
   });
 
-  it('retains handed-off @module data only with the operation of the handoff that sent its normalization', async () => {
+  it('retains handed-off @module data as any operation that selects it does', async () => {
     const ModuleNormalization = require('./__generated__/useRelayHandoffTestModuleArgsName_name$normalization.graphql');
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
@@ -2155,18 +2748,18 @@ describe('useFragment with a handed-off reference', () => {
       const data = useFragment(ModuleArgsFragment, user);
       return data.nameRenderer == null ? 'none' : 'renderer';
     }
-    const notLoaded: OperationLoader = {
-      get: () => null,
-      load: () => new Promise(() => {}),
+    const clientLoader: OperationLoader = {
+      get: () => ModuleNormalization,
+      load: () => Promise.resolve(ModuleNormalization),
     };
     const source = new RecordSource();
     const store = new Store(source, {
       gcReleaseBufferSize: 0,
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     // Another operation that selects the same records, `@module` included.
@@ -2177,12 +2770,11 @@ describe('useFragment with a handed-off reference', () => {
     store.__gc();
     expect(source.has('data')).toBe(true);
     // The other operation reads `@module` data with the client's loader, as
-    // any operation does: without the module, it does not retain the data.
+    // the handoff's root does, so it retains the data too.
     TestRenderer.act(() => renderer.unmount());
     await TestRenderer.act(() => flush());
     store.__gc();
-    expect(source.has('4')).toBe(true);
-    expect(source.has('data')).toBe(false);
+    expect(source.has('data')).toBe(true);
     other.dispose();
   });
 
@@ -2236,18 +2828,18 @@ describe('useFragment with a handed-off reference', () => {
       const data = useFragment(ModuleArgsFragment, user);
       return data.nameRenderer == null ? 'none' : 'renderer';
     }
-    const notLoaded: OperationLoader = {
-      get: () => null,
-      load: () => new Promise(() => {}),
+    const clientLoader: OperationLoader = {
+      get: () => ModuleNormalization,
+      load: () => Promise.resolve(ModuleNormalization),
     };
     const source = new RecordSource();
     const store = new Store(source, {
       gcReleaseBufferSize: 0,
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     const readerA = render(client, <ModuleReader user={a} />);
@@ -2260,14 +2852,25 @@ describe('useFragment with a handed-off reference', () => {
     store.__gc();
     expect(source.has('data')).toBe(true);
     // Only the root with `withData: true` reaches `data`.
-    TestRenderer.act(() => readerA.unmount());
-    await TestRenderer.act(() => flush());
-    store.__gc();
-    expect(source.has('data')).toBe(false);
+    const reached = (ref: unknown) => {
+      const handoff = getRelayHandoff(ref);
+      if (handoff == null) {
+        throw new Error('Expected a handed-off reference.');
+      }
+      const references: Set<string> = new Set();
+      markReferences(
+        source,
+        getHandoffOperation(handoff).root,
+        references,
+        clientLoader,
+      );
+      return references.has('data');
+    };
+    expect([reached(a), reached(b)]).toEqual([true, false]);
     expect(readerB.toJSON()).toBe('renderer');
   });
 
-  it('retains handed-off @module data bound by @arguments, and keeps collecting garbage, with an operation loader that has not loaded the module', async () => {
+  it('retains handed-off @module data bound by @arguments, and keeps collecting garbage', async () => {
     const ModuleNormalization = require('./__generated__/useRelayHandoffTestModuleArgsName_name$normalization.graphql');
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
@@ -2310,9 +2913,9 @@ describe('useFragment with a handed-off reference', () => {
       const data = useFragment(ModuleArgsFragment, user);
       return data.nameRenderer == null ? 'none' : 'renderer';
     }
-    const notLoaded: OperationLoader = {
-      get: () => null,
-      load: () => new Promise(() => {}),
+    const clientLoader: OperationLoader = {
+      get: () => ModuleNormalization,
+      load: () => Promise.resolve(ModuleNormalization),
     };
     const steps: Array<() => void> = [];
     const source = new RecordSource();
@@ -2321,11 +2924,11 @@ describe('useFragment with a handed-off reference', () => {
       gcScheduler: step => {
         steps.push(step);
       },
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     const renderer = render(client, <ModuleReader user={user} />);
@@ -2359,7 +2962,7 @@ describe('useFragment with a handed-off reference', () => {
     expect(source.has('data')).toBe(true);
   });
 
-  it('keeps handed-off @module data while its handoff still streams after its reader unmounts', async () => {
+  it('keeps handed-off @module data after its reader unmounts', async () => {
     const ModuleNormalization = require('./__generated__/useRelayHandoffTestModuleArgsName_name$normalization.graphql');
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
@@ -2404,18 +3007,18 @@ describe('useFragment with a handed-off reference', () => {
     }
     // The client has not loaded the module, so only the module operations
     // the handoff retains keep `data`.
-    const notLoaded: OperationLoader = {
-      get: () => null,
-      load: () => new Promise(() => {}),
+    const clientLoader: OperationLoader = {
+      get: () => ModuleNormalization,
+      load: () => Promise.resolve(ModuleNormalization),
     };
     const source = new RecordSource();
     const store = new Store(source, {
       gcReleaseBufferSize: 0,
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     const renderer = render(client, <ModuleReader user={user} />);
@@ -2425,16 +3028,16 @@ describe('useFragment with a handed-off reference', () => {
     await TestRenderer.act(() => flush());
     store.__gc();
     expect(source.has('data')).toBe(true);
-    // Once the handoff ends, nothing retains it.
+    // The handoff, still held, keeps it once it ends too.
     await TestRenderer.act(async () => {
       sinks[0].complete();
       await flush();
     });
     store.__gc();
-    expect(source.has('data')).toBe(false);
+    expect(source.has('data')).toBe(true);
   });
 
-  it('keeps @module data that arrives after the last reader unmounted, while its stream is open', async () => {
+  it('keeps @module data that arrives after the last reader unmounted', async () => {
     const ModuleNormalization = require('./__generated__/useRelayHandoffTestModuleArgsName_name$normalization.graphql');
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const server = new Environment({
@@ -2465,18 +3068,18 @@ describe('useFragment with a handed-off reference', () => {
     }
     // The client has not loaded the module, so only the module operations
     // the handoff retains keep `data`.
-    const notLoaded: OperationLoader = {
-      get: () => null,
-      load: () => new Promise(() => {}),
+    const clientLoader: OperationLoader = {
+      get: () => ModuleNormalization,
+      load: () => Promise.resolve(ModuleNormalization),
     };
     const source = new RecordSource();
     const store = new Store(source, {
       gcReleaseBufferSize: 0,
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     const first = render(client, <ModuleReader user={user} />);
@@ -2513,13 +3116,13 @@ describe('useFragment with a handed-off reference', () => {
     await TestRenderer.act(() => flush());
     expect(second.toJSON()).toBe('renderer');
     TestRenderer.act(() => second.unmount());
-    // Once the handoff ends, nothing retains it.
+    // The handoff, still held, keeps it once it ends too.
     await TestRenderer.act(async () => {
       sinks[0].complete();
       await flush();
     });
     store.__gc();
-    expect(source.has('data')).toBe(false);
+    expect(source.has('data')).toBe(true);
   });
 
   it('binds the arguments of the @module selection that each @match chose', async () => {
@@ -2565,18 +3168,18 @@ describe('useFragment with a handed-off reference', () => {
     if (user == null) {
       throw new Error('Expected a reference.');
     }
-    const notLoaded: OperationLoader = {
-      get: () => null,
-      load: () => new Promise(() => {}),
+    const clientLoader: OperationLoader = {
+      get: () => ModuleNormalization,
+      load: () => Promise.resolve(ModuleNormalization),
     };
     const source = new RecordSource();
     const store = new Store(source, {
       gcReleaseBufferSize: 0,
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     component TwoArgsReader(user: useRelayHandoffTestModuleTwoArgs_user$key) {
@@ -2652,19 +3255,18 @@ describe('useFragment with a handed-off reference', () => {
     if (user == null) {
       throw new Error('Expected a reference.');
     }
-    // The client's loader has not loaded either module.
-    const notLoaded: OperationLoader = {
-      get: () => null,
-      load: () => new Promise(() => {}),
+    const clientLoader: OperationLoader = {
+      get,
+      load: reference => Promise.resolve(get(reference)),
     };
     const source = new RecordSource();
     const store = new Store(source, {
       gcReleaseBufferSize: 0,
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
     });
     const client = new Environment({
       network: Network.create(() => Observable.create(() => {})),
-      operationLoader: notLoaded,
+      operationLoader: clientLoader,
       store,
     });
     component NestedReader(user: useRelayHandoffTestNestedCard_user$key) {
@@ -3000,7 +3602,7 @@ describe('useFragment with a handed-off reference', () => {
     const createServer = () =>
       createActorsServer(config => new Environment(config));
 
-    it('keeps the newest list whatever order the roots apply their chunks in', async () => {
+    it('keeps the list of the last payload to arrive, whichever root sent it', async () => {
       const {second, twin} = await serveOverlappingActors(
         createServer(),
         'truncated',
@@ -3014,16 +3616,18 @@ describe('useFragment with a handed-off reference', () => {
         </>,
       );
       await TestRenderer.act(() => flush());
+      // Each root delivers its own request's payloads: the second request's
+      // items arrive last, as in the server's Store.
       expect(renderer.toJSON()).toEqual(['Ada,Grace,Linus', 'Ada,Grace,Linus']);
     });
 
     it('keeps every item when a root appends to a list another root cut back meanwhile', async () => {
       // The twin's root sends the list cut back to Ada, then the second root
-      // appends Margaret to the list it sent (Ada, Grace, Linus), then the
-      // twin's root appends Grace, Linus and Margaret to Ada.
-      // The readers render before the tick (the chunks then apply as they
-      // arrive) or after it (all of them have arrived).
-      for (const finishLater of [true, false]) {
+      // sends Ada, Grace, Linus and appends Margaret. The readers render
+      // before those payloads arrive, which then apply in the order they
+      // arrive. (No order holds across roots beyond that: of payloads that
+      // are all here already, the last one the client executes wins.)
+      for (const finishLater of [true]) {
         for (const order of ['twin first', 'second first']) {
           const {finish, second, twin} = await serveOverlappingActors(
             createServer(),
@@ -3056,15 +3660,17 @@ describe('useFragment with a handed-off reference', () => {
       }
     });
 
-    it('applies every chunk of a lone root, including a list cut back', async () => {
+    it("delivers a root its own request's payloads, whatever another request wrote since", async () => {
+      // The second request cut the server's list back to Ada after the twin's
+      // item arrived: a write the twin's own payloads did not make.
       const {twin} = await serveOverlappingActors(createServer(), 'truncated');
       const client = createClient();
       const renderer = render(client.environment, <ActorNames user={twin} />);
       await TestRenderer.act(() => flush());
-      expect(renderer.toJSON()).toEqual('Ada');
+      expect(renderer.toJSON()).toEqual('Ada,Grace');
     });
 
-    it('keeps the order of the writes of a request on its records, which go when the records do', async () => {
+    it('writes the records of a root that renders later over newer ones', async () => {
       const server = createServer();
       // Two roots whose records are older than all the others: Ada only.
       const early = server.start('A');
@@ -3081,7 +3687,8 @@ describe('useFragment with a handed-off reference', () => {
       const renderer = render(client, <ActorNames user={second} />);
       await TestRenderer.act(() => flush());
       expect(renderer.toJSON()).toEqual('Ada,Grace,Linus');
-      // A root with older records renders once the newest are shown.
+      // A root with older records renders once the newest are shown: its
+      // records are the last to arrive.
       TestRenderer.act(() => {
         renderer.update(
           <RelayEnvironmentProvider environment={client}>
@@ -3095,12 +3702,11 @@ describe('useFragment with a handed-off reference', () => {
         );
       });
       await TestRenderer.act(() => flush());
-      expect(renderer.toJSON()).toEqual(['Ada,Grace,Linus', 'Ada,Grace,Linus']);
+      expect(renderer.toJSON()).toEqual(['Ada', 'Ada']);
       TestRenderer.act(() => renderer.unmount());
       await TestRenderer.act(() => flush());
-      // Nothing of the request is left once its records are collected: a
-      // root of it that renders now writes its records as a new one would.
-      expect(client.getStore().getSource().has('4')).toBe(false);
+      // A root of the request that renders later writes its records as a new
+      // one would.
       const next = render(client, <ActorNames user={laterActors} />);
       await TestRenderer.act(() => flush());
       expect(next.toJSON()).toEqual('Ada');

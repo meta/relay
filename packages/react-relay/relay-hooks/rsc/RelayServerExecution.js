@@ -13,6 +13,7 @@
 
 // The execution of a server query, which a client-rooted operation shares.
 
+import type {RelayServerPayloadTarget} from './RelayServerHandoff';
 import type {ServerQuerySignal} from './serverQuery';
 import type {ServerQueryExecution} from './serverQueryExecutions';
 import type {
@@ -24,8 +25,13 @@ import type {
   Subscription,
   Variables,
 } from 'relay-runtime';
+import type {IncrementalDeliveryResponse} from 'relay-runtime/network/RelayNetworkTypes';
 import type RelayObservable from 'relay-runtime/network/RelayObservable';
-import type {RecordSource} from 'relay-runtime/store/RelayStoreTypes';
+import type {
+  OperationLoader,
+  Record,
+  RecordSource,
+} from 'relay-runtime/store/RelayStoreTypes';
 import type {
   NormalizationLinkedField,
   NormalizationSelection,
@@ -34,9 +40,14 @@ import type {
 const RelayServerHandoff = require('./RelayServerHandoff');
 const {registerServerQueryExecution} = require('./serverQueryExecutions');
 const {
-  __internal: {fetchQueryDeduped, getLocalVariables},
+  __internal: {
+    RelayIncrementalDeliveryConverter,
+    fetchQueryDeduped,
+    getLocalVariables,
+  },
   Observable,
   Record: RelayModernRecord,
+  getModuleOperationKey,
   getStorageKey,
 } = require('relay-runtime');
 
@@ -71,13 +82,16 @@ type FieldMatch = {
 };
 
 // The linked fields with a response key among selections, through inline
-// fragments, conditions, `@defer`, `@stream` and fragment spreads.
+// fragments, conditions, `@defer`, `@stream`, fragment spreads and the
+// `@module` branch `record` names, once its normalization has loaded.
 function collectFields(
   selections: ReadonlyArray<NormalizationSelection>,
   variables: Variables,
   responseKey: string,
   label: ?string,
   matches: Array<FieldMatch>,
+  record: Record,
+  operationLoader: ?OperationLoader,
 ): void {
   selections.forEach(selection => {
     switch (selection.kind) {
@@ -93,6 +107,8 @@ function collectFields(
           responseKey,
           selection.label,
           matches,
+          record,
+          operationLoader,
         );
         break;
       case 'Condition':
@@ -105,6 +121,8 @@ function collectFields(
             responseKey,
             label,
             matches,
+            record,
+            operationLoader,
           );
         }
         break;
@@ -117,6 +135,8 @@ function collectFields(
           responseKey,
           label,
           matches,
+          record,
+          operationLoader,
         );
         break;
       case 'FragmentSpread':
@@ -130,6 +150,8 @@ function collectFields(
           responseKey,
           label,
           matches,
+          record,
+          operationLoader,
         );
         break;
       case 'ActorChange':
@@ -139,8 +161,42 @@ function collectFields(
           responseKey,
           label,
           matches,
+          record,
+          operationLoader,
         );
         break;
+      case 'ModuleImport': {
+        const reference = RelayModernRecord.getValue(
+          record,
+          getModuleOperationKey(selection.documentName),
+        );
+        const node =
+          reference != null
+            ? operationLoader?.get(
+                selection.operationModuleProvider ?? reference,
+              )
+            : null;
+        if (node != null) {
+          collectFields(
+            node.kind === 'Request'
+              ? node.operation.selections
+              : node.selections,
+            node.kind === 'SplitOperation'
+              ? getLocalVariables(
+                  variables,
+                  node.argumentDefinitions,
+                  selection.args,
+                )
+              : variables,
+            responseKey,
+            label,
+            matches,
+            record,
+            operationLoader,
+          );
+        }
+        break;
+      }
       default:
         break;
     }
@@ -148,30 +204,39 @@ function collectFields(
 }
 
 /**
- * The list an `@stream` item was appended to: the record and storage key at
- * the parent of the item's path, found by following the path through the
- * operation's normalization and the Store. Null if the path does not end at
- * a list under the `@stream` with that label, or cannot be followed
- * unambiguously.
+ * Where a `@defer` or `@stream` payload goes in the Store: the record at its
+ * path (a `@defer`), or the record, storage key and index of the list its
+ * item joins (a `@stream`), found by following the path through the
+ * operation's normalization and the Store. Null if the path cannot be
+ * followed unambiguously.
  */
-function getStreamTarget(
+function locatePayload(
   operation: OperationDescriptor,
   source: RecordSource,
+  operationLoader: ?OperationLoader,
   path: ReadonlyArray<string | number>,
   label: string,
-): ?string {
+): ?RelayServerPayloadTarget {
   let selections = operation.request.node.operation.selections;
   let variables = operation.request.variables;
   let dataID = operation.root.dataID;
   let ii = 0;
-  while (ii < path.length - 1) {
+  while (ii < path.length) {
     const key = path[ii];
     const record = source.get(dataID);
     if (typeof key !== 'string' || record == null) {
       return null;
     }
     const matches: Array<FieldMatch> = [];
-    collectFields(selections, variables, key, null, matches);
+    collectFields(
+      selections,
+      variables,
+      key,
+      null,
+      matches,
+      record,
+      operationLoader,
+    );
     const storageKeys = new Set(
       matches.map(match => getStorageKey(match.field, match.variables)),
     );
@@ -180,15 +245,18 @@ function getStreamTarget(
     }
     const {field} = matches[0];
     const storageKey = getStorageKey(field, matches[0].variables);
-    if (ii === path.length - 2) {
-      // The last key is the item's index: the field is the stream's list.
-      return field.plural && matches.every(match => match.label === label)
-        ? `${dataID}\n${storageKey}`
+    const index = path[ii + 1];
+    // As the executor tells them apart, by their label: a `@stream` item's
+    // path ends at its index in the list; a `@defer` payload's at the record
+    // of the deferred fragment, which may be a list item.
+    if (field.plural && ii === path.length - 2 && !label.includes('$defer$')) {
+      return typeof index === 'number' &&
+        matches.every(match => match.label === label)
+        ? {dataID, index, label, storageKey}
         : null;
     }
     let next: ?DataID;
     if (field.plural) {
-      const index = path[ii + 1];
       next =
         typeof index === 'number'
           ? RelayModernRecord.getLinkedRecordIDs(record, storageKey)?.[index]
@@ -205,7 +273,7 @@ function getStreamTarget(
     selections = field.selections;
     variables = matches[0].variables;
   }
-  return null;
+  return {dataID, index: null, label, storageKey: null};
 }
 
 // A failed GraphQL request rejects with the GraphQL errors' messages, not
@@ -249,6 +317,9 @@ function startServerExecution(
   });
   let subscription: ?Subscription = null;
   let receivedPayload = false;
+  // Payloads in graphql-js 17's incremental delivery format are handed off
+  // as the label/path payloads the executor reads them as.
+  const converter = new RelayIncrementalDeliveryConverter();
   let detach = () => {};
   // Any failure ends everything: the request, the handoffs, pending reads.
   const fail = (error: Error) => {
@@ -348,22 +419,51 @@ function startServerExecution(
           const ended = !environment.isRequestActive(
             operation.request.identifier,
           );
-          // A payload of `@stream` items appends to the lists they target;
-          // everything else it touched is compared in full.
+          // Each payload goes to the roots whose data has its place.
           const source = environment.getStore().getSource();
-          const targets: Set<string> = new Set();
-          const streamItems = responses.every(item => {
-            const {label, path} = item;
-            const target =
-              label != null && Array.isArray(path)
-                ? getStreamTarget(operation, source, path, label)
-                : null;
-            if (target != null) {
-              targets.add(target);
+          const operationLoader = handoff.getModuleLoader();
+          responses.forEach(response => {
+            const delivered:
+              GraphQLSingularResponse | IncrementalDeliveryResponse = response;
+            const pending = delivered.pending;
+            if (pending != null) {
+              handoff.announce(
+                pending.flatMap(({label, path}) => {
+                  const target =
+                    label != null
+                      ? locatePayload(
+                          operation,
+                          source,
+                          operationLoader,
+                          path,
+                          label,
+                        )
+                      : null;
+                  return target != null ? [target] : [];
+                }),
+              );
             }
-            return target != null;
           });
-          handoff.sync(streamItems ? targets : null);
+          handoff.receive(
+            responses.flatMap(response =>
+              converter.convert(response).map(item => {
+                const {label, path} = item;
+                return {
+                  root: label == null && item.data != null,
+                  target:
+                    label != null && Array.isArray(path)
+                      ? locatePayload(
+                          operation,
+                          source,
+                          operationLoader,
+                          path,
+                          label,
+                        )
+                      : null,
+                };
+              }),
+            ),
+          );
           hooks?.onPayload(responses);
           if (receivedPayload) {
             resolveFirst();

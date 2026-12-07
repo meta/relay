@@ -279,24 +279,11 @@ class RelayModernEnvironment implements IEnvironment {
    *
    * **It is the responsibility of the caller to invoke the returned
    * continuation function before the next browser paint**.
-   *
-   * A response marked `is_normalized` carries normalized records, published
-   * as they are.
    */
   publishWithDeferredNotify(
     operation: OperationDescriptor,
     response: GraphQLResponseWithData,
   ): () => void {
-    if (response.extensions?.is_normalized === true) {
-      return this._publishQueue.publishWithDeferredNotify(operation, {
-        errors: [],
-        fieldPayloads: [],
-        followupPayloads: [],
-        incrementalPlaceholders: [],
-        isFinal: false,
-        source: new RelayRecordSource(response.data as $FlowFixMe),
-      });
-    }
     const payload = this._normalizeResponse(
       response,
       operation.root,
@@ -311,6 +298,21 @@ class RelayModernEnvironment implements IEnvironment {
       false,
     );
     return this._publishQueue.publishWithDeferredNotify(operation, payload);
+  }
+
+  /**
+   * Internal, for react-relay's RSC handoff, and experimental: not part of
+   * `IEnvironment`, and how it defers may change.
+   *
+   * Runs `callback`, deferring the notifications of what the executors it
+   * drives publish (e.g. while handling payloads that are already here during
+   * a render). Returns a continuation that notifies.
+   *
+   * **It is the responsibility of the caller to invoke the returned
+   * continuation function before the next browser paint**.
+   */
+  __runWithDeferredNotify(callback: () => void): () => void {
+    return this._publishQueue.runWithDeferredNotify(callback);
   }
 
   commitUpdate(updater: StoreUpdater): void {

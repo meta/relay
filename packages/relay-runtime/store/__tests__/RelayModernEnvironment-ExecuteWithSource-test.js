@@ -24,10 +24,11 @@ const RelayModernEnvironment = require('../RelayModernEnvironment');
 const {
   createOperationDescriptor,
 } = require('../RelayModernOperationDescriptor');
+const RelayModernRecord = require('../RelayModernRecord');
 const {createReaderSelector} = require('../RelayModernSelector');
 const RelayModernStore = require('../RelayModernStore');
 const RelayRecordSource = require('../RelayRecordSource');
-const {ROOT_ID} = require('../RelayStoreUtils');
+const {ROOT_ID, ROOT_TYPE} = require('../RelayStoreUtils');
 const {disallowWarnings} = require('relay-test-utils-internal');
 
 disallowWarnings();
@@ -49,6 +50,10 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
     let store;
     let subject;
     let variables;
+    const getType = (dataID: string) => {
+      const record = store.getSource().get(dataID);
+      return record == null ? null : RelayModernRecord.getType(record);
+    };
     describe(environmentType, () => {
       beforeEach(() => {
         query = graphql`
@@ -108,6 +113,39 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
           .executeWithSource({operation, source: fetchSource})
           .subscribe(callbacks);
         expect(fetchSourceMock.mock.calls.length).toBe(1);
+      });
+
+      it('normalizes an operation rooted at a record as the query root, whatever type its response names', () => {
+        const recordOperation = createOperationDescriptor(
+          query,
+          variables,
+          null,
+          'client:1',
+        );
+        environment
+          .executeWithSource({operation: recordOperation, source: fetchSource})
+          .subscribe(callbacks);
+        subject.next({data: {__typename: 'User', me: null}});
+        jest.runAllTimers();
+        expect(getType('client:1')).toBe(ROOT_TYPE);
+      });
+
+      it('normalizes an operation rooted at a record with the type its request names', () => {
+        const recordOperation = createOperationDescriptor(
+          {
+            ...query,
+            params: {...query.params, metadata: {rootType: 'User'}},
+          },
+          variables,
+          null,
+          'client:1',
+        );
+        environment
+          .executeWithSource({operation: recordOperation, source: fetchSource})
+          .subscribe(callbacks);
+        subject.next({data: {me: null}});
+        jest.runAllTimers();
+        expect(getType('client:1')).toBe('User');
       });
 
       it('calls next() when payloads return', () => {

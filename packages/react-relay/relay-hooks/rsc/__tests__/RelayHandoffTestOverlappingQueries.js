@@ -11,7 +11,6 @@
 
 'use strict';
 
-import type {RelayHandoff} from '../RelayHandoff';
 import type {useRelayHandoffTestActors_user$key} from './__generated__/useRelayHandoffTestActors_user.graphql';
 import type {IEnvironment} from 'relay-runtime';
 import type {
@@ -21,7 +20,6 @@ import type {
 import type {Sink} from 'relay-runtime/network/RelayObservable';
 import type {EnvironmentConfig} from 'relay-runtime/store/RelayModernEnvironment';
 
-const {getRelayHandoff} = require('../RelayHandoff');
 const serverQuery = require('../serverQuery');
 const ActorsBQuery = require('./__generated__/useRelayHandoffTestActorsBQuery.graphql');
 const ActorsQuery = require('./__generated__/useRelayHandoffTestActorsQuery.graphql');
@@ -237,26 +235,6 @@ async function settle(): Promise<void> {
   }
 }
 
-// The values of `me.actors` a handoff and its chunks carry, in order.
-async function handedOffActors(
-  ref: useRelayHandoffTestActors_user$key,
-): Promise<Array<unknown>> {
-  const handoff: ?RelayHandoff = getRelayHandoff(ref);
-  if (handoff == null) {
-    throw new Error('Expected a handoff.');
-  }
-  const values: Array<unknown> = [handoff.records['4']?.actors];
-  let chunk = await handoff.next;
-  while (chunk != null) {
-    const value = chunk.records['4']?.actors;
-    if (value !== undefined) {
-      values.push(value);
-    }
-    chunk = await chunk.next;
-  }
-  return values;
-}
-
 module.exports = {
   ADA,
   GRACE,
@@ -265,6 +243,5 @@ module.exports = {
   actorItem,
   actorsPayload,
   createActorsServer,
-  handedOffActors,
   serveOverlappingActors,
 };

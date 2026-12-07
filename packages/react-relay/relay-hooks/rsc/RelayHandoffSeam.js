@@ -11,11 +11,7 @@
 
 'use strict';
 
-import type {
-  IEnvironment,
-  SingularReaderSelector,
-  Snapshot,
-} from 'relay-runtime';
+import type {IEnvironment} from 'relay-runtime';
 
 type HandoffHook = hook (
   environment: IEnvironment,
@@ -94,33 +90,7 @@ function installHandoffHook(
   hooks.set(environment, hook);
 }
 
-// The reads a hydrating render makes of handed-off references: a reference
-// `useRelayHandoff` returned in that render maps to a lookup that reads its
-// roots' own records instead of the Environment's Store.
-type HydrationLookup = (selector: SingularReaderSelector) => ?Snapshot;
-const hydrationLookups: WeakMap<{...}, HydrationLookup> = new WeakMap();
-
-function setHandoffHydrationLookup(
-  fragmentRef: {...},
-  lookup: HydrationLookup,
-): void {
-  hydrationLookups.set(fragmentRef, lookup);
-}
-
-/**
- * How `useFragment` reads a reference in this render: the lookup a hydrating
- * render of handed-off references uses, or null to read the Environment's
- * Store.
- */
-function getHandoffHydrationLookup(fragmentRef: unknown): ?HydrationLookup {
-  return fragmentRef != null && typeof fragmentRef === 'object'
-    ? hydrationLookups.get(fragmentRef)
-    : null;
-}
-
 module.exports = {
   getHandoffHook,
-  getHandoffHydrationLookup,
   installHandoffHook,
-  setHandoffHydrationLookup,
 };

@@ -17,7 +17,6 @@ import type {Sink} from 'relay-runtime/network/RelayObservable';
 
 const {createServerEnvironment} = require('../../../rsc_EXPERIMENTAL');
 const {getRelayHandoff} = require('../RelayHandoff');
-const RelayServerHandoff = require('../RelayServerHandoff');
 const serverQuery = require('../serverQuery');
 const {readServerFragment, useServerFragment} = require('../useServerFragment');
 const React = require('react');
@@ -243,8 +242,8 @@ describe('serverQuery', () => {
     const otherData = await otherResult;
     const other: {[key: string]: unknown} = {...otherData.me};
     expect(other.client).toBe(undefined);
-    expect(getRelayHandoff(other.other)?.records).toEqual(
-      getRelayHandoff(data.me?.client)?.records,
+    expect(getRelayHandoff(other.other)?.payload).toEqual(
+      getRelayHandoff(data.me?.client)?.payload,
     );
     expect(sinks.length).toBe(1);
   });
@@ -498,26 +497,6 @@ describe('server fragment reads', () => {
       path: ['me'],
     });
     await expect(read).resolves.toEqual({lastName: 'Berg'});
-  });
-
-  it('treats a @defer payload at a list index as changing lists in any way', async () => {
-    const sync = jest.spyOn(RelayServerHandoff.prototype, 'sync');
-    const {environment, sinks} = createServer();
-    const result = serverQuery(environment, Query, {});
-    sinks[0].next({
-      data: {me: {__typename: 'User', id: '4', name: 'Zuck'}},
-      extensions: {is_final: false},
-    });
-    await result;
-    sync.mockClear();
-    // A @defer payload, even at a list index, may change lists in any way.
-    sinks[0].next({
-      data: {id: '4', lastName: 'Berg'},
-      label: 'serverQueryTestQuery$defer$deferred',
-      path: ['me', 'friends', 'edges', 0],
-    });
-    expect(sync.mock.calls).toEqual([[null]]);
-    sync.mockRestore();
   });
 });
 

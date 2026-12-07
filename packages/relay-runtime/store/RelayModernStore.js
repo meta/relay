@@ -12,7 +12,6 @@
 'use strict';
 
 import type {ActorIdentifier} from '../multi-actor-environment/ActorIdentifier';
-import type {NormalizationSplitOperation} from '../util/NormalizationNode';
 import type {DataID, Disposable} from '../util/RelayRuntimeTypes';
 import type {Availability} from './DataChecker';
 import type {UpdatedRecords} from './live-resolvers/LiveResolverCache';
@@ -109,9 +108,6 @@ class RelayModernStore implements Store {
   __log: ?LogFunction;
   _queryCacheExpirationTime: ?number;
   _operationLoader: ?OperationLoader;
-  // The operation loader of each handoff operation (see
-  // `__registerHandoffModules`).
-  _handoffLoaders: ?WeakMap<RequestDescriptor, OperationLoader>;
   _optimisticSource: ?MutableRecordSource;
   _recordSource: MutableRecordSource;
   _resolverCache: LiveResolverCache;
@@ -187,7 +183,6 @@ class RelayModernStore implements Store {
     this.__log = options?.log ?? null;
     this._queryCacheExpirationTime = options?.queryCacheExpirationTime;
     this._operationLoader = options?.operationLoader ?? null;
-    this._handoffLoaders = null;
     this._optimisticSource = null;
     this._recordSource = source;
     this._releaseBuffer = [];
@@ -228,31 +223,6 @@ class RelayModernStore implements Store {
 
   getOperationLoader(): ?OperationLoader {
     return this._operationLoader;
-  }
-
-  /**
-   * Internal to Relay: `modules` are the normalizations of the `@module`
-   * operations whose data a Relay RSC handoff published under `request`, by
-   * operation reference. Garbage collection of that operation reads its
-   * `@module` selections with `modules` as well as the operation loader, so
-   * retaining the operation retains its `@module` data before the client
-   * loads the module. Other
-   * operations use only the operation loader, and a Store without one
-   * rejects `@module` selections as before.
-   */
-  __registerHandoffModules(
-    request: RequestDescriptor,
-    modules: ReadonlyMap<unknown, NormalizationSplitOperation>,
-  ): void {
-    const operationLoader = this._operationLoader;
-    if (operationLoader != null) {
-      let loaders = this._handoffLoaders;
-      if (loaders == null) {
-        loaders = new WeakMap();
-        this._handoffLoaders = loaders;
-      }
-      loaders.set(request, withModules(modules, operationLoader));
-    }
   }
 
   _getMutableRecordSource(): MutableRecordSource {
@@ -488,33 +458,6 @@ class RelayModernStore implements Store {
       });
     }
     return snapshot;
-  }
-
-  /**
-   * Internal to Relay: a Store of `source` that reads its records as this one
-   * does (the same resolver context, data IDs, operation loader and log). It
-   * exists so that a handed-off reference that hydrates reads what the server
-   * rendered rather than this Store's records (see `useRelayHandoff`).
-   */
-  __createSnapshotStore(source: MutableRecordSource): RelayModernStore {
-    return new RelayModernStore(source, {
-      actorIdentifier: this._actorIdentifier,
-      deferDeduplicatedFields: this._deferDeduplicatedFields,
-      getDataID: this._getDataID,
-      log: this.__log,
-      operationLoader: this._operationLoader,
-      resolverContext: this._resolverContext,
-      treatMissingFieldsAsNull: this._treatMissingFieldsAsNull,
-    });
-  }
-
-  /**
-   * Internal to Relay: ends, once each, the subscriptions of the Live Resolver
-   * values this Store read. They stay as they were read. For a Store that is
-   * read only for a moment (see `__createSnapshotStore`).
-   */
-  __unsubscribeFromLiveResolvers(): void {
-    this._resolverCache.endLiveResolverSubscriptions();
   }
 
   // This method will return a list of updated owners from the subscriptions
@@ -1036,7 +979,7 @@ class RelayModernStore implements Store {
           this._recordSource,
           selector,
           references,
-          this._handoffLoaders?.get(operation.request) ?? this._operationLoader,
+          this._operationLoader,
           useExecTimeResolvers,
         );
         // Yield for other work after each operation
@@ -1120,20 +1063,6 @@ class RelayModernStore implements Store {
     this.notify();
     this._updatedRecordIDs = prevUpdatedRecordIDs;
   }
-}
-
-// An operation loader that gets each reference from `modules`, else `loader`.
-function withModules(
-  modules: ReadonlyMap<unknown, NormalizationSplitOperation>,
-  loader: OperationLoader,
-): OperationLoader {
-  return {
-    get: reference => modules.get(reference) ?? loader.get(reference),
-    load: reference =>
-      modules.has(reference)
-        ? Promise.resolve(modules.get(reference))
-        : loader.load(reference),
-  };
 }
 
 function initializeRecordSource(target: MutableRecordSource) {

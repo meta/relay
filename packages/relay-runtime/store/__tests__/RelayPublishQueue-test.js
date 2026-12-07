@@ -2122,6 +2122,42 @@ describe('RelayPublishQueue', () => {
         },
       });
     });
+    it('defers through the same scope as runWithDeferredNotify', () => {
+      const notify = jest.fn(() => []);
+      const publishWithDeferredNotify = jest.fn();
+      const source = new RelayRecordSource();
+      const store = {
+        getSource: () => source,
+        notify,
+        publish: jest.fn(),
+        holdGC: jest.fn(),
+        restore: jest.fn(),
+        snapshot: jest.fn(() => []),
+        publishWithDeferredNotify,
+      };
+      const queue = new RelayPublishQueue(store, null, defaultGetDataID, null);
+      const executed = createOperationDescriptor(NameQuery, {});
+      const published = createOperationDescriptor(NameQuery, {});
+
+      let inner: ?() => void = null;
+      const flush = queue.runWithDeferredNotify(() => {
+        // What an executor commits and runs inside the scope.
+        queue.commitPayload(executed, namePayload());
+        queue.run();
+        inner = queue.publishWithDeferredNotify(published, namePayload());
+      });
+
+      // Both payloads are recorded as they publish, and neither notifies.
+      expect(publishWithDeferredNotify.mock.calls.map(call => call[1])).toEqual(
+        [executed, published],
+      );
+      expect(notify).not.toBeCalled();
+      // One notification covers both; the other continuation has nothing left.
+      flush();
+      expect(notify).toBeCalledTimes(1);
+      inner?.();
+      expect(notify).toBeCalledTimes(1);
+    });
   });
 
   describe('run()', () => {

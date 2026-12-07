@@ -1657,6 +1657,14 @@ export interface PublishQueue {
   ): () => void;
 
   /**
+   * Runs `callback` (e.g. an executor handling payloads that are already
+   * here), committing what each `run()` it makes publishes without notifying.
+   * Returns a continuation that notifies, which the caller must invoke before
+   * the next browser paint, as for `publishWithDeferredNotify`.
+   */
+  runWithDeferredNotify(callback: () => void): () => void;
+
+  /**
    * Execute all queued up operations from the other public methods.
    * Optionally provide an OperationDescriptor indicating the source operation
    * that was being processed to produce this run.

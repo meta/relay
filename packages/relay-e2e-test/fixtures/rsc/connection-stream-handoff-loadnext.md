@@ -2,19 +2,13 @@
 
 A `@server` query hands off a client pagination fragment whose `@connection`
 streams its edges (`edges @stream(initialCount: 1)`). The first page arrives in
-the handoff: one edge in the first payload, the other two streamed. The
-server's ConnectionHandler names the edges again for each streamed edge, and
-the client renames every chunk's edges so they never collide with the edges
-its own ConnectionHandler creates. Right after hydration the list calls
+the handoff: one edge in the first payload, the other two streamed after
+hydration, which the client's executor appends to the connection as for any
+`@stream`. Right after hydration the list calls
 `loadNext`, as an infinite-scroll list does when its first page doesn't fill
 the screen. The next page's edges append to the connection the handoff created,
 and navigating to another server-rendered page, whose own handoff publishes
 into the same Store, keeps working.
-
-The handoff carries only what the client reads, once: no records of the
-connection field as the server fetched it (the client reads the connection
-through its handle), and no edge the server's ConnectionHandler created again
-with the same data.
 
 ## Relay Config
 
@@ -37,6 +31,7 @@ with the same data.
 
 ```ts title="server.ts"
 import { ID, Int } from "grats";
+import { waitForGate } from "../RelayRscHost";
 
 /** @gqlDirective on FIELD */
 export function stream(args: {
@@ -54,12 +49,24 @@ type User = {
 };
 
 /** @gqlType */
-type UserEdge = {
+class UserEdge {
   /** @gqlField */
   cursor: string;
-  /** @gqlField */
-  node: User;
-};
+  constructor(cursor: string, private person: User, private gated: boolean) {
+    this.cursor = cursor;
+  }
+  /**
+   * The first page's streamed edges wait for the `stream` gate, so the
+   * handoff's first payload holds only the first edge.
+   * @gqlField
+   */
+  async node(): Promise<User> {
+    if (this.gated) {
+      await waitForGate("stream");
+    }
+    return this.person;
+  }
+}
 
 /** @gqlType */
 type PageInfo = {
@@ -91,7 +98,10 @@ export function people(args: { first: Int; after?: string | null }): UserConnect
   const start = args.after == null ? 0 : Number(args.after) + 1;
   const page = PEOPLE.slice(start, start + args.first);
   return {
-    edges: page.map((node, index) => ({ cursor: String(start + index), node })),
+    edges: page.map(
+      (node, index) =>
+        new UserEdge(String(start + index), node, args.after == null && index > 0),
+    ),
     pageInfo: {
       hasNextPage: start + page.length < PEOPLE.length,
       hasPreviousPage: start > 0,
@@ -238,12 +248,11 @@ cometjs
 ## Steps
 
 ```steps
+release "stream"
 wait "Person: P3"
-requests "POST /graphql" 1
 wait "Person: P5"
+requests "POST /graphql" 1
 wait "Edges: 5"
-wire-excludes "client:root:people(first:3)"
-wire-excludes "__PeopleList_people_connection:edges:1"
 navigate "?view=other"
 wait "Other: Zed"
 ```

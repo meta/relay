@@ -11,7 +11,7 @@
 
 'use strict';
 
-import type {RelayHandoffChunk, RelayHandoffRecords} from '../RelayHandoff';
+import type {RelayHandoffChunk} from '../RelayHandoff';
 import type {ServerFragmentThenable} from '../useServerFragment';
 import type {GraphQLResponse} from 'relay-runtime/network/RelayNetworkTypes';
 import type {Sink} from 'relay-runtime/network/RelayObservable';
@@ -28,11 +28,130 @@ const {
   commitLocalUpdate,
   graphql,
 } = require('relay-runtime');
+const {
+  MultiActorEnvironment,
+  getActorIdentifier,
+} = require('relay-runtime/multi-actor-environment');
 
 const SpreadsQuery = graphql`
   query serverQueryPartialTestSpreadsQuery @server {
     ...serverQueryPartialTestOuter_query
     ...serverQueryPartialTestClient_query @alias(as: "client")
+  }
+`;
+
+// A query that only spreads a client fragment whose list streams.
+const SpreadStreamQuery = graphql`
+  query serverQueryPartialTestSpreadStreamQuery @server {
+    ...serverQueryPartialTestStream_query @alias(as: "client")
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestStream_query on Query {
+    me {
+      friends(first: 10) {
+        edges @stream(initial_count: 1, label: "edges") {
+          node {
+            name
+          }
+        }
+      }
+    }
+  }
+`;
+
+// A query that spreads a client fragment whose deferred fragment's field a
+// server fragment also selects: graphql-js leaves that fragment out of its
+// response.
+const DeduplicatedDeferQuery = graphql`
+  query serverQueryPartialTestDeduplicatedDeferQuery @server {
+    ...serverQueryPartialTestName_query
+    ...serverQueryPartialTestDeferred_query @alias(as: "client")
+  }
+`;
+
+// A client fragment whose deferred fragment has another nested in it, whose
+// field the query also selects outside them: graphql-js leaves both out of a
+// plain response.
+const NestedDeferQuery = graphql`
+  query serverQueryPartialTestNestedDeferQuery @server {
+    me {
+      name
+      ...serverQueryPartialTestNestedDefer_user @alias(as: "client")
+    }
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestNestedDefer_user on User {
+    ...serverQueryPartialTestNestedDeferName_user @defer(label: "name")
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestNestedDeferName_user on User {
+    name
+    ...serverQueryPartialTestNestedDeferInner_user @defer(label: "inner")
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestNestedDeferInner_user on User {
+    name
+  }
+`;
+
+// Two roots, on two users, whose deferred fragment is on the same record.
+const RowsQuery = graphql`
+  query serverQueryPartialTestRowsQuery @server {
+    me {
+      hometown {
+        name
+      }
+      ...serverQueryPartialTestRow_user @alias(as: "row")
+    }
+    node(id: "5") {
+      ... on User {
+        ...serverQueryPartialTestRow_user @alias(as: "row")
+      }
+    }
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestRow_user on User {
+    hometown {
+      ...serverQueryPartialTestHometown_page @defer(label: "hometown")
+    }
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestHometown_page on Page {
+    name
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestName_query on Query @server {
+    me {
+      name
+    }
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestDeferred_query on Query {
+    me {
+      ...serverQueryPartialTestDeferredName_user @defer(label: "name")
+    }
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestDeferredName_user on User {
+    name
   }
 `;
 
@@ -143,6 +262,28 @@ const ChainDeferMiddleFragment = graphql`
   }
 `;
 
+const RowDeferQuery = graphql`
+  query serverQueryPartialTestRowDeferQuery @server {
+    me {
+      ...serverQueryPartialTestRowDefer_user @alias(as: "client")
+    }
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestRowDefer_user on User {
+    actors {
+      ...serverQueryPartialTestRowDeferName_actor @defer(label: "row")
+    }
+  }
+`;
+
+graphql`
+  fragment serverQueryPartialTestRowDeferName_actor on Actor {
+    name
+  }
+`;
+
 const ME = {
   __typename: 'User',
   id: '4',
@@ -180,27 +321,21 @@ function valueOf<T>(tracked: Tracked<T>): T {
   return value;
 }
 
-function describeRecords(records: RelayHandoffRecords): string {
-  return Object.keys(records)
-    .sort()
-    .map(id => `${id}{${Object.keys(records[id]).sort().join(',')}}`)
-    .join(' ');
-}
-
-// The records of a handed-off root, then of each chunk as it arrives.
+// The response a handed-off root carries, then each chunk's changes to it as
+// they arrive.
 function followHandoff(ref: unknown): Array<string> {
   const handoff = getRelayHandoff(ref);
   if (handoff == null) {
     throw new Error('Expected a handoff.');
   }
-  const chunks = [describeRecords(handoff.records)];
+  const chunks = [JSON.stringify(handoff.payload) ?? ''];
   const follow = (next: Promise<?RelayHandoffChunk>): void => {
     next.then(
       chunk => {
         if (chunk == null) {
           chunks.push('end');
         } else {
-          chunks.push(describeRecords(chunk.records));
+          chunks.push(JSON.stringify(chunk.payload) ?? '');
           follow(chunk.next);
         }
       },
@@ -250,15 +385,263 @@ describe('serverQuery with partial availability', () => {
     const client = followHandoff(data.client);
     await flush();
     expect(inner.status).toBe('pending');
-    expect(client).toEqual(['client:root{__typename}']);
+    // The root's data is not here yet: its first payload waits for it.
+    expect(client).toEqual(['null']);
 
     sinks[0].next({data: {me: ME}});
     sinks[0].complete();
     await flush();
     expect(inner.value).toEqual({me: {lastName: 'Berg'}});
     expect(client).toEqual([
-      'client:root{__typename}',
-      '4{__typename,id,username} client:root{__typename,me}',
+      'null',
+      '{"data":{"me":{"username":"zuck","id":"4"}}}',
+      'end',
+    ]);
+  });
+
+  it('hands off the stream items of a root handed off before its data arrived', async () => {
+    const {environment, sinks} = createServer();
+    const query = track(serverQuery(environment, SpreadStreamQuery, {}));
+    await flush();
+    const client = followHandoff(valueOf(query).client);
+    await flush();
+    expect(client).toEqual(['null']);
+    const edge = (name: string) => ({
+      node: {__typename: 'User', id: name, name},
+    });
+    sinks[0].next({
+      data: {
+        me: {__typename: 'User', friends: {edges: [edge('f0')]}, id: '4'},
+      },
+      extensions: {is_final: false},
+    });
+    // The root's data is sent before the next item arrives.
+    await flush();
+    sinks[0].next({
+      data: edge('f1'),
+      label: 'serverQueryPartialTestStream_query$stream$edges',
+      path: ['me', 'friends', 'edges', 1],
+    });
+    sinks[0].complete();
+    await flush();
+    // The root's data, once it arrived, and then the item its stream
+    // placeholder takes.
+    expect(
+      client.map(chunk => (chunk === 'end' ? chunk : JSON.parse(chunk))),
+    ).toEqual([
+      null,
+      {
+        data: {
+          me: {friends: {edges: [{node: {id: 'f0', name: 'f0'}}]}, id: '4'},
+        },
+      },
+      {
+        data: {node: {id: 'f1', name: 'f1'}},
+        label: 'serverQueryPartialTestStream_query$stream$edges',
+        path: ['me', 'friends', 'edges', 1],
+      },
+      'end',
+    ]);
+  });
+
+  // The stream's later items, on a root its handoff sends once the root's
+  // data arrived.
+  async function streamItemToRoot(
+    sinks: Array<Sink<GraphQLResponse>>,
+    clientRef: () => unknown,
+  ): Promise<Array<unknown>> {
+    const edge = (name: string) => ({
+      node: {__typename: 'User', id: name, name},
+    });
+    sinks[0].next({
+      data: {
+        me: {__typename: 'User', friends: {edges: [edge('f0')]}, id: '4'},
+      },
+      extensions: {is_final: false},
+    });
+    await flush();
+    const client = followHandoff(clientRef());
+    sinks[0].next({
+      data: edge('f1'),
+      label: 'serverQueryPartialTestStream_query$stream$edges',
+      path: ['me', 'friends', 'edges', 1],
+    });
+    sinks[0].complete();
+    await flush();
+    // A root handed off before its data arrived starts with no payload.
+    return client
+      .map(chunk => (chunk === 'end' ? chunk : JSON.parse(chunk)))
+      .filter(chunk => chunk != null);
+  }
+
+  const STREAMED = [
+    {
+      data: {
+        me: {friends: {edges: [{node: {id: 'f0', name: 'f0'}}]}, id: '4'},
+      },
+    },
+    {
+      data: {node: {id: 'f1', name: 'f1'}},
+      label: 'serverQueryPartialTestStream_query$stream$edges',
+      path: ['me', 'friends', 'edges', 1],
+    },
+    'end',
+  ];
+
+  it('hands off a later stream item to the second of two server queries that share one request', async () => {
+    const {environment, sinks} = createServer();
+    track(serverQuery(environment, SpreadStreamQuery, {}));
+    const second = track(serverQuery(environment, SpreadStreamQuery, {}));
+    await flush();
+    // One network request serves both.
+    expect(sinks.length).toBe(1);
+    expect(await streamItemToRoot(sinks, () => valueOf(second).client)).toEqual(
+      STREAMED,
+    );
+  });
+
+  it('hands off a later stream item in an actor environment', async () => {
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const environment = new MultiActorEnvironment({
+      createNetworkForActor: () =>
+        Network.create(() =>
+          Observable.create((sink: Sink<GraphQLResponse>) => {
+            sinks.push(sink);
+          }),
+        ),
+    }).forActor(getActorIdentifier('actor'));
+    const query = track(serverQuery(environment, SpreadStreamQuery, {}));
+    expect(await streamItemToRoot(sinks, () => valueOf(query).client)).toEqual(
+      STREAMED,
+    );
+  });
+
+  it("sends a list item's deferred fragment as soon as the server receives it", async () => {
+    const {environment, sinks} = createServer();
+    const query = track(serverQuery(environment, RowDeferQuery, {}));
+    sinks[0].next({
+      data: {
+        me: {
+          __typename: 'User',
+          actors: [
+            {__typename: 'User', id: 'a1'},
+            {__typename: 'User', id: 'a2'},
+          ],
+          id: '4',
+        },
+      },
+      extensions: {is_final: false},
+    });
+    await flush();
+    const client = followHandoff(valueOf(query).me?.client);
+    await flush();
+    // The first row's payload, while the request is still open.
+    const label = 'serverQueryPartialTestRowDefer_user$defer$row';
+    sinks[0].next({
+      data: {__typename: 'User', id: 'a1', name: 'Ada'},
+      label,
+      path: ['me', 'actors', 0],
+    });
+    await flush();
+    expect(client.length).toBe(2);
+    expect(JSON.parse(client[1])).toMatchObject({
+      data: {name: 'Ada'},
+      label,
+      path: ['actors', 0],
+    });
+    sinks[0].complete();
+  });
+
+  it('sends each root the deferred fragment a plain response left out, once the request ends', async () => {
+    const {environment, sinks} = createServer();
+    const query = track(serverQuery(environment, RowsQuery, {}));
+    const hometown = {__typename: 'Page', id: 'page:1'};
+    sinks[0].next({
+      data: {
+        me: {
+          __typename: 'User',
+          hometown: {...hometown, name: 'Palo Alto'},
+          id: '4',
+        },
+        node: {__typename: 'User', hometown, id: '5'},
+      },
+      extensions: {is_final: false},
+    });
+    await flush();
+    const data = valueOf(query);
+    const first = followHandoff(data.me?.row);
+    const second = followHandoff(data.node?.row);
+    await flush();
+    sinks[0].complete();
+    await flush();
+    await flush();
+    const parse = (chunks: Array<string>) =>
+      chunks.map(chunk => (chunk === 'end' ? chunk : JSON.parse(chunk)));
+    // Each root gets the `@defer` payload at its own placeholder.
+    [first, second].forEach(chunks => {
+      expect(parse(chunks).slice(-2)).toEqual([
+        {
+          data: {name: 'Palo Alto'},
+          label: 'serverQueryPartialTestRow_user$defer$hometown',
+          path: ['hometown'],
+        },
+        'end',
+      ]);
+    });
+  });
+
+  it('sends the deferred fragments a plain response left out, nested ones too, once the request ends', async () => {
+    const {environment, sinks} = createServer();
+    const query = track(serverQuery(environment, NestedDeferQuery, {}));
+    sinks[0].next({data: {me: {__typename: 'User', id: '4', name: 'Ada'}}});
+    await flush();
+    const client = followHandoff(valueOf(query).me?.client);
+    await flush();
+    sinks[0].complete();
+    await flush();
+    await flush();
+    expect(
+      client
+        .slice(-3)
+        .map(chunk => (chunk === 'end' ? chunk : JSON.parse(chunk))),
+    ).toEqual([
+      {
+        data: {name: 'Ada'},
+        label: 'serverQueryPartialTestNestedDefer_user$defer$name',
+        path: [],
+      },
+      {
+        data: {name: 'Ada'},
+        label: 'serverQueryPartialTestNestedDeferName_user$defer$inner',
+        path: [],
+      },
+      'end',
+    ]);
+  });
+
+  it("sends a deferred fragment that a root's payload read again finds before the root ends", async () => {
+    const {environment, sinks} = createServer();
+    const query = track(serverQuery(environment, DeduplicatedDeferQuery, {}));
+    await flush();
+    const client = followHandoff(valueOf(query).client);
+    await flush();
+    expect(client).toEqual(['null']);
+    // The root's payload, waiting for its data, is read again after the
+    // request ended, and finds the `@defer` placeholder then.
+    sinks[0].next({data: {me: {__typename: 'User', id: '4', name: 'Ada'}}});
+    sinks[0].complete();
+    await flush();
+    await flush();
+    expect(
+      client.map(chunk => (chunk === 'end' ? chunk : JSON.parse(chunk))),
+    ).toEqual([
+      null,
+      {data: {me: {id: '4'}}},
+      {
+        data: {name: 'Ada'},
+        label: 'serverQueryPartialTestDeferred_query$defer$name',
+        path: ['me'],
+      },
       'end',
     ]);
   });
@@ -283,13 +666,13 @@ describe('serverQuery with partial availability', () => {
     const client = followHandoff(me.client);
     await flush();
     expect(server.status).toBe('pending');
-    expect(client).toEqual(['4{__typename}']);
+    expect(client).toEqual(['null']);
 
     sinks[1].next({data: {me: ME}});
     sinks[1].complete();
     await flush();
     expect(server.value).toEqual({lastName: 'Berg'});
-    expect(client).toEqual(['4{__typename}', '4{__typename,username}', 'end']);
+    expect(client).toEqual(['null', '{"data":{"username":"zuck"}}', 'end']);
   });
 
   it('resolves a query once a concurrent query of the request writes its own data', async () => {
@@ -420,7 +803,7 @@ describe('serverQuery with partial availability', () => {
     await flush();
     expect(inner.status).toBe('rejected');
     expect(String(inner.error)).toContain('backend failed');
-    expect(client).toEqual(['client:root{__typename}', 'failed']);
+    expect(client).toEqual(['null', 'failed']);
   });
 
   it('rejects when its signal was already aborted, although the Store has its data', async () => {

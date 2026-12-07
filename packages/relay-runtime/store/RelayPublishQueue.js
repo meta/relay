@@ -103,6 +103,9 @@ class RelayPublishQueue implements PublishQueue {
   // True if data was published without notifying, so the next `run()` must not
   // short-circuit as a noop and leave those subscribers untold.
   _pendingNotify: boolean;
+  // While positive (see `runWithDeferredNotify`), `run()` commits without
+  // notifying.
+  _deferringNotify: number = 0;
   // Payloads to apply or Sources to publish to the store with the next `run()`.
   // $FlowFixMe[unclear-type] See explanation below.
   _pendingData: Set<PendingCommit<any>>;
@@ -196,6 +199,7 @@ class RelayPublishQueue implements PublishQueue {
       operation,
       payload,
       updater,
+      deferNotify: this._deferringNotify > 0,
     });
   }
 
@@ -233,27 +237,21 @@ class RelayPublishQueue implements PublishQueue {
     operation: OperationDescriptor,
     payload: RelayResponsePayload,
   ): () => void {
-    this._assertNotRunning();
-    // `commitPayload`, but flagged so the publish routes to the store's
-    // `publishWithDeferredNotify`.
-    this._pendingBackupRebase = true;
-    this._pendingData.add({
-      kind: 'payload',
-      operation,
-      payload,
-      updater: null,
-      deferNotify: true,
+    return this.runWithDeferredNotify(() => {
+      this.commitPayload(operation, payload);
+      this.run();
     });
-    this._isRunning = true;
-    this._runWithoutNotifying();
-    this._isRunning = false;
-    this._pendingNotify = true;
+  }
 
-    // Holds no state: flushes whatever notify is pending, so extra or stale
-    // calls are free and two publishes in one render share one flush.
+  runWithDeferredNotify(callback: () => void): () => void {
+    this._deferringNotify++;
+    try {
+      callback();
+    } finally {
+      this._deferringNotify--;
+    }
     return () => {
-      // Already discharged, by an earlier call or by an unrelated `run()`.
-      if (this._pendingNotify) {
+      if (this._pendingNotify && this._deferringNotify === 0) {
         this.run();
       }
     };
@@ -284,6 +282,15 @@ class RelayPublishQueue implements PublishQueue {
 
     if (runIsANoop) {
       this._isRunning = false;
+      return [];
+    }
+
+    if (this._deferringNotify > 0) {
+      // Each payload was published as `publishWithDeferredNotify` publishes:
+      // the Store records its operation now and notifies at the next `run()`.
+      this._runWithoutNotifying();
+      this._isRunning = false;
+      this._pendingNotify = true;
       return [];
     }
 

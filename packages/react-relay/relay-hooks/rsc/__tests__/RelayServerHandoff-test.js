@@ -22,13 +22,10 @@ const RelayServerHandoff = require('../RelayServerHandoff');
 const serverQuery = require('../serverQuery');
 const {readServerFragment} = require('../useServerFragment');
 const {
-  createActorsServer,
-  serveOverlappingActors,
-} = require('./RelayHandoffTestOverlappingQueries');
-const {
   Environment,
   Network,
   Observable,
+  Record: RelayModernRecord,
   RecordSource,
   Store,
   createOperationDescriptor,
@@ -429,67 +426,17 @@ function withModuleProviders(query: unknown, provider: unknown): unknown {
 }
 
 describe('RelayServerHandoff', () => {
-  it('orders the records of every handoff and chunk of a request among its writes', async () => {
-    const server = createActorsServer(config => new Environment(config));
-    const {second, twin} = await serveOverlappingActors(server, 'truncated');
-    // The twin's handoff and its chunks, then the second query's, as the
-    // server copied them.
-    const writes = async (ref: unknown) => {
-      const handoff = getRelayHandoff(ref);
-      if (handoff == null) {
-        throw new Error('Expected a handoff.');
-      }
-      const sequences = [handoff.sequence];
-      let chunk = await handoff.next;
-      while (chunk != null) {
-        sequences.push(chunk.sequence);
-        chunk = await chunk.next;
-      }
-      return {sequences, serverStore: handoff.serverStore};
-    };
-    const twinWrites = await writes(twin);
-    const secondWrites = await writes(second);
-    expect(secondWrites.serverStore).toBe(twinWrites.serverStore);
-    // The twin's handoff, its streamed item, and the list the second query's
-    // first payload cut back; then the second query's handoff and items.
-    expect(twinWrites.sequences).toHaveLength(3);
-    expect(secondWrites.sequences).toHaveLength(3);
-    const all = [...twinWrites.sequences, ...secondWrites.sequences];
-    expect(new Set(all).size).toBe(all.length);
-    expect([...twinWrites.sequences].sort((a, b) => a - b)).toEqual(
-      twinWrites.sequences,
-    );
-    expect([...secondWrites.sequences].sort((a, b) => a - b)).toEqual(
-      secondWrites.sequences,
-    );
-    expect(twinWrites.sequences[1]).toBeLessThan(secondWrites.sequences[0]);
-    expect(secondWrites.sequences[1]).toBeGreaterThan(twinWrites.sequences[2]);
-    // Another request's writes are ordered on their own.
-    const other = await serveOverlappingActors(
-      createActorsServer(config => new Environment(config)),
-      'truncated',
-    );
-    expect((await writes(other.twin)).serverStore).not.toBe(
-      twinWrites.serverStore,
-    );
-  });
-
-  it("hands off only a client fragment's records, with the variables it reads", async () => {
+  it("hands off only a client fragment's data, with the variables it reads", async () => {
     const {me} = await start();
     const handoff = getHandoff(me.client);
     expect(handoff.dataID).toBe('4');
+    expect(handoff.typeName).toBe('User');
     expect(handoff.variables).toEqual({size: [32]});
-    expect(handoff.records).toEqual({
-      '4': {
-        __typename: 'User',
+    // The response the client fragment's normalization reads.
+    expect(handoff.payload).toEqual({
+      data: {
         lastName: 'Zuckerberg',
-        'profilePicture(size:[32])': {
-          __ref: 'client:4:profilePicture(size:[32])',
-        },
-      },
-      'client:4:profilePicture(size:[32])': {
-        __typename: 'Image',
-        uri: '4.jpg',
+        profilePicture: {uri: '4.jpg'},
       },
     });
     // The reference crosses as its ID, fragment arguments and handoff.
@@ -548,13 +495,49 @@ describe('RelayServerHandoff', () => {
     });
     server.sinks[0].complete();
     const chunk = await handoff.next;
-    expect(chunk?.records).toEqual({
-      'client:__type:User': {
-        __isNamed: true,
-        __typename: '__TypeSchema',
-      },
+    // The client fragment's deferred payload, from the root.
+    expect(chunk?.payload).toEqual({
+      data: {__isNamed: 'User', name: 'Ada'},
+      label: 'RelayServerHandoffTestAbstract_user$defer$abstract',
+      path: [],
     });
   });
+
+  // graphql-js leaves out (does not announce) a deferred fragment whose fields
+  // an earlier result already sent; the server's executor applies it with that
+  // result.
+  it.each([
+    [
+      {
+        data: {
+          me: {__isNamed: 'User', __typename: 'User', id: '4', name: 'Ada'},
+        },
+        hasNext: true,
+        pending: [],
+      },
+      {hasNext: false},
+    ],
+  ])(
+    'sends a deferred fragment that a response in the incremental delivery format left out',
+    async (first, last) => {
+      const server = createServer();
+      const result = serverQuery(server.environment, AbstractQuery, {});
+      server.sinks[0].next(first);
+      const handoff = getHandoff((await result).me?.client);
+      expect(handoff.payload).toEqual({
+        data: {name: 'Ada'},
+      });
+      const chunk = await handoff.next;
+      expect(chunk?.payload).toEqual({
+        data: {__isNamed: 'User', name: 'Ada'},
+        label: 'RelayServerHandoffTestAbstract_user$defer$abstract',
+        path: [],
+      });
+      server.sinks[0].next(last);
+      server.sinks[0].complete();
+      expect(await chunk?.next).toBe(null);
+    },
+  );
 
   it('normalizes a client fragment on a union member only for that member', async () => {
     const server = createServer();
@@ -586,9 +569,8 @@ describe('RelayServerHandoff', () => {
     expect(getHandoff(me.args).variables).toEqual({
       RelayServerHandoffTestArgs_user$scale: [2],
     });
-    expect(getHandoff(me.args).records['4']).toEqual({
-      __typename: 'User',
-      'profilePicture(size:[2])': {__ref: 'client:4:profilePicture(size:[2])'},
+    expect(getHandoff(me.args).payload?.data).toEqual({
+      scaled: {uri: '4@2x.jpg'},
     });
   });
 
@@ -609,12 +591,9 @@ describe('RelayServerHandoff', () => {
       '5',
       '6',
     ]);
-    expect(getHandoff(edges[0]?.node?.client).records['5']).toEqual({
-      __typename: 'User',
+    expect(getHandoff(edges[0]?.node?.client).payload?.data).toEqual({
       lastName: 'Lovelace',
-      'profilePicture(size:[32])': {
-        __ref: 'client:5:profilePicture(size:[32])',
-      },
+      profilePicture: {uri: '5.jpg'},
     });
 
     // A server fragment read hands off the client references in its data,
@@ -627,27 +606,25 @@ describe('RelayServerHandoff', () => {
     expect(JSON.stringify(server.nested)).not.toContain('SECRET');
   });
 
-  it('sends deferred records in a later chunk and ends with null', async () => {
+  it('sends a root whose data the query defers once that data arrives, and ends with null', async () => {
     const {me, sinks} = await start();
     const handoff = getHandoff(me.deferred);
-    expect(handoff.records['4']).toEqual({__typename: 'User'});
+    // The root's data is the query's deferred fragment's: none is here yet.
+    expect(handoff.payload).toBe(null);
     sinks[0].next({
       data: {emailAddresses: ['zuck@example.com'], id: '4'},
       label: 'RelayServerHandoffTestQuery$defer$deferred',
       path: ['me'],
     });
     const chunk = await handoff.next;
-    expect(chunk?.records).toEqual({
-      '4': {
-        __typename: 'User',
-        emailAddresses: ['zuck@example.com'],
-      },
+    expect(chunk?.payload).toEqual({
+      data: {emailAddresses: ['zuck@example.com']},
     });
     sinks[0].complete();
     expect(await chunk?.next).toBe(null);
   });
 
-  it('sends a whole list again when it changed other than by appending', async () => {
+  it("hands off only the query's own payloads, not a later write to the Store", async () => {
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const environment = new Environment({
       // Edges named after their node, so a replaced item changes the list.
@@ -682,7 +659,9 @@ describe('RelayServerHandoff', () => {
     });
     const data = await result;
     const handoff = getHandoff(data.me?.client);
-    // The middle item is replaced and an item appended, in one write.
+    // Another write to the server's Store (here a payload of the query's own
+    // operation that no network response made) replaces the middle item and
+    // appends one. Only the payloads the request receives are handed off.
     environment.commitPayload(createOperationDescriptor(StreamQuery, {}), {
       me: {
         __typename: 'User',
@@ -691,18 +670,10 @@ describe('RelayServerHandoff', () => {
       },
     });
     sinks[0].complete();
-    const chunk = await handoff.next;
-    const records = chunk?.records;
-    if (records == null) {
-      throw new Error('Expected a chunk.');
-    }
-    const lists = Object.keys(records)
-      .map(dataID => records[dataID].edges)
-      .filter(Boolean);
-    expect(lists).toEqual([
-      {__refs: ['edge:f0', 'edge:fx', 'edge:f2', 'edge:f3']},
-    ]);
-    expect(records.fx).toEqual(expect.objectContaining({name: 'fx'}));
+    expect(await handoff.next).toBe(null);
+    expect(handoff.payload?.data?.friends).toEqual({
+      edges: ['f0', 'f1', 'f2'].map(id => ({node: {id, name: id}})),
+    });
   });
 
   it("fails a root's chunks when the request completes without its data", async () => {
@@ -733,122 +704,25 @@ describe('RelayServerHandoff', () => {
     expect(await getHandoff(data.me?.client).next).toBe(null);
   });
 
-  it('sends a field again when only its error changed', async () => {
-    const {environment, me, sinks} = await start();
-    const handoff = getHandoff(me.client);
-    const store = environment.getStore();
-    store.publish(
-      RecordSource.create({
-        '4': {
-          __errors: {lastName: [{message: 'Last name failed'}]},
-          __id: '4',
-          __typename: 'User',
-          lastName: null,
-        },
-      }),
-    );
-    store.notify();
-    sinks[0].next({
-      data: {emailAddresses: ['zuck@example.com'], id: '4'},
-      label: 'RelayServerHandoffTestQuery$defer$deferred',
-      path: ['me'],
+  it("sends a root's field errors with its payload", async () => {
+    const server = createServer();
+    const variables: RelayServerHandoffTestQuery$variables = {
+      secret: false,
+      size: [32],
+    };
+    const result = serverQuery(server.environment, Query, variables);
+    server.sinks[0].next({
+      data: {me: {...ME, lastName: null}},
+      errors: [{message: 'Last name failed', path: ['me', 'lastName']}],
+      extensions: {is_final: false},
     });
-    const failed = await handoff.next;
-    expect(failed?.records['4']).toEqual({
-      __errors: {lastName: [{message: 'Last name failed'}]},
-      __typename: 'User',
-      lastName: null,
-    });
-    // The same value, now without the error.
-    store.publish(
-      RecordSource.create({
-        '4': {__id: '4', __typename: 'User', lastName: null},
-      }),
-    );
-    store.notify();
-    sinks[0].complete();
-    const cleared = await failed?.next;
-    expect(cleared?.records['4']).toEqual({
-      __typename: 'User',
-      lastName: null,
-    });
-  });
-
-  it('does not send a field again when only the key order of its value changed', async () => {
-    const {environment, me, sinks} = await start();
-    const handoff = getHandoff(me.client);
-    const store = environment.getStore();
-    // An object value, as a JSON custom scalar has.
-    store.publish(
-      RecordSource.create({
-        '4': {
-          __id: '4',
-          __typename: 'User',
-          lastName: {first: 'Mark', last: 'Zuckerberg'},
-        },
-      }),
-    );
-    store.notify();
-    sinks[0].next({
-      data: {emailAddresses: ['zuck@example.com'], id: '4'},
-      label: 'RelayServerHandoffTestQuery$defer$deferred',
-      path: ['me'],
-    });
-    const changed = await handoff.next;
-    expect(changed?.records['4']).toEqual({
-      __typename: 'User',
-      lastName: {first: 'Mark', last: 'Zuckerberg'},
-    });
-    // The same value with its keys in another order. A field that the client
-    // fragment doesn't read changes in the same write, so the Store takes the
-    // new object.
-    store.publish(
-      RecordSource.create({
-        '4': {
-          __id: '4',
-          __typename: 'User',
-          firstName: 'Marcus',
-          lastName: {last: 'Zuckerberg', first: 'Mark'},
-        },
-      }),
-    );
-    store.notify();
-    sinks[0].complete();
-    expect(await changed?.next).toBe(null);
-  });
-
-  it('sends a field again when only its Date value changed', async () => {
-    const {environment, me, sinks} = await start();
-    const handoff = getHandoff(me.client);
-    const store = environment.getStore();
-    // A `Date`, as a custom scalar can hold.
-    store.publish(
-      RecordSource.create({
-        '4': {__id: '4', __typename: 'User', lastName: new Date(0)},
-      }),
-    );
-    store.notify();
-    sinks[0].next({
-      data: {emailAddresses: ['zuck@example.com'], id: '4'},
-      label: 'RelayServerHandoffTestQuery$defer$deferred',
-      path: ['me'],
-    });
-    const first = await handoff.next;
-    expect(first?.records['4']).toEqual({
-      __typename: 'User',
-      lastName: new Date(0),
-    });
-    store.publish(
-      RecordSource.create({
-        '4': {__id: '4', __typename: 'User', lastName: new Date(1000)},
-      }),
-    );
-    store.notify();
-    sinks[0].complete();
-    const changed = await first?.next;
-    expect(changed?.records['4']).toEqual({
-      __typename: 'User',
-      lastName: new Date(1000),
+    const handoff = getHandoff((await result).me?.client);
+    expect(handoff.payload).toEqual({
+      data: {
+        lastName: null,
+        profilePicture: {uri: '4.jpg'},
+      },
+      errors: [{message: 'Last name failed', path: ['lastName']}],
     });
   });
 
@@ -877,7 +751,7 @@ describe('RelayServerHandoff', () => {
     expect(await getHandoff(data.me?.client).next).toBe(null);
   });
 
-  it('hands off @module data with its loaded normalization', async () => {
+  it('hands off @module data with the names the client loads its module by', async () => {
     const sinks: Array<Sink<GraphQLResponse>> = [];
     const PlainNormalization = require('./__generated__/RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql');
     const operationLoader = {
@@ -918,21 +792,20 @@ describe('RelayServerHandoff', () => {
     const data = await result;
     const handoff = getHandoff(data.me?.client);
     expect(await handoff.next).toBe(null);
-    // The module's normalization goes with the data, by the reference the
-    // record names and the document of its `@match`.
-    expect(handoff.modules).toEqual({
-      'RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql':
-        PlainNormalization,
-    });
-    const records = handoff.records;
-    expect(Object.values(records)).toContainEqual(
-      expect.objectContaining({
+    // The module's names, which the client's normalizer reads from the
+    // response, and its data, which the client normalizes with the module's
+    // normalization from its own operation loader.
+    expect(handoff.payload?.data).toEqual({
+      nameRenderer: {
         __module_component_RelayServerHandoffTestModule_user:
           'PlainUserNameRenderer.react',
+        __module_operation_RelayServerHandoffTestModule_user:
+          'RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql',
         __typename: 'PlainUserNameRenderer',
+        data: {id: 'data', text: 'Zuck'},
         plaintext: 'Zuck',
-      }),
-    );
+      },
+    });
   });
 
   it('hands off the @module data of two fragments that select the same field', async () => {
@@ -976,10 +849,13 @@ describe('RelayServerHandoff', () => {
     sinks[0].complete();
     const me = (await result).me;
     const handoff = getHandoff(me?.client);
-    expect(Object.values(handoff.records)).toContainEqual(
+    expect(handoff.payload?.data?.nameRenderer).toEqual(
       expect.objectContaining({
+        __module_component_RelayServerHandoffTestModuleA_user:
+          'APlainUserNameRenderer.react',
         __module_component_RelayServerHandoffTestModuleB_user:
           'BPlainUserNameRenderer.react',
+        plaintext: 'Zuck',
       }),
     );
     await expect(handoff.next).resolves.toBe(null);
@@ -1004,7 +880,7 @@ describe('RelayServerHandoff', () => {
     sinks[0].next(moduleResponse);
     sinks[0].complete();
     const data = await result;
-    expect(Object.values(getHandoff(data.me?.client).records)).toContainEqual(
+    expect(getHandoff(data.me?.client).payload?.data?.nameRenderer).toEqual(
       expect.objectContaining({plaintext: 'Zuck'}),
     );
   });
@@ -1037,59 +913,17 @@ describe('RelayServerHandoff', () => {
     sinks[0].next({...moduleResponse, extensions: {is_final: false}});
     const data = await result;
     const handoff = getHandoff(data.me?.client);
+    // The server reads the module's data once its loader has the module.
+    expect(handoff.payload).toBe(null);
     resolveLoad();
     // The network stays open.
     const chunk = await handoff.next;
-    expect(Object.values(chunk?.records ?? {})).toContainEqual(
-      expect.objectContaining({plaintext: 'Zuck'}),
-    );
-    // The normalization goes with the first chunk after it loaded, although
-    // the record that names it did not change.
-    expect(handoff.modules).toBe(undefined);
-    expect(chunk?.modules).toEqual({
-      'RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql':
-        PlainNormalization,
-    });
-  });
-
-  it('sends a @module normalization once it loads, even if no record changed', async () => {
-    const sinks: Array<Sink<GraphQLResponse>> = [];
-    const PlainNormalization = require('./__generated__/RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql');
-    let loaded = false;
-    const environment = new Environment({
-      isServer: true,
-      network: Network.create(() =>
-        Observable.create((sink: Sink<GraphQLResponse>) => {
-          sinks.push(sink);
-        }),
-      ),
-      operationLoader: {
-        get: () => (loaded ? PlainNormalization : null),
-        load: () => new Promise(() => {}),
-      },
-      store: new Store(new RecordSource()),
-    });
-    const result = serverQuery(environment, ModuleQuery, {});
-    sinks[0].next({...moduleResponse, extensions: {is_final: false}});
-    const data = await result;
-    const handoff = getHandoff(data.me?.client);
-    expect(handoff.modules).toBe(undefined);
-    // The loader has the normalization; an update the root copies nothing
-    // new from sends it.
-    loaded = true;
-    const store = environment.getStore();
-    store.publish(
-      RecordSource.create({
-        '4': {__id: '4', __typename: 'User', name: 'Mark'},
+    expect(chunk?.payload.data?.nameRenderer).toEqual(
+      expect.objectContaining({
+        data: {id: 'data', text: 'Zuck'},
+        plaintext: 'Zuck',
       }),
     );
-    store.notify();
-    const chunk = await handoff.next;
-    expect(chunk?.records).toEqual({});
-    expect(chunk?.modules).toEqual({
-      'RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql':
-        PlainNormalization,
-    });
   });
 
   it('hands off @module data once its normalization loads, when the Store already has it', async () => {
@@ -1135,23 +969,16 @@ describe('RelayServerHandoff', () => {
     sinks[0].next({...moduleResponse, extensions: {is_final: false}});
     const data = await result;
     const handoff = getHandoff(data.me?.client);
-    expect(handoff.modules).toBe(undefined);
-    expect(Object.values(handoff.records)).not.toContainEqual(
-      expect.objectContaining({plaintext: 'Zuck'}),
-    );
+    expect(handoff.payload).toBe(null);
     // Loading the module publishes no changed record; the network stays
     // open.
     resolveLoad();
     const chunk = await handoff.next;
-    expect(chunk?.modules).toEqual({
-      'RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql':
-        PlainNormalization,
-    });
-    expect(Object.values(chunk?.records ?? {})).toContainEqual(
-      expect.objectContaining({plaintext: 'Zuck'}),
-    );
-    expect(Object.values(chunk?.records ?? {})).toContainEqual(
-      expect.objectContaining({id: 'data', text: 'Zuck'}),
+    expect(chunk?.payload.data?.nameRenderer).toEqual(
+      expect.objectContaining({
+        data: {id: 'data', text: 'Zuck'},
+        plaintext: 'Zuck',
+      }),
     );
     sinks[0].complete();
     expect(await chunk?.next).toBe(null);
@@ -1223,11 +1050,7 @@ describe('RelayServerHandoff', () => {
       if (!endBeforeLoad) {
         sinks[0].complete();
       }
-      expect(chunk?.modules).toEqual({
-        'RelayServerHandoffTestPlainUserNameRenderer_name$normalization.graphql':
-          PlainNormalization,
-      });
-      expect(Object.values(chunk?.records ?? {})).toContainEqual(
+      expect(chunk?.payload.data?.nameRenderer).toEqual(
         expect.objectContaining({plaintext: 'Zuck'}),
       );
       expect(await chunk?.next).toBe(null);
@@ -1325,7 +1148,7 @@ describe('RelayServerHandoff', () => {
     );
   });
 
-  it('copies only what a client fragment reads, whatever else is in the Store', async () => {
+  it('reads only what a client fragment selects, whatever else is in the Store', async () => {
     const server = createServer();
     server.environment.commitUpdate(store => {
       for (let ii = 0; ii < 400; ii++) {
@@ -1340,8 +1163,13 @@ describe('RelayServerHandoff', () => {
     server.sinks[0].next({data: {me: ME}});
     server.sinks[0].complete();
     const data = await result;
-    const records = getHandoff(data.me?.client).records;
-    expect(Object.keys(records).length).toBeLessThan(8);
+    const visits = RelayServerHandoff.visitCount;
+    const handoff = getHandoff(data.me?.client);
+    expect(handoff.payload?.data).toEqual({
+      lastName: 'Zuckerberg',
+      profilePicture: {uri: '4.jpg'},
+    });
+    expect(RelayServerHandoff.visitCount - visits).toBeLessThan(8);
   });
 
   it('sends a streamed list in work and bytes linear in its length', async () => {
@@ -1378,11 +1206,11 @@ describe('RelayServerHandoff', () => {
         });
       }
       sinks[0].complete();
-      let bytes = JSON.stringify(handoff.records).length;
+      let bytes = JSON.stringify(handoff.payload).length;
       let largest = 0;
       let next: ?RelayHandoffChunk = await handoff.next;
       while (next != null) {
-        const size = JSON.stringify(next.records).length;
+        const size = JSON.stringify(next.payload).length;
         bytes += size;
         largest = Math.max(largest, size);
         next = await next.next;
@@ -1390,22 +1218,15 @@ describe('RelayServerHandoff', () => {
       return {bytes, largest};
     }
     let visits = RelayServerHandoff.visitCount;
-    let compares = RelayServerHandoff.compareCount;
     const small = await stream(50);
     const smallVisits = RelayServerHandoff.visitCount - visits;
-    const smallCompares = RelayServerHandoff.compareCount - compares;
     visits = RelayServerHandoff.visitCount;
-    compares = RelayServerHandoff.compareCount;
     const large = await stream(100);
     const largeVisits = RelayServerHandoff.visitCount - visits;
-    const largeCompares = RelayServerHandoff.compareCount - compares;
-    // Each payload sends its new edge and node plus the appended edge ID,
-    // and traverses and compares only those: the stream label in the client
-    // fragment marks each payload as appending.
-    expect(large.largest).toBeLessThan(400);
+    // Each payload sends its new edge, at its index.
+    expect(large.largest).toBeLessThan(200);
     expect(large.bytes / small.bytes).toBeLessThan(2.2);
     expect(largeVisits / smallVisits).toBeLessThan(2.2);
-    expect(largeCompares / smallCompares).toBeLessThan(2.2);
   });
 
   it('sends a streamed connection in bytes linear in its length', async () => {
@@ -1447,34 +1268,28 @@ describe('RelayServerHandoff', () => {
         path: ['me'],
       });
       sinks[0].complete();
-      let bytes = JSON.stringify(handoff.records).length;
+      let bytes = JSON.stringify(handoff.payload).length;
       let largest = 0;
-      let edgeRecords = 0;
-      let serverFieldRecords = 0;
+      let appended = 0;
       let next: ?RelayHandoffChunk = await handoff.next;
       while (next != null) {
-        const size = JSON.stringify(next.records).length;
+        const size = JSON.stringify(next.payload).length;
         bytes += size;
         largest = Math.max(largest, size);
-        // The edges ConnectionHandler created.
-        edgeRecords += Object.keys(next.records).filter(id =>
-          id.includes('_connection:edges:'),
-        ).length;
-        serverFieldRecords += Object.keys(next.records).filter(id =>
-          id.startsWith('client:4:friends('),
-        ).length;
+        if (next.payload.label != null) {
+          appended++;
+        }
         next = await next.next;
       }
-      return {bytes, edgeRecords, largest, serverFieldRecords};
+      return {appended, bytes, largest};
     }
     const small = await stream(50);
     const large = await stream(100);
     // ConnectionHandler creates every edge again for each streamed edge and
-    // for the `@defer` payload; each payload still sends only its new edge,
-    // node and edge ID, and nothing of the server's field.
-    expect(large.edgeRecords).toBe(99);
-    expect(large.serverFieldRecords).toBe(0);
-    expect(large.largest).toBeLessThan(450);
+    // for the `@defer` payload, but each payload sends only the server's
+    // new edge (the `@defer` is the server query's own: nothing is sent).
+    expect(large.appended).toBe(99);
+    expect(large.largest).toBeLessThan(200);
     expect(large.bytes / small.bytes).toBeLessThan(2.2);
   });
 
@@ -1528,29 +1343,30 @@ describe('RelayServerHandoff', () => {
       path: ['me', 'friends', 'edges', 1],
     });
     const chunk = await handoff.next;
-    const records = chunk?.records;
-    if (records == null) {
-      throw new Error('Expected a chunk.');
-    }
-    // The streamed list is sent as an append; the nested list whole, with
-    // its new item.
-    expect(records['client:4:friends(first:10)']?.edges).toEqual({
-      __refsAppend: [expect.any(String)],
-      __refsAppendFrom: 1,
+    // The streamed item, at its index: the user's own list is its record's,
+    // wherever the user appears.
+    const nested = ['f0', 'fx', 'f2', 'f3'].map(id => ({node: {id, name: id}}));
+    expect(chunk?.payload).toEqual({
+      data: {node: {friends: {edges: nested}, id: 'a', name: 'a'}},
+      label: 'RelayServerHandoffTestStreamTarget_user$stream$edges',
+      path: ['friends', 'edges', 1],
     });
-    expect(records['client:a:friends(first:3)']?.edges).toEqual({
-      __refs: ['edge:f0', 'edge:fx', 'edge:f2', 'edge:f3'],
-    });
-    expect(records.fx).toEqual(expect.objectContaining({name: 'fx'}));
   });
 
-  it('fails the request and its handoffs when projecting throws', async () => {
+  it('fails the request and its handoffs when reading a root throws', async () => {
     const {environment, me, sinks} = await start();
     const handoff = getHandoff(me.deferred);
     const read = serverRead(environment, ServerFragment, me);
-    jest.spyOn(RecordSource.prototype, 'toJSON').mockImplementation(() => {
-      throw new Error('projection failed');
-    });
+    // Reading the deferred field fails.
+    const getValue = RelayModernRecord.getValue;
+    jest
+      .spyOn(RelayModernRecord, 'getValue')
+      .mockImplementation((record, storageKey) => {
+        if (storageKey === 'emailAddresses') {
+          throw new Error('projection failed');
+        }
+        return getValue(record, storageKey);
+      });
     sinks[0].next({
       data: {emailAddresses: ['zuck@example.com'], id: '4'},
       label: 'RelayServerHandoffTestQuery$defer$deferred',

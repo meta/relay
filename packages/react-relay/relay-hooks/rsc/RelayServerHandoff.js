@@ -14,108 +14,137 @@
 import type {
   RelayHandoff,
   RelayHandoffChunk,
-  RelayHandoffModules,
-  RelayHandoffRecords,
+  RelayHandoffPayload,
 } from './RelayHandoff';
 import type {
   DataID,
-  Disposable,
   IEnvironment,
   NormalizationSplitOperation,
   OperationDescriptor,
   OperationLoader,
+  PayloadError,
   Variables,
 } from 'relay-runtime';
-import type {Record} from 'relay-runtime/store/RelayStoreTypes';
-import type {NormalizationSelectableNode} from 'relay-runtime/util/NormalizationNode';
+import type {
+  Record,
+  RecordSource as RecordSourceType,
+} from 'relay-runtime/store/RelayStoreTypes';
+import type {
+  NormalizationModuleImport,
+  NormalizationRootNode,
+  NormalizationSelection,
+} from 'relay-runtime/util/NormalizationNode';
 
 const {getHandoffOperation, someModuleImport} = require('./RelayHandoff');
 const invariant = require('invariant');
 const {
-  __internal: {generateTypeID, isTypeID, markReferences},
+  __internal: {generateTypeID, getLocalVariables},
   FRAGMENT_OWNER_KEY,
   FRAGMENTS_KEY,
   Record: RelayModernRecord,
-  RecordSource,
-  Store,
+  getModuleComponentKey,
+  getModuleOperationKey,
+  getStorageKey,
   stableCopy,
 } = require('relay-runtime');
 
+type Path = ReadonlyArray<string | number>;
+
+/**
+ * Where a payload the server received goes in the server's Store: the record
+ * a `@defer` payload's data is at, or, for a `@stream` item, the record and
+ * storage key of its list and its index.
+ */
+export type RelayServerPayloadTarget = {
+  readonly label: string,
+  readonly dataID: DataID,
+  readonly storageKey: ?string,
+  readonly index: ?number,
+};
+
 type ClientFragment = {
   readonly normalization: NormalizationSplitOperation,
-  // The exports of its generated providers module (see `_toWire`).
+  // The exports of its generated providers module.
   readonly providers: ?{readonly [name: string]: unknown},
   readonly rootVariables: ReadonlyArray<string>,
 };
 
-type Visit = {
-  readonly node: NormalizationSelectableNode,
+type SentHandoff = {...RelayHandoff, readonly fragment: unknown};
+type SentChunk = RelayHandoffChunk;
+
+// Where a later payload goes in a root's data: the record of a `@defer`, or
+// the list of a `@stream` (`storageKey`), and its path from the root.
+type Placeholder = {
+  readonly label: string,
+  readonly dataID: DataID,
+  readonly storageKey: ?string,
+  readonly path: Path,
+  readonly selections: ReadonlyArray<NormalizationSelection>,
   readonly variables: Variables,
 };
 
-// A handoff as the server sends it. Its `fragment` names module providers
-// by client references, which React Flight sends as the providers they
-// reference: the client receives the normalization (`RelayHandoff`).
-type SentHandoff = {
-  ...RelayHandoff,
-  readonly fragment: unknown,
+type Visit = {
+  readonly selections: ReadonlyArray<NormalizationSelection>,
+  readonly variables: Variables,
 };
 
+type Link = {
+  readonly plural: boolean,
+  readonly storageKey: string,
+  readonly visits: Array<Visit>,
+};
+
+type PayloadRead = {...Read, readonly payload: RelayHandoffPayload};
+
+// `commit(again)` registers the payload's placeholders; `again` when the
+// payload was read again (e.g. once a `@module` loaded), whose placeholders
+// may include ones the first read could not see.
+type Built = ?{...PayloadRead, readonly commit: (again: boolean) => void};
+
 type Root = {
-  handoff: ?SentHandoff,
   // Its handoff's `id`.
   readonly id: string,
   readonly dataID: DataID,
-  readonly node: NormalizationSplitOperation,
+  readonly name: string,
+  readonly selections: ReadonlyArray<NormalizationSelection>,
   readonly variables: Variables,
-  // The selections each record was traversed with, so that a payload re-copies
-  // only the records it updated.
-  readonly visits: Map<DataID, Map<string, Visit>>,
-  // The field values the client has, per record.
-  readonly sent: Map<DataID, {[key: string]: unknown}>,
-  // The ID the client has for each connection edge created again with the
-  // same data, and the edges each connection had when last copied (see
-  // `_project`).
-  readonly aliases: Map<DataID, DataID>,
-  readonly connectionEdges: Map<DataID, ReadonlyArray<unknown>>,
-  // The `@module` operation references whose normalization was sent, and
-  // those the operation loader had not loaded yet.
-  readonly sentModules: Set<unknown>,
-  readonly pendingModules: Set<unknown>,
-  settleNext: ?(result: ?RelayHandoffChunk | Error) => void,
+  readonly placeholders: Array<Placeholder>,
+  handoff: ?SentHandoff,
+  // Its payloads leave in order: one still waiting for a `@module`
+  // normalization holds back the ones after it.
+  queue: Promise<void>,
+  settleNext: ?(result: ?SentChunk | Error) => void,
+  ended: boolean,
+  // Reads its next payload again once the server received another payload:
+  // the data it is missing may be in it.
+  resume: ?() => void,
+  // How many of its payloads are waiting in `queue`.
+  waiting: number,
+  // The `@defer` payloads sent to it, by label and record.
+  readonly deferred: Set<string>,
 };
 
-// The order of the writes the handoffs of a request carry: its server queries
-// share one Environment, and so one Store. Each copy of a root's records takes
-// the next `sequence`.
-type WriteOrder = {
-  readonly id: string,
-  sequence: number,
+// What one read finds.
+type Read = {
+  readonly errors: Array<PayloadError>,
+  // The `@module` normalizations it waits for.
+  readonly loads: Array<Promise<unknown>>,
+  // Whether data it selects is not in the Store yet (e.g. a `@defer` of the
+  // server query's own is still on its way).
+  missing: boolean,
+  readonly placeholders: Array<Placeholder>,
 };
-
-const writeOrders: WeakMap<IEnvironment, WriteOrder> = new WeakMap();
 
 let nextSessionID = 0;
 const sessionPrefix = Math.random().toString(36).slice(2);
 
-let nextWriteOrderID = 0;
-function getWriteOrder(environment: IEnvironment): WriteOrder {
-  let writeOrder = writeOrders.get(environment);
-  if (writeOrder == null) {
-    writeOrder = {
-      id: `${sessionPrefix}.${nextWriteOrderID++}`,
-      sequence: 0,
-    };
-    writeOrders.set(environment, writeOrder);
-  }
-  return writeOrder;
+function placeholderKey(placeholder: Placeholder): string {
+  const {dataID, label, path, storageKey} = placeholder;
+  return `${label}\n${dataID}\n${storageKey ?? ''}\n${path.join('.')}`;
 }
 
-// ConnectionHandler's counter for the edges it creates.
-const CONNECTION_NEXT_EDGE_INDEX = '__connection_next_edge_index';
-
-function pending(root: Root): Promise<?RelayHandoffChunk> {
-  const promise = new Promise<?RelayHandoffChunk>((resolve, reject) => {
+function pending(root: Root): Promise<?SentChunk> {
+  const promise = new Promise<?SentChunk>((resolve, reject) => {
     root.settleNext = result => {
       if (result instanceof Error) {
         reject(result);
@@ -127,25 +156,6 @@ function pending(root: Root): Promise<?RelayHandoffChunk> {
   // A client that never reads the rest must not cause an unhandled rejection.
   promise.catch(() => {});
   return promise;
-}
-
-const nodeIDs: WeakMap<NormalizationSelectableNode, number> = new WeakMap();
-let nextNodeID = 0;
-function visitKey(node: NormalizationSelectableNode, variables: Variables) {
-  let id = nodeIDs.get(node);
-  if (id == null) {
-    id = nextNodeID++;
-    nodeIDs.set(node, id);
-  }
-  return `${id}:${JSON.stringify(variables)}`;
-}
-
-function getRefs(value: unknown): ?ReadonlyArray<unknown> {
-  return value != null &&
-    typeof value === 'object' &&
-    Array.isArray(value.__refs)
-    ? value.__refs
-    : null;
 }
 
 // A copy of a normalization in which each provider function `references`
@@ -174,122 +184,44 @@ function withProviderReferences(
 const wireNormalizations: WeakMap<NormalizationSplitOperation, unknown> =
   new WeakMap();
 
-// The length of `before` if `after` only appended to it. For the list an
-// `@stream` item was appended to, checking the old list's ends is enough, so
-// streaming a list costs time proportional to what each payload adds; any
-// other list is compared entry by entry.
-function appendedFrom(
-  before: ?ReadonlyArray<unknown>,
-  after: ?ReadonlyArray<unknown>,
-  streamTarget: boolean,
-): ?number {
-  if (before == null || after == null || after.length < before.length) {
-    return null;
-  }
-  const last = before.length - 1;
-  if (streamTarget) {
-    RelayServerHandoff.compareCount += 2;
-    if (last >= 0 && (after[0] !== before[0] || after[last] !== before[last])) {
-      return null;
-    }
-    return before.length;
-  }
-  for (let ii = 0; ii <= last; ii++) {
-    RelayServerHandoff.compareCount++;
-    if (before[ii] !== after[ii]) {
-      return null;
-    }
-  }
-  return before.length;
-}
-
-// Whether two copies of a record have the same fields, whatever their IDs.
-function isSameRecord(
-  a: ?{readonly [key: string]: unknown},
-  b: ?{readonly [key: string]: unknown},
-): boolean {
-  if (a == null || b == null) {
-    return false;
-  }
-  const keys = (record: {readonly [key: string]: unknown}) =>
-    Object.keys(record).filter(
-      key => key !== '__id' && record[key] !== undefined,
-    );
-  const aKeys = keys(a);
-  return (
-    aKeys.length === keys(b).length &&
-    aKeys.every(key => isSameValue(a[key], b[key]))
-  );
-}
-
-function isSameValue(a: unknown, b: unknown): boolean {
-  if (a === b) {
-    return true;
-  }
-  const refs = getRefs(a);
-  const nextRefs = getRefs(b);
-  if (refs != null || nextRefs != null) {
-    return (
-      refs != null &&
-      nextRefs != null &&
-      refs.length === nextRefs.length &&
-      refs.every((id, index) => id === nextRefs[index])
-    );
-  }
-  return (
-    a != null &&
-    b != null &&
-    typeof a === 'object' &&
-    typeof b === 'object' &&
-    JSON.stringify(a, sortKeys) === JSON.stringify(b, sortKeys)
-  );
-}
-
-// A `JSON.stringify` replacer that ignores the key order of plain objects.
-// Other values serialize as they otherwise would (a `Date` by its `toJSON`).
-function sortKeys(key: string, value: unknown): unknown {
-  if (value == null || typeof value !== 'object' || Array.isArray(value)) {
-    return value;
-  }
-  const sorted: {[key: string]: unknown} = {};
-  Object.keys(value)
-    .sort()
-    .forEach(name => {
-      sorted[name] = value[name];
-    });
-  return sorted;
-}
-
 /**
- * Hands the data of one server query execution to client components. Each
- * client fragment reference in data a server component receives (from
- * `serverQuery` or a server fragment read) gets a `__handoff` with its
- * root's records; server fragment references keep their owner and
- * `__fragments` as non-enumerable properties, so serializing them sends
- * nothing about the server query.
+ * Hands off a server query's client fragments: each root a server component
+ * passes to a client component gets the GraphQL payloads the server
+ * received, as the client fragment's normalization reads them. The first is
+ * read from the Store when the root is handed off; each later `@defer` or
+ * `@stream` payload the server receives that falls in a root's data goes to
+ * that root with its label and its path from the root. Each payload's data
+ * is read from the Store at that payload's place, so what only the server
+ * selects stays on the server.
  */
 class RelayServerHandoff {
-  // How many records projections have traversed, and how many list entries
-  // they compared (for tests and diagnostics).
+  // How many records reads visited (for tests and diagnostics).
   static visitCount: number = 0;
-  static compareCount: number = 0;
 
   _environment: IEnvironment;
   _operation: OperationDescriptor;
   _clientFragments: Map<string, ClientFragment>;
   _roots: Map<string, Root> = new Map();
   _copies: WeakMap<{...}, unknown> = new WeakMap();
-  _updated: Set<DataID> = new Set();
-  // The `@module` operation references the operation loader is loading.
-  _loadingModules: Set<unknown> = new Set();
   // The client reference for each `@module` provider function of the
-  // request's normalization and of its client fragments' (see `_toWire`).
+  // request's normalization and of its client fragments' (see
+  // `_wireNormalization`).
   _providerReferences: Map<unknown, unknown> = new Map();
-  _syncForced: boolean = false;
-  _observer: ?Disposable = null;
-  _syncScheduled: boolean = false;
+  // What the operation loader's `load` resolved, by reference: its `get`
+  // need not return it.
+  _loadedModules: Map<
+    unknown,
+    Promise<?NormalizationRootNode> | NormalizationRootNode,
+  > = new Map();
+  // The `@defer` payloads the server received, by label and record: a root
+  // handed off later gets them after its first payload.
+  _arrived: Set<string> = new Set();
+  // Whether the server's responses are in GraphQL's incremental delivery
+  // format, and the `@defer` fragments they announced, by label and record
+  // (see `_sendArrived`).
+  _announcing: boolean = false;
+  _announced: Set<string> = new Set();
   _sessionID: string;
-  _writeOrder: WriteOrder;
   _onError: (error: Error) => void;
   _done: boolean = false;
   _error: ?Error = null;
@@ -303,7 +235,6 @@ class RelayServerHandoff {
     this._onError = onError;
     this._operation = operation;
     this._sessionID = `${sessionPrefix}${nextSessionID++}`;
-    this._writeOrder = getWriteOrder(environment);
     this._clientFragments = new Map();
     (operation.request.node.serverHandoff?.clientFragments ?? []).forEach(
       entry => {
@@ -318,17 +249,6 @@ class RelayServerHandoff {
         }
       },
     );
-    const store = environment.getStore();
-    // Without the Store's updated record IDs, each payload re-copies every
-    // root instead of what it touched.
-    if (store instanceof Store) {
-      this._observer = store.observeUpdatedRecordIDs(updatedRecordIDs => {
-        if (updatedRecordIDs.size > 0) {
-          updatedRecordIDs.forEach(id => this._updated.add(id));
-          this._syncSoon();
-        }
-      });
-    }
   }
 
   // Copies the arrays and plain objects (the Reader's data) that hold
@@ -393,68 +313,61 @@ class RelayServerHandoff {
     return copy;
   }
 
-  // Records published other than by a network payload (e.g. once an
-  // asynchronously loaded `@module` normalizes its data) are handed off
-  // without waiting for the next payload. After a payload, `sync` has
-  // already handed them off by the time this runs.
-  _syncSoon(force: boolean = false): void {
-    this._syncForced = this._syncForced || force;
-    if (this._syncScheduled || this._done) {
-      return;
-    }
-    this._syncScheduled = true;
-    void Promise.resolve().then(() => {
-      const forced = this._syncForced;
-      this._syncScheduled = false;
-      this._syncForced = false;
-      if (!this._done && (forced || this._updated.size > 0)) {
-        this.sync();
-      }
+  /**
+   * Records the `@defer` fragments a response in GraphQL's incremental
+   * delivery format announced, before its payloads are received.
+   */
+  announce(targets: ReadonlyArray<RelayServerPayloadTarget>): void {
+    this._announcing = true;
+    targets.forEach(target => {
+      this._announced.add(`${target.label}\n${target.dataID}`);
     });
   }
 
-  // Projects the roots again after a payload was published. `streamTargets`:
-  // the lists (`<dataID>\n<storageKey>`) the payload's `@stream` items were
-  // appended to, if it consisted of such items.
-  sync(streamTargets: ?ReadonlySet<string> = null): void {
-    const updated = this._observer != null ? this._updated : null;
-    this._updated = new Set();
-    try {
-      // A root waiting for a module that loaded copies its records again: the
-      // module's selections can be copied now.
-      const operationLoader = this._getOperationLoader();
-      this._loadingModules.forEach(reference => {
-        if (operationLoader?.get(reference) != null) {
-          this._loadingModules.delete(reference);
-          this._roots.forEach(root => {
-            if (root.pendingModules.has(reference)) {
-              root.visits.forEach((_visits, dataID) => updated?.add(dataID));
-            }
-          });
-        }
-      });
-      this._roots.forEach(root => {
-        const named: Set<unknown> = new Set();
-        const records = this._project(root, updated, streamTargets, named);
-        const sequence = ++this._writeOrder.sequence;
-        const modules = this._modulesFor(root, named);
-        if (records != null || modules != null) {
-          // Mapped before the root's `next` is replaced, so that a throw
-          // fails the pending one.
-          const wire = this._toWire(records ?? {});
-          const settle = root.settleNext;
-          const next = pending(root);
-          settle?.({
-            next,
-            records: wire,
-            sequence,
-            ...(modules != null ? {modules} : null),
-          });
-        }
-      });
-    } catch (error) {
-      this._failRequest(error);
+  /**
+   * Hands off a payload the server received, once its executor published
+   * it: a root payload (no `target`) goes to each root again, whole; a
+   * `@defer` or `@stream` payload to each root whose data has its place.
+   */
+  receive(
+    payloads: ReadonlyArray<{
+      readonly target: ?RelayServerPayloadTarget,
+      readonly root: boolean,
+    }>,
+  ): void {
+    if (this._done) {
+      return;
     }
+    try {
+      payloads.forEach(({root: isRoot, target}) => {
+        if (target == null) {
+          // A root still waiting to send its data reads it then.
+          if (isRoot) {
+            this._roots.forEach(root => {
+              if (root.waiting === 0) {
+                this._sendRoot(root);
+              }
+            });
+          }
+          return;
+        }
+        if (target.storageKey == null) {
+          this._arrived.add(`${target.label}\n${target.dataID}`);
+        }
+        this._roots.forEach(root => this._sendTo(root, target));
+      });
+      this._roots.forEach(root => this._resume(root));
+    } catch (error: unknown) {
+      this._failRequest(
+        error instanceof Error ? error : new Error(String(error)),
+      );
+    }
+  }
+
+  _resume(root: Root): void {
+    const resume = root.resume;
+    root.resume = null;
+    resume?.();
   }
 
   // Fails the handoffs and the request they hand off.
@@ -467,43 +380,70 @@ class RelayServerHandoff {
     if (this._done) {
       return;
     }
-    this.sync();
-    if (!this._done) {
-      this._finish(null);
-    }
+    this._done = true;
+    this._roots.forEach(root => {
+      this._sendArrived(
+        root,
+        root.placeholders.filter(
+          placeholder =>
+            !root.deferred.has(`${placeholder.label}\n${placeholder.dataID}`),
+        ),
+      );
+      this._end(root);
+      this._resume(root);
+    });
   }
 
   // A failed request (e.g. one `@defer` payload failed) fails only the roots
   // whose data it did not deliver: the others end normally. `everyRoot`
   // fails them all, when what was delivered may not have been handed off.
   fail(error: Error, everyRoot: boolean = false): void {
-    if (this._done) {
+    if (this._done && this._error != null) {
       return;
     }
-    this._finish(
-      __DEV__ ? error : new Error('Relay: The server query failed.'),
-      everyRoot,
-    );
-  }
-
-  _finish(error: ?Error, everyRoot: boolean = false): void {
     this._done = true;
-    this._error = error;
-    this._observer?.dispose();
-    this._observer = null;
+    const failure = __DEV__
+      ? error
+      : new Error('Relay: The server query failed.');
+    this._error = failure;
     this._roots.forEach(root => {
-      const handoff = root.handoff;
-      const missing =
-        handoff == null || everyRoot ? error : this._checkComplete(root);
-      root.settleNext?.(missing != null ? (error ?? missing) : null);
-      root.settleNext = null;
+      // A root still waiting to send a payload did not get its data.
+      if (everyRoot || root.handoff == null || root.waiting > 0) {
+        root.ended = true;
+        root.settleNext?.(failure);
+        root.settleNext = null;
+      } else {
+        this._end(root);
+        this._resume(root);
+      }
     });
   }
 
-  // A request that completed without a root's data (e.g. a `@defer` payload
-  // that never came) will not deliver it: fail the root rather than leave
-  // its readers waiting. Checked here, where the operation loader has every
-  // `@module` normalization the root selects.
+  // Ends a root after the payloads it is still sending: with the request's
+  // failure if its data is incomplete.
+  _end(root: Root): void {
+    const end = () => {
+      if (root.ended) {
+        return;
+      }
+      if (root.waiting > 0) {
+        // Payloads queued after it (e.g. a `@defer` payload a payload read
+        // again found) leave first.
+        root.queue = root.queue.then(end);
+        return;
+      }
+      root.ended = true;
+      const missing = this._checkComplete(root);
+      root.settleNext?.(missing != null ? (this._error ?? missing) : null);
+      root.settleNext = null;
+    };
+    if (root.waiting === 0) {
+      end();
+    } else {
+      root.queue = root.queue.then(end);
+    }
+  }
+
   // Whether the Store has all of the operation's data.
   isAvailable(): boolean {
     return (
@@ -513,18 +453,28 @@ class RelayServerHandoff {
     );
   }
 
+  // A request that completed without a root's data (e.g. a `@defer` payload
+  // that never came) will not deliver it: fail the root rather than leave
+  // its readers waiting.
   _checkComplete(root: Root): ?Error {
-    const {dataID, id, node, variables} = root;
-    // Checked with the operation loader that normalized the data, which the
-    // Store may have been created without.
-    const operationLoader = this._getOperationLoader();
+    const {dataID, id, name, selections, variables} = root;
     let status;
     try {
-      status = this._environment
-        .getStore()
-        .check(getHandoffOperation({dataID, fragment: node, id, variables}), {
-          operationLoader,
-        }).status;
+      status = this._environment.getStore().check(
+        getHandoffOperation({
+          dataID,
+          fragment: {
+            argumentDefinitions: [],
+            kind: 'SplitOperation',
+            metadata: null,
+            name,
+            selections,
+          },
+          id,
+          variables,
+        }),
+        {operationLoader: this.getModuleLoader()},
+      ).status;
     } catch (error: unknown) {
       // A root whose data cannot be checked fails rather than counting as
       // complete.
@@ -533,7 +483,7 @@ class RelayServerHandoff {
     return status === 'available'
       ? null
       : new Error(
-          `Relay: The server query completed without the data of \`${node.name}\`.`,
+          `Relay: The server query completed without the data of \`${name}\`.`,
         );
   }
 
@@ -542,6 +492,24 @@ class RelayServerHandoff {
       this._environment.getOperationLoader?.() ??
       this._environment.getStore().getOperationLoader()
     );
+  }
+
+  // The operation loader, whose `get` also returns what its `load` resolved
+  // for this request (an async-only loader's `get` may not).
+  getModuleLoader(): ?OperationLoader {
+    const loader = this._getOperationLoader();
+    if (loader == null) {
+      return null;
+    }
+    return {
+      get: reference => {
+        const known = this._loadedModules.get(reference);
+        return (
+          loader.get(reference) ?? (known instanceof Promise ? null : known)
+        );
+      },
+      load: reference => loader.load(reference),
+    };
   }
 
   // The client fragment's providers module exports the component and
@@ -572,84 +540,12 @@ class RelayServerHandoff {
     );
   }
 
-  // The normalizations of the `@module` operations the root's records name
-  // (`named`, from copying them), which the root has not sent yet. One the
-  // operation loader has not loaded yet goes with a later chunk, since the
-  // record naming it may not change again.
-  _modulesFor(root: Root, named: ReadonlySet<unknown>): ?RelayHandoffModules {
-    named.forEach(reference => {
-      if (!root.sentModules.has(reference)) {
-        root.pendingModules.add(reference);
-      }
-    });
-    if (root.pendingModules.size === 0) {
-      return null;
-    }
-    const modules: {[reference: string]: NormalizationSplitOperation} = {};
-    let found = false;
-    const operationLoader = this._getOperationLoader();
-    root.pendingModules.forEach(reference => {
-      const node = operationLoader?.get(reference);
-      if (node == null) {
-        if (operationLoader != null) {
-          this._syncOnLoad(operationLoader, reference);
-        }
-      } else if (!this._loadingModules.has(reference)) {
-        root.pendingModules.delete(reference);
-        root.sentModules.add(reference);
-        // The client loads a module that providers load with its own
-        // artifacts.
-        if (typeof reference !== 'string') {
-          return;
-        }
-        found = true;
-        modules[reference] =
-          node.kind === 'Request'
-            ? {
-                argumentDefinitions: node.operation.argumentDefinitions,
-                kind: 'SplitOperation',
-                metadata: null,
-                name: node.operation.name,
-                selections: node.operation.selections,
-              }
-            : node;
-      }
-    });
-    return found ? modules : null;
-  }
-
-  // Syncs once the operation loader has loaded a `@module` normalization,
-  // which then sends it with the data its selections copy: the Store may have
-  // had that data already, so loading may publish no change that would.
-  _syncOnLoad(operationLoader: OperationLoader, reference: unknown): void {
-    if (this._loadingModules.has(reference)) {
-      return;
-    }
-    this._loadingModules.add(reference);
-    // A module that fails to load fails the request, as it does in the
-    // executor. That fails it too when it loads the same module, and fails
-    // it first: the extra step here lets the executor's error reach the
-    // request before the request unsubscribes from it.
-    void new Promise<unknown>(resolve => {
-      resolve(operationLoader.load(reference));
-    }).then(
-      () => this._syncSoon(true),
-      (error: unknown) => {
-        if (!this._done) {
-          this._failRequest(
-            error instanceof Error ? error : new Error(String(error)),
-          );
-        }
-      },
-    );
-  }
-
   _handoffFor(dataID: DataID, name: string, args: unknown): SentHandoff {
     const clientFragment = this._clientFragments.get(name);
     if (clientFragment == null) {
       throw new Error(`Relay: Unknown client fragment \`${name}\`.`);
     }
-    const {normalization} = clientFragment;
+    const {normalization, providers} = clientFragment;
     const variables: {[key: string]: unknown} = {};
     // The normalization operation's arguments are the fragment's arguments;
     // `@no_inline` operations prefix them with the fragment name.
@@ -691,8 +587,20 @@ class RelayServerHandoff {
             'module or a `@no_inline` fragment cannot be handed off yet).',
         );
       }
-      root = this._createRoot(dataID, clientFragment, variables);
-      this._roots.set(key, root);
+      const created = this._createRoot(
+        dataID,
+        normalization.name,
+        normalization.selections,
+        variables,
+      );
+      root = created;
+      this._roots.set(key, created);
+      created.handoff = this._handoff(
+        created,
+        providers == null
+          ? normalization
+          : this._wireNormalization(normalization),
+      );
     }
     const handoff = root.handoff;
     invariant(handoff != null, 'RelayServerHandoff: Expected a handoff.');
@@ -701,53 +609,52 @@ class RelayServerHandoff {
 
   _createRoot(
     dataID: DataID,
-    {normalization: node, providers}: ClientFragment,
+    name: string,
+    selections: ReadonlyArray<NormalizationSelection>,
     variables: Variables,
   ): Root {
-    const id = this._sessionID + ':' + String(this._roots.size);
-    const root: Root = {
-      aliases: new Map(),
-      connectionEdges: new Map(),
+    return {
       dataID,
+      ended: false,
       handoff: null,
-      id,
-      node,
-      pendingModules: new Set(),
-      sent: new Map(),
-      sentModules: new Set(),
+      id: this._sessionID + ':' + String(this._roots.size),
+      name,
+      deferred: new Set(),
+      placeholders: [],
+      queue: Promise.resolve(),
+      resume: null,
+      waiting: 0,
+      selections,
       settleNext: null,
       variables,
-      visits: new Map(),
     };
-    const named: Set<unknown> = new Set();
-    const records = this._project(root, null, null, named) ?? {};
-    const sequence = ++this._writeOrder.sequence;
-    const modules = this._modulesFor(root, named);
-    // A root created after the request ended (e.g. by data read once it
-    // completed) gets the same verdict as the roots that existed then.
-    const missing = this._done ? this._checkComplete(root) : null;
-    const error = missing != null ? (this._error ?? missing) : null;
-    let next: Promise<?RelayHandoffChunk>;
-    if (error != null) {
-      next = Promise.reject(error);
-      next.catch(() => {});
-    } else if (this._done) {
-      next = Promise.resolve(null);
+  }
+
+  // The root's first payload, sent with its handoff unless it waits for a
+  // `@module` normalization or for data the Store does not have yet.
+  _handoff(root: Root, fragment: unknown): SentHandoff {
+    const {dataID, id, variables} = root;
+    const next = pending(root);
+    const first = this._readRoot(root);
+    let payload = null;
+    if (first.loads.length === 0 && !first.missing) {
+      payload =
+        first.errors.length > 0
+          ? {...first.payload, errors: first.errors}
+          : first.payload;
+      root.placeholders.push(...first.placeholders);
+      this._sendArrived(root, first.placeholders);
     } else {
-      next = pending(root);
+      this._sendRoot(root, first);
     }
-    root.handoff = {
-      dataID,
-      fragment: providers == null ? node : this._wireNormalization(node),
-      id,
-      next,
-      records: this._toWire(records),
-      ...(modules != null ? {modules} : null),
-      sequence,
-      serverStore: this._writeOrder.id,
-      variables,
-    };
-    return root;
+    // A root handed off after the request ended (e.g. by data read once it
+    // completed) ends after its payloads, as the roots that existed then did.
+    if (this._done) {
+      this._end(root);
+    }
+    const record = this._environment.getStore().getSource().get(dataID);
+    const typeName = record != null ? RelayModernRecord.getType(record) : null;
+    return {dataID, fragment, id, next, payload, typeName, variables};
   }
 
   _wireNormalization(node: NormalizationSplitOperation): unknown {
@@ -759,254 +666,522 @@ class RelayServerHandoff {
     return wire;
   }
 
-  // Provider functions cannot go to a client component: a record's `@module`
-  // fields hold the client references of the providers instead, which the
-  // client receives as the providers.
-  _toWire(records: RelayHandoffRecords): RelayHandoffRecords {
-    const wire: {[dataID: DataID]: {readonly [key: string]: unknown}} = {
-      ...records,
-    };
-    Object.keys(records).forEach(dataID => {
-      const record = records[dataID];
-      Object.keys(record).forEach(key => {
-        const value = record[key];
-        if (typeof value !== 'function') {
-          return;
-        }
-        if (!this._providerReferences.has(value)) {
-          throw new Error(
-            `Relay: No client fragment of the server query exports the ` +
-              `\`@module\` provider in \`${key}\` (one inside a module or a ` +
-              '`@no_inline` fragment cannot be handed off yet).',
+  // Sends a root's data whole: a root payload replaces its placeholders, as
+  // the client's executor clears them.
+  _sendRoot(root: Root, first: ?PayloadRead = null): void {
+    let unused = first;
+    this._send(root, () => {
+      const read = unused ?? this._readRoot(root);
+      unused = null;
+      return {
+        ...read,
+        commit: again => {
+          // The `@defer` payloads that already arrived follow a new root
+          // payload; a payload read again sends only those it did not.
+          const known = new Set(
+            again ? root.placeholders.map(placeholderKey) : [],
           );
-        }
-        wire[dataID] = {
-          ...wire[dataID],
-          [key]: this._providerReferences.get(value),
-        };
-      });
+          root.placeholders.length = 0;
+          root.placeholders.push(...read.placeholders);
+          this._sendArrived(
+            root,
+            read.placeholders.filter(
+              placeholder => !known.has(placeholderKey(placeholder)),
+            ),
+          );
+        },
+      };
     });
-    return wire;
   }
 
-  _project(
-    root: Root,
-    updated: ?Set<DataID>,
-    streamTargets: ?ReadonlySet<string> = null,
-    // Gets the `@module` operation references the copied records name.
-    named: ?Set<unknown> = null,
-  ): ?RelayHandoffRecords {
-    const source = this._environment.getStore().getSource();
-    // `@module` selections are copied with their loaded normalization, which
-    // the copy gets for each operation reference a record names.
-    const loader = this._getOperationLoader();
-    const operationLoader =
-      loader == null || named == null
-        ? loader
-        : {
-            get: (reference: unknown) => {
-              named.add(reference);
-              return loader.get(reference);
-            },
-            load: (reference: unknown) => loader.load(reference),
-          };
-    const target = RecordSource.create();
-    const traversed: Set<string> = new Set();
-    // Lists the client already has that only grew: traverse and send only
-    // their new items.
-    const appended: Map<string, number> = new Map();
-    const firstPluralLinkIndex = (
-      record: Record,
-      storageKey: string,
-      linkedIDs: ReadonlyArray<?DataID>,
-    ) => {
-      const dataID = RelayModernRecord.getDataID(record);
-      const from = appendedFrom(
-        getRefs(root.sent.get(dataID)?.[storageKey]),
-        linkedIDs,
-        streamTargets?.has(`${dataID}\n${storageKey}`) === true,
-      );
-      if (from == null) {
-        return 0;
-      }
-      appended.set(`${dataID}\n${storageKey}`, from);
-      return updated == null ? 0 : from;
-    };
-    const shouldTraverse = (
-      node: NormalizationSelectableNode,
-      dataID: DataID,
-      variables: Variables,
-    ) => {
-      RelayServerHandoff.visitCount++;
-      const key = visitKey(node, variables);
-      const passKey = `${dataID}\n${key}`;
-      if (traversed.has(passKey)) {
-        return false;
-      }
-      traversed.add(passKey);
-      let visits = root.visits.get(dataID);
-      if (visits == null) {
-        visits = new Map();
-        root.visits.set(dataID, visits);
-      }
-      if (!visits.has(key)) {
-        visits.set(key, {node, variables});
-        return true;
-      }
-      return updated == null || updated.has(dataID);
-    };
-    const copy = (
-      node: NormalizationSelectableNode,
-      dataID: DataID,
-      variables: Variables,
-    ) =>
-      markReferences(
-        source,
-        {dataID, node, variables},
-        new Set(),
-        operationLoader,
-        false,
-        {
-          firstPluralLinkIndex,
-          shouldTraverse,
-          target,
-        },
-      );
-    if (updated == null) {
-      copy(root.node, root.dataID, root.variables);
-    } else {
-      // Refinements read whether a record's type implements an interface from
-      // the type's record: when that changes, records of the type are copied
-      // again.
-      if (Array.from(updated).some(isTypeID)) {
-        root.visits.forEach((_visits, dataID) => {
-          const record = source.get(dataID);
-          if (
-            record != null &&
-            updated.has(generateTypeID(RelayModernRecord.getType(record)))
-          ) {
-            updated.add(dataID);
-          }
-        });
-      }
-      updated.forEach(dataID => {
-        root.visits
-          .get(dataID)
-          ?.forEach(visit => copy(visit.node, dataID, visit.variables));
-      });
-    }
-
-    const records: {[dataID: DataID]: {readonly [key: string]: unknown}} = {};
-    let changed = false;
-    const copied = {...target.toJSON()};
-    // ConnectionHandler creates all of a connection's edges again whenever a
-    // payload updates the connection (e.g. each `@stream` item or `@defer`
-    // payload). An edge with the same data as the one the client has at the
-    // same index keeps that one's ID, so the client gets only new edges.
-    Object.keys(copied).forEach(dataID => {
-      const record = copied[dataID];
-      const sentRecord = root.sent.get(dataID);
-      const edges = getRefs(record?.edges);
+  // The `@defer` payloads for `placeholders` that the server received before
+  // the root had them, or that its responses left out: graphql-js leaves out
+  // a deferred fragment whose fields earlier results all sent (unannounced in
+  // its incremental delivery format, or in a plain response when it was the
+  // only one), so once the request ended no payload follows any that did not
+  // arrive. Its data is in the Store then, as for one that arrived.
+  _sendArrived(root: Root, placeholders: ReadonlyArray<Placeholder>): void {
+    placeholders.forEach(placeholder => {
+      const key = `${placeholder.label}\n${placeholder.dataID}`;
       if (
-        record == null ||
-        edges == null ||
-        (record[CONNECTION_NEXT_EDGE_INDEX] ??
-          sentRecord?.[CONNECTION_NEXT_EDGE_INDEX]) === undefined
+        placeholder.storageKey == null &&
+        (this._arrived.has(key) ||
+          this._done ||
+          (this._announcing && !this._announced.has(key)))
       ) {
-        return;
-      }
-      // Edges the connection no longer has are never copied again.
-      const current = new Set(edges);
-      root.connectionEdges.get(dataID)?.forEach(id => {
-        if (typeof id === 'string' && !current.has(id)) {
-          root.aliases.delete(id);
-          root.visits.delete(id);
-        }
-      });
-      root.connectionEdges.set(dataID, edges);
-      const sentEdges = getRefs(sentRecord?.edges);
-      if (sentEdges == null) {
-        return;
-      }
-      const ids = edges.map((id, index) => {
-        const sentID = sentEdges[index];
-        if (
-          typeof id === 'string' &&
-          typeof sentID === 'string' &&
-          isSameRecord(copied[id], root.sent.get(sentID))
-        ) {
-          root.aliases.set(id, sentID);
-        }
-        return typeof id === 'string' ? (root.aliases.get(id) ?? id) : id;
-      });
-      copied[dataID] = {...record, edges: {__refs: ids}};
-      const from = appendedFrom(sentEdges, ids, false);
-      if (from != null) {
-        appended.set(`${dataID}\nedges`, from);
+        this._sendPlaceholder(root, placeholder, null);
       }
     });
-    const copiedIDs = Object.keys(copied);
-    for (let ii = 0; ii < copiedIDs.length; ii++) {
-      const copiedRecord = copied[copiedIDs[ii]];
-      if (copiedRecord == null) {
-        continue;
+  }
+
+  // Sends a root the payload for `target`, at each place its data has it.
+  _sendTo(root: Root, target: RelayServerPayloadTarget): void {
+    root.placeholders.forEach(placeholder => {
+      if (
+        placeholder.label === target.label &&
+        placeholder.dataID === target.dataID &&
+        placeholder.storageKey == target.storageKey
+      ) {
+        this._sendPlaceholder(root, placeholder, target.index);
       }
-      const dataID = root.aliases.get(copiedIDs[ii]) ?? copiedIDs[ii];
-      // The record's key carries its ID.
-      const {__id: _id, ...record} = copiedRecord;
-      const sent = root.sent.get(dataID);
-      if (sent == null) {
-        root.sent.set(dataID, {...record});
-        records[dataID] = record;
-        changed = true;
-        continue;
-      }
-      const delta: {[key: string]: unknown} = {
-        __typename: record.__typename,
-      };
-      // A field's value and its error are sent together, so that the client's
-      // record update sets or clears the error with the value.
-      const errors: {readonly [key: string]: unknown} = record.__errors ?? {};
-      const sentErrorsValue = sent.__errors;
-      const sentErrors: {readonly [key: string]: unknown} =
-        sentErrorsValue != null && typeof sentErrorsValue === 'object'
-          ? sentErrorsValue
-          : {};
-      const deltaErrors: {[key: string]: unknown} = {};
-      let hasDelta = false;
-      const keys = Object.keys(record);
-      for (let jj = 0; jj < keys.length; jj++) {
-        const key = keys[jj];
-        if (key === '__errors') {
-          continue;
-        }
-        const value = record[key];
-        const valueChanged = !isSameValue(sent[key], value);
-        if (!valueChanged && isSameValue(sentErrors[key], errors[key])) {
-          continue;
-        }
-        const from = appended.get(`${dataID}\n${key}`);
-        const refs = getRefs(value);
-        delta[key] =
-          valueChanged && from != null && refs != null
-            ? {__refsAppend: refs.slice(from), __refsAppendFrom: from}
-            : value;
-        if (errors[key] != null) {
-          deltaErrors[key] = errors[key];
-        }
-        sent[key] = value;
-        hasDelta = true;
-      }
-      if (Object.keys(deltaErrors).length > 0) {
-        delta.__errors = deltaErrors;
-      }
-      sent.__errors = record.__errors;
-      if (hasDelta) {
-        records[dataID] = delta;
-        changed = true;
-      }
+    });
+  }
+
+  _sendPlaceholder(root: Root, placeholder: Placeholder, index: ?number): void {
+    const {dataID, label, selections, storageKey, variables} = placeholder;
+    if (storageKey == null) {
+      root.deferred.add(`${label}\n${dataID}`);
     }
-    return changed ? records : null;
+    this._send(root, () => {
+      let at = dataID;
+      let path = placeholder.path;
+      if (storageKey != null) {
+        // A streamed item, at its index in its list.
+        const record = this._environment.getStore().getSource().get(dataID);
+        const ids =
+          record != null && index != null
+            ? RelayModernRecord.getLinkedRecordIDs(record, storageKey)
+            : null;
+        const id = index != null ? ids?.[index] : null;
+        if (id == null || index == null) {
+          return null;
+        }
+        at = id;
+        path = [...path, index];
+      }
+      const read: Read = {
+        errors: [],
+        loads: [],
+        missing: false,
+        placeholders: [],
+      };
+      const data = this._read(root, at, selections, variables, path, read);
+      return {
+        ...read,
+        commit: () => {
+          const known = new Set(root.placeholders.map(placeholderKey));
+          const added = read.placeholders.filter(
+            placeholder => !known.has(placeholderKey(placeholder)),
+          );
+          root.placeholders.push(...added);
+          this._sendArrived(root, added);
+        },
+        payload: {data, label, path: [...path]},
+      };
+    });
+  }
+
+  // Sends a payload: `build` reads it now, right after the server's executor
+  // published the payload it comes from, so it holds that payload's data; it
+  // reads it again once the `@module` normalizations and data it waits for
+  // arrive. Payloads leave in order.
+  _send(root: Root, build: () => Built): void {
+    const built = build();
+    if (built == null) {
+      return;
+    }
+    const attempt = (current: Built): void | Promise<void> => {
+      if (root.ended || current == null) {
+        return;
+      }
+      if (current.missing) {
+        // Sent once the server received the rest; dropped if the request ends
+        // first, which fails the root as incomplete.
+        return this._done
+          ? undefined
+          : new Promise<void>(resolve => {
+              root.resume = resolve;
+            }).then(() => attempt(build()));
+      }
+      if (current.loads.length > 0) {
+        // A module that fails to load fails the request.
+        return Promise.all(current.loads).then(() => attempt(build()));
+      }
+      if (current !== built) {
+        current.commit(true);
+      }
+      const {errors, payload} = current;
+      const settle = root.settleNext;
+      settle?.({
+        next: pending(root),
+        payload: errors.length > 0 ? {...payload, errors} : payload,
+      });
+    };
+    const ready = !built.missing && built.loads.length === 0;
+    if (ready && root.waiting === 0) {
+      // Nothing ahead of it: sent at once, in the order the server received
+      // the payloads.
+      void attempt(built);
+    } else {
+      root.waiting++;
+      root.queue = root.queue
+        .then(() => attempt(built))
+        .then(null, (error: unknown) => {
+          this._failRequest(
+            error instanceof Error ? error : new Error(String(error)),
+          );
+        })
+        .finally(() => {
+          root.waiting--;
+        });
+    }
+    // Its placeholders take the payloads after it: one they send at once
+    // (e.g. a `@defer` payload that already arrived) follows it.
+    built.commit(false);
+  }
+
+  // A root's data, from its root record.
+  _readRoot(root: Root): PayloadRead {
+    const read: Read = {
+      errors: [],
+      loads: [],
+      missing: false,
+      placeholders: [],
+    };
+    const {dataID, selections, variables} = root;
+    const object = this._read(root, dataID, selections, variables, [], read);
+    const record = this._environment.getStore().getSource().get(dataID);
+    return {...read, payload: {data: record != null ? object : null}};
+  }
+
+  // A record read with `selections`, as a response has it at `path`, and the
+  // records it links to.
+  _read(
+    root: Root,
+    dataID: DataID,
+    selections: ReadonlyArray<NormalizationSelection>,
+    variables: Variables,
+    path: Path,
+    read: Read,
+  ): ?{[responseKey: string]: unknown} {
+    return this._readObject(
+      root,
+      dataID,
+      [{selections, variables}],
+      path,
+      path,
+      read,
+    );
+  }
+
+  _readObject(
+    root: Root,
+    dataID: DataID,
+    visits: ReadonlyArray<Visit>,
+    path: Path,
+    // Where `path` starts in the payload: errors' paths are relative to it.
+    base: Path,
+    read: Read,
+  ): ?{[responseKey: string]: unknown} {
+    RelayServerHandoff.visitCount++;
+    const source = this._environment.getStore().getSource();
+    const record = source.get(dataID);
+    if (record == null) {
+      if (record === undefined) {
+        read.missing = true;
+      }
+      return record;
+    }
+    const object: {[responseKey: string]: unknown} = {};
+    const links: Map<string, Link> = new Map();
+    this._readFields(
+      root,
+      source,
+      record,
+      visits,
+      path,
+      base,
+      read,
+      object,
+      links,
+    );
+    links.forEach(({plural, storageKey, visits: linkVisits}, key) => {
+      if (!RelayModernRecord.hasValue(record, storageKey)) {
+        read.missing = true;
+        return;
+      }
+      if (plural) {
+        const ids = RelayModernRecord.getLinkedRecordIDs(record, storageKey);
+        object[key] =
+          ids == null
+            ? ids
+            : ids.map((id, index) =>
+                id == null
+                  ? null
+                  : this._readObject(
+                      root,
+                      id,
+                      linkVisits,
+                      [...path, key, index],
+                      base,
+                      read,
+                    ),
+              );
+      } else {
+        const id = RelayModernRecord.getLinkedRecordID(record, storageKey);
+        object[key] =
+          id == null
+            ? id
+            : this._readObject(
+                root,
+                id,
+                linkVisits,
+                [...path, key],
+                base,
+                read,
+              );
+      }
+      if (object[key] === undefined) {
+        delete object[key];
+      }
+    });
+    return object;
+  }
+
+  // The fields a record's selections read: what the client's normalizer
+  // reads from a response, including the module data of `@module` branches
+  // and the inputs of Relay Resolvers. Handle fields and client extensions
+  // are the client's own. A `@defer` or `@stream` adds a placeholder.
+  _readFields(
+    root: Root,
+    source: RecordSourceType,
+    record: Record,
+    visits: ReadonlyArray<Visit>,
+    path: Path,
+    base: Path,
+    read: Read,
+    object: {[responseKey: string]: unknown},
+    links: Map<string, Link>,
+  ): void {
+    const dataID = RelayModernRecord.getDataID(record);
+    const readErrors = (from: Record, key: string, storageKey: string) => {
+      const errors = RelayModernRecord.getErrors(from, storageKey);
+      errors?.forEach(error =>
+        read.errors.push({
+          message: error.message,
+          path: [...path.slice(base.length), key],
+          ...(error.severity != null ? {severity: error.severity} : null),
+        }),
+      );
+    };
+    const implementsAbstract = (abstractKey: string) => {
+      const typeRecord = source.get(
+        generateTypeID(RelayModernRecord.getType(record)),
+      );
+      return (
+        typeRecord != null &&
+        RelayModernRecord.getValue(typeRecord, abstractKey) === true
+      );
+    };
+    const visit = (
+      selections: ReadonlyArray<NormalizationSelection>,
+      variables: Variables,
+    ): void => {
+      selections.forEach(selection => {
+        switch (selection.kind) {
+          case 'ScalarField': {
+            const storageKey = getStorageKey(selection, variables);
+            const key = selection.alias ?? selection.name;
+            const stored = RelayModernRecord.getValue(record, storageKey);
+            if (stored === undefined) {
+              read.missing = true;
+            } else if (typeof stored !== 'function') {
+              // A `@module` provider function stays behind: the client's
+              // normalization has its own.
+              object[key] = stored;
+            }
+            readErrors(record, key, storageKey);
+            break;
+          }
+          case 'LinkedField': {
+            const storageKey = getStorageKey(selection, variables);
+            const key = selection.alias ?? selection.name;
+            let link = links.get(key);
+            if (link == null) {
+              link = {plural: selection.plural, storageKey, visits: []};
+              links.set(key, link);
+            }
+            link.visits.push({selections: selection.selections, variables});
+            readErrors(record, key, storageKey);
+            break;
+          }
+          case 'Condition':
+            if (
+              Boolean(variables[selection.condition]) === selection.passingValue
+            ) {
+              visit(selection.selections, variables);
+            }
+            break;
+          case 'InlineFragment':
+            if (selection.abstractKey == null) {
+              if (RelayModernRecord.getType(record) === selection.type) {
+                visit(selection.selections, variables);
+              }
+            } else if (implementsAbstract(selection.abstractKey)) {
+              object[selection.abstractKey] = RelayModernRecord.getType(record);
+              visit(selection.selections, variables);
+            }
+            break;
+          case 'TypeDiscriminator':
+            if (implementsAbstract(selection.abstractKey)) {
+              object[selection.abstractKey] = RelayModernRecord.getType(record);
+            }
+            break;
+          case 'FragmentSpread':
+            visit(
+              selection.fragment.selections,
+              getLocalVariables(
+                variables,
+                selection.fragment.argumentDefinitions,
+                selection.args,
+              ),
+            );
+            break;
+          case 'Defer':
+            // As the client's normalizer reads it: deferred, its data comes
+            // in a payload of its own, at this path.
+            if (selection.if != null && variables[selection.if] === false) {
+              visit(selection.selections, variables);
+            } else {
+              read.placeholders.push({
+                dataID,
+                label: selection.label,
+                path,
+                selections: selection.selections,
+                storageKey: null,
+                variables,
+              });
+            }
+            break;
+          case 'Stream':
+            // The items so far are read here; later ones come one by one.
+            selection.selections.forEach(field => {
+              if (field.kind === 'LinkedField') {
+                read.placeholders.push({
+                  dataID,
+                  label: selection.label,
+                  path: [...path, field.alias ?? field.name],
+                  selections: field.selections,
+                  storageKey: getStorageKey(field, variables),
+                  variables,
+                });
+              }
+            });
+            visit(selection.selections, variables);
+            break;
+          case 'ModuleImport':
+            this._readModuleImport(
+              root,
+              record,
+              selection,
+              variables,
+              visit,
+              object,
+              read,
+            );
+            break;
+          case 'RelayResolver':
+          case 'RelayLiveResolver':
+            if (selection.fragment != null) {
+              visit([selection.fragment], variables);
+            }
+            break;
+          case 'ClientEdgeToClientObject':
+          case 'ClientEdgeToServerObject':
+            if (selection.backingField.fragment != null) {
+              visit([selection.backingField.fragment], variables);
+            }
+            break;
+          case 'ActorChange':
+            throw new Error(
+              'Relay: `@as_actor` fields cannot be handed off to a client ' +
+                'component yet.',
+            );
+          default:
+            // Handle fields: the client's normalizer and handlers make them.
+            break;
+        }
+      });
+    };
+    visits.forEach(({selections, variables}) => visit(selections, variables));
+  }
+
+  // A `@module` branch: the names a string-named module's record holds (the
+  // client's normalization holds its own providers), then the module's data,
+  // read with the operation's normalization once the operation loader has it.
+  _readModuleImport(
+    root: Root,
+    record: Record,
+    moduleImport: NormalizationModuleImport,
+    variables: Variables,
+    visit: (
+      selections: ReadonlyArray<NormalizationSelection>,
+      variables: Variables,
+    ) => void,
+    object: {[responseKey: string]: unknown},
+    read: Read,
+  ): void {
+    const componentKey = getModuleComponentKey(moduleImport.documentName);
+    const operationKey = getModuleOperationKey(moduleImport.documentName);
+    const component = RelayModernRecord.getValue(record, componentKey);
+    const reference = RelayModernRecord.getValue(record, operationKey);
+    if (typeof component === 'string') {
+      object[componentKey] = component;
+    }
+    if (typeof reference === 'string') {
+      object[operationKey] = reference;
+    }
+    if (reference == null) {
+      return;
+    }
+    // The data is read with the normalization the client normalizes it with:
+    // its own provider's.
+    const clientReference = moduleImport.operationModuleProvider ?? reference;
+    const operationLoader = this._getOperationLoader();
+    const known = this._loadedModules.get(clientReference);
+    const loaded =
+      operationLoader?.get(clientReference) ??
+      (known instanceof Promise ? null : known);
+    if (loaded == null) {
+      if (operationLoader != null) {
+        let loading = known instanceof Promise ? known : null;
+        if (loading == null) {
+          // A module that does not load fails the request, as it does in the
+          // executor.
+          loading = new Promise<?NormalizationRootNode>(resolve =>
+            resolve(operationLoader.load(clientReference)),
+          ).then(node => {
+            if (node == null) {
+              throw new Error(
+                `Relay: The \`@module\` operation of \`${moduleImport.documentName}\` did not load.`,
+              );
+            }
+            this._loadedModules.set(clientReference, node);
+            return node;
+          });
+          // Reported where a payload waits for it.
+          loading.catch(() => {});
+          this._loadedModules.set(clientReference, loading);
+        }
+        read.loads.push(loading);
+      }
+      return;
+    }
+    const node = loaded;
+    if (node.kind === 'Request') {
+      visit(node.operation.selections, variables);
+    } else {
+      visit(
+        node.selections,
+        node.kind === 'SplitOperation'
+          ? getLocalVariables(
+              variables,
+              node.argumentDefinitions,
+              moduleImport.args,
+            )
+          : variables,
+      );
+    }
   }
 }
 

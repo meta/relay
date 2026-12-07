@@ -327,39 +327,24 @@ component Shared(user: RelayHandoffUseClientProvidersTestShared_user$key) {
 }
 
 describe('@module with module providers', () => {
-  it('hands off branch names, and the client writes its own providers', async () => {
+  it('hands off module data without its providers, and the client writes its own', async () => {
     const {me} = await serve();
     const card = getRelayHandoff(me.card);
     const shared = getRelayHandoff(me.shared);
-    // Both fields hold the branch's providers from its providers module.
-    expect(card?.records[RENDERER]).toEqual({
-      __module_component_RelayHandoffUseClientProvidersTestCard_user: getBranch(
-        CARD,
-        PLAIN,
-      ).component,
-      __module_operation_RelayHandoffUseClientProvidersTestCard_user: getBranch(
-        CARD,
-        PLAIN,
-      ).operation,
+    // The module's data, without the providers: the client's normalization
+    // has its own.
+    expect(card?.payload?.data?.nameRenderer).toEqual({
       __typename: 'PlainUserNameRenderer',
-      data: {__ref: 'data'},
+      data: {id: 'data', text: 'Zuck'},
       plaintext: 'Zuck',
     });
-    expect(
-      shared?.records[RENDERER]
-        .__module_component_RelayHandoffUseClientProvidersTestShared_user,
-    ).toBe(
-      getBranch(SHARED, 'RelayHandoffUseClientProvidersTestSharedPlain_name')
-        .component,
-    );
-    // The records and the inline split operations hold no function but a
+    // The data and the inline split operations hold no function but a
     // providers module's, which a bundler makes a client reference.
     expect(
       findFunctions([
-        card?.records,
-        card?.modules,
+        card?.payload,
         card?.fragment,
-        shared?.records,
+        shared?.payload,
         shared?.fragment,
       ]),
     ).toEqual([]);
@@ -388,7 +373,8 @@ describe('@module with module providers', () => {
   it('hands off a document used twice, and module data in a deferred payload', async () => {
     const {friendCard, sink} = await serve();
     const friend = getRelayHandoff(friendCard);
-    expect(friend?.records['5']).toEqual({__typename: 'User'});
+    // The root's data is the query's deferred payload's.
+    expect(friend?.payload).toBe(null);
     const client = createClient(providerLoader);
     const renderer = render(client.environment, <Card user={friendCard} />);
     expect(renderer.toJSON()).toBe('loading');
@@ -411,54 +397,18 @@ describe('@module with module providers', () => {
     });
     const markdown = 'RelayHandoffUseClientProvidersTestMarkdown_name';
     const renderer5 = 'client:5:nameRenderer(supported:"34hjiS")';
-    expect((await next)?.records[renderer5]).toMatchObject({
-      [`__module_component_${CARD}`]: getBranch(CARD, markdown).component,
-      [`__module_operation_${CARD}`]: getBranch(CARD, markdown).operation,
-      markdown: '**Ada**',
-    });
-    expect(renderer.toJSON()).toBe('other');
-    expect(
-      getField(client.source, renderer5, `__module_operation_${CARD}`),
-    ).toBe(getBranch(CARD, markdown).operation);
-  });
-
-  it('fills in providers again when a collected root mounts again', async () => {
-    const {friendCard, sink} = await serve();
-    sink.next({
+    expect((await next)?.payload).toEqual({
       data: {
-        __typename: 'User',
-        id: '5',
         nameRenderer: {
           __typename: 'MarkdownUserNameRenderer',
           markdown: '**Ada**',
         },
       },
-      label: 'RelayHandoffUseClientProvidersTestQuery$defer$friend',
-      path: ['friend'],
     });
-    sink.complete();
-    await TestRenderer.act(() => flush());
-    const markdown = getBranch(
-      CARD,
-      'RelayHandoffUseClientProvidersTestMarkdown_name',
-    );
-    const renderer5 = 'client:5:nameRenderer(supported:"34hjiS")';
-    const client = createClient(providerLoader);
-    const first = render(client.environment, <Card user={friendCard} />);
-    await TestRenderer.act(() => flush());
-    expect(first.toJSON()).toBe('other');
-    // Released with a buffer of 0, its records are collected.
-    TestRenderer.act(() => first.unmount());
-    await TestRenderer.act(() => flush());
-    expect(client.source.has(renderer5)).toBe(false);
-    // Mounted again, the root replays its chunks, the deferred one included,
-    // and the client fills in its own providers again.
-    const second = render(client.environment, <Card user={friendCard} />);
-    await TestRenderer.act(() => flush());
-    expect(second.toJSON()).toBe('other');
-    const field = (key: string) => getField(client.source, renderer5, key);
-    expect(field(`__module_operation_${CARD}`)).toBe(markdown.operation);
-    expect(field(`__module_component_${CARD}`)).toBe(markdown.component);
+    expect(renderer.toJSON()).toBe('other');
+    expect(
+      getField(client.source, renderer5, `__module_operation_${CARD}`),
+    ).toBe(getBranch(CARD, markdown).operation);
   });
 
   it('hands off module data once the server loads its normalization', async () => {
@@ -476,15 +426,12 @@ describe('@module with module providers', () => {
         }),
     });
     const card = getRelayHandoff(me.card);
-    // The providers are known before the normalization is.
-    expect(card?.records[RENDERER]).toEqual({
-      [`__module_component_${CARD}`]: getBranch(CARD, PLAIN).component,
-      [`__module_operation_${CARD}`]: getBranch(CARD, PLAIN).operation,
-      __typename: 'PlainUserNameRenderer',
-    });
+    // The root's data goes once the server can read its module's.
+    expect(card?.payload).toBe(null);
     finishLoad();
-    expect((await card?.next)?.records[RENDERER]).toMatchObject({
-      data: {__ref: 'data'},
+    expect((await card?.next)?.payload.data?.nameRenderer).toEqual({
+      __typename: 'PlainUserNameRenderer',
+      data: {id: 'data', text: 'Zuck'},
       plaintext: 'Zuck',
     });
   });
@@ -515,16 +462,7 @@ describe('@module with module providers', () => {
     if (handoff == null) {
       throw new Error('Expected a handoff.');
     }
-    const records = handoff.records;
-    const renderer = Object.keys(records).find(id =>
-      id.startsWith('client:4:nameRenderer'),
-    );
-    expect(renderer).not.toBe(undefined);
-    expect(records[renderer ?? '']).toMatchObject({
-      [`__module_component_${inline}`]: getBranch(inline, plain).component,
-      [`__module_operation_${inline}`]: getBranch(inline, plain).operation,
-    });
-    expect(findFunctions(records)).toEqual([]);
+    expect(findFunctions(handoff.payload)).toEqual([]);
 
     component ResolverCard(
       user: RelayHandoffUseClientProvidersTestResolver_user$key,
@@ -535,8 +473,12 @@ describe('@module with module providers', () => {
     expect(
       render(client.environment, <ResolverCard user={user} />).toJSON(),
     ).toBe('name');
+    const renderer =
+      client.source
+        .getRecordIDs()
+        .find(id => id.startsWith('client:4:nameRenderer')) ?? '';
     expect(
-      getField(client.source, renderer ?? '', `__module_operation_${inline}`),
+      getField(client.source, renderer, `__module_operation_${inline}`),
     ).toBe(getBranch(inline, plain).operation);
   });
 
@@ -606,27 +548,32 @@ describe('@module with module providers', () => {
       },
     });
     sinks[0].complete();
-    // Aliased modules share one provider function, on the client too.
+    // Aliased modules share one provider function, on the client too: the
+    // handed-off normalization names it by its providers module's export.
     const handoff = getRelayHandoff((await result).me?.card);
     if (handoff == null) {
       throw new Error('Expected a handoff.');
     }
-    const records = handoff.records;
-    const key =
-      '__module_operation_RelayHandoffUseClientProvidersTestAmbiguous_user';
-    expect(
-      Object.keys(records)
-        .map(id => records[id][key])
-        .filter(value => value != null),
-    ).toEqual([
-      getBranch(
-        'RelayHandoffUseClientProvidersTestAmbiguous_user',
-        'RelayHandoffUseClientProvidersTestAmbiguousPlain_name',
-      ).operation,
-    ]);
+    const providers: Array<unknown> = [];
+    const visit = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        value.forEach(visit);
+      } else if (value != null && typeof value === 'object') {
+        if (value.kind === 'ModuleImport') {
+          providers.push(value.operationModuleProvider);
+        }
+        Object.keys(value).forEach(key => visit(value[key]));
+      }
+    };
+    visit(handoff.fragment);
+    const shared = getBranch(
+      'RelayHandoffUseClientProvidersTestAmbiguous_user',
+      'RelayHandoffUseClientProvidersTestAmbiguousPlain_name',
+    ).operation;
+    expect(providers).toEqual([shared, shared]);
   });
 
-  it('holds garbage collection until the client has the module, for every root', async () => {
+  it("publishes module data once the client's loader has the module, for every root", async () => {
     const first = await serve();
     first.sink.complete();
     const second = await serve();
@@ -649,26 +596,25 @@ describe('@module with module providers', () => {
     // Two roots, from two server queries, share the module's records.
     const a = render(client.environment, <Card user={first.me.card} />);
     const b = render(client.environment, <Card user={second.me.card} />);
-    expect(a.toJSON()).toBe('Zuck Zuck');
-    // A collection while the module loads keeps the records it selects,
-    // which the Store cannot see without the module.
-    client.store.scheduleGC();
-    await TestRenderer.act(() => flush());
-    expect(client.source.has('data')).toBe(true);
+    // As for any query, the module's data is normalized once the loader has
+    // the module's normalization.
+    expect(a.toJSON()).toBe('loading');
     await TestRenderer.act(async () => {
       finishLoad();
       await flush();
     });
     expect(a.toJSON()).toBe('Zuck Zuck');
+    expect(b.toJSON()).toBe('Zuck Zuck');
     TestRenderer.act(() => a.unmount());
     await TestRenderer.act(() => flush());
     expect(client.source.has('data')).toBe(true);
     TestRenderer.act(() => b.unmount());
     await TestRenderer.act(() => flush());
-    expect(client.source.has('data')).toBe(false);
+    // The handoffs, still held, keep it.
+    expect(client.source.has('data')).toBe(true);
   });
 
-  it('releases the hold once a load fails, also after the root is gone', async () => {
+  it('ends the execution once a module fails to load, without its data', async () => {
     const {me, sink} = await serve();
     sink.complete();
     await TestRenderer.act(() => flush());
@@ -682,12 +628,19 @@ describe('@module with module providers', () => {
     };
     const client = createClient(failing);
     const renderer = render(client.environment, <Card user={me.card} />);
-    expect(renderer.toJSON()).toBe('Zuck Zuck');
+    expect(renderer.toJSON()).toBe('loading');
     TestRenderer.act(() => renderer.unmount());
     await TestRenderer.act(() => flush());
-    expect(client.source.has('data')).toBe(true);
+    // The execution keeps the root while the module loads.
+    expect(client.source.has('4')).toBe(true);
     await TestRenderer.act(async () => {
       failLoad();
+      await flush();
+    });
+    expect(client.source.has('data')).toBe(false);
+    // A render that never committed keeps QueryResource's temporary retain.
+    await TestRenderer.act(async () => {
+      jest.runAllTimers();
       await flush();
     });
     expect(client.source.has('4')).toBe(false);
@@ -712,9 +665,9 @@ describe('@module with module providers', () => {
     };
     const client = createClient(later);
     const renderer = render(client.environment, <Card user={me.card} />);
-    expect(renderer.toJSON()).toBe('Zuck Zuck');
-    // The module's data, including the record it links to, is retained
-    // once the client's loader has the module.
+    expect(renderer.toJSON()).toBe('loading');
+    // The module's data, including the record it links to, is published and
+    // retained once the client's loader has the module.
     await TestRenderer.act(async () => {
       finishLoad();
       await flush();

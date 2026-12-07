@@ -53,6 +53,7 @@ const NormalizationEngine = require('./store/NormalizationEngine');
 const normalizeResponse = require('./store/normalizeResponse');
 const readInlineData = require('./store/readInlineData');
 const RelayConcreteVariables = require('./store/RelayConcreteVariables');
+const RelayIncrementalDeliveryConverter = require('./store/RelayIncrementalDeliveryConverter');
 const RelayModernEnvironment = require('./store/RelayModernEnvironment');
 const RelayModernOperationDescriptor = require('./store/RelayModernOperationDescriptor');
 const RelayModernRecord = require('./store/RelayModernRecord');
@@ -335,6 +336,9 @@ const {VIEWER_ID, VIEWER_TYPE} = ViewerPattern;
 
 const __internal = {
   ResolverFragments,
+  // For the RSC server handoff (react-relay's RSC entries), which reads the
+  // responses the executor normalizes as label/path payloads.
+  RelayIncrementalDeliveryConverter,
   OperationTracker: RelayOperationTracker,
   createRelayContext: createRelayContext,
   createRelayLoggingContext: createRelayLoggingContext,
@@ -343,7 +347,6 @@ const __internal = {
   getLocalVariables: RelayConcreteVariables.getLocalVariables,
   markReferences: RelayReferenceMarker.mark,
   generateTypeID: TypeID.generateTypeID,
-  isTypeID: TypeID.isTypeID,
   fetchQuery: fetchQueryInternal.fetchQuery,
   fetchQueryDeduped: fetchQueryInternal.fetchQueryDeduped,
   getPromiseForActiveRequest: fetchQueryInternal.getPromiseForActiveRequest,

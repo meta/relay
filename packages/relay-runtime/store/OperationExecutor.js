@@ -1020,11 +1020,13 @@ class Executor<TMutation extends MutationParameters> {
     this._incrementalPayloadsPending = false;
     this._incrementalResults.clear();
     this._source.clear();
+    // An operation rooted at another record can name that record's type.
+    const rootType = this._operation.request.node.params.metadata?.rootType;
     return responses.map(payloadPart => {
       const relayPayload = this._normalizeResponse(
         payloadPart,
         this._operation.root,
-        ROOT_TYPE,
+        typeof rootType === 'string' ? rootType : ROOT_TYPE,
         {
           actorIdentifier: this._actorIdentifier,
           deferDeduplicatedFields: false,

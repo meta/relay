@@ -114,12 +114,12 @@ async function hydrate(operationLoader: OperationLoader) {
     store: new Store(new RecordSource()),
   });
   const result = serverQuery(server, Query, {});
-  sinks[0].next({
+  const response = (name: string): GraphQLResponse => ({
     data: {
       me: {
         __typename: 'User',
         id: '4',
-        name: 'Ada',
+        name,
         nameRenderer: {
           __typename: 'PlainUserNameRenderer',
           data: {id: 'data', text: 'Zuck'},
@@ -129,18 +129,17 @@ async function hydrate(operationLoader: OperationLoader) {
     },
     extensions: {is_final: false},
   });
+  sinks[0].next(response('Ada'));
   const card = (await result).me?.card;
   const handoff = getRelayHandoff(card);
   if (card == null || handoff == null) {
     throw new Error('Expected a handed-off reference.');
   }
-  // The server rendered the name before it changed; the change arrives
-  // before the browser hydrates.
+  // The server rendered the name before it changed; the change, in another
+  // payload of the query, arrives before the browser hydrates.
   const container = document.createElement('div');
   container.innerHTML = 'Ada';
-  server.commitUpdate(store => {
-    store.get('4')?.setValue('Grace', 'name');
-  });
+  sinks[0].next(response('Grace'));
   sinks[0].complete();
   await settleArrivedChunks(handoff.next, handoff);
 

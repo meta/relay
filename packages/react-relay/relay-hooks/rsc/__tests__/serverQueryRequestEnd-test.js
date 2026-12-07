@@ -259,10 +259,9 @@ describe('serverQuery ends with the request', () => {
       }
       server.resolveLoad();
       const chunk = await root.next;
-      expect(Object.values(chunk?.records ?? {})).toContainEqual(
+      expect(chunk?.payload.data?.nameRenderer).toEqual(
         expect.objectContaining({plaintext: 'Zuck'}),
       );
-      expect(chunk?.modules?.[MODULE_REF]).toBe(Plain);
       if (!endBeforeLoad) {
         server.sinks[0].complete();
       }
@@ -278,7 +277,7 @@ describe('serverQuery ends with the request', () => {
     const root = handoff((await result).me?.client);
     server.resolveLoad();
     const chunk = await root.next;
-    expect(Object.values(chunk?.records ?? {})).toContainEqual(
+    expect(chunk?.payload.data?.nameRenderer).toEqual(
       expect.objectContaining({plaintext: 'Zuck'}),
     );
     let terminal = false;
@@ -346,7 +345,7 @@ describe('serverQuery ends with the request', () => {
     expect(terminal).toBe(false);
     server.resolveLoad();
     const chunk = await root.next;
-    expect(Object.values(chunk?.records ?? {})).toContainEqual(
+    expect(chunk?.payload.data?.nameRenderer).toEqual(
       expect.objectContaining({plaintext: 'Zuck'}),
     );
     server.sinks[0].complete();
