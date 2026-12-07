@@ -58,6 +58,7 @@ export type NormalizationLinkedHandle = {
 };
 
 export type NormalizationScalarHandle = {
+  readonly copyField?: string,
   readonly kind: 'ScalarHandle',
   readonly alias?: ?string,
   readonly name: string,

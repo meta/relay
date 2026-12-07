@@ -45,11 +45,11 @@ class RelayRscLeaf {
  * GraphQL payloads the server received, as the client fragment's
  * normalization (`fragment`) reads them from the record `dataID` (of type
  * `typeName`), with `variables` (the fragment's arguments and the operation
- * variables it reads). `payload` is the first (null while it waits for its
- * data or a `@module` normalization); `next` resolves with each later one
- * (`@defer`, `@stream`, with its label and its path from the root), and with
- * `null` once the server query is complete. The client executes them as Relay
- * executes a network response.
+ * variables it reads). `payload` is the first (null while it waits for a
+ * server value); `next` resolves with each later one (`@defer`, `@stream`,
+ * with its label and its path from the root), and with `null` once the
+ * server query is complete. The client executes them as Relay executes a
+ * network response.
  */
 export type RelayHandoffPayload = {
   readonly data: ?{readonly [responseKey: string]: unknown},

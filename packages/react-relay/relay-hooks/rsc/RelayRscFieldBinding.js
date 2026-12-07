@@ -11,8 +11,16 @@
 
 'use strict';
 
-import type {RelayRscFieldValue} from './RelayRscFieldHandler';
-import type {IEnvironment, RequestDescriptor} from 'relay-runtime';
+import type {
+  RelayRscFieldValue,
+  RelayServerValue,
+} from './RelayRscFieldHandler';
+import type {
+  IEnvironment,
+  NormalizationSplitOperation,
+  RequestDescriptor,
+  Variables,
+} from 'relay-runtime';
 import type {
   RscFieldDescriptor,
   ServerHandoff,
@@ -98,10 +106,12 @@ function prepareRscFields(
   name: string,
 ): ?Error {
   const fields = serverHandoff?.rsc ?? [];
-  if (!registerRscFields(environment, fields)) {
+  if (
+    !registerRscFields(environment, fields, serverHandoff?.serverValues ?? [])
+  ) {
     return new Error(
-      `serverQuery: \`${name}\` has RSC fields, but its Environment has no ` +
-        "`rsc` handler: create it with the server entry's " +
+      `serverQuery: \`${name}\` has RSC fields or server values, but its ` +
+        "Environment has no `rsc` handler: create it with the server entry's " +
         '`createServerEnvironment`, from its config ' +
         '(`createServerEnvironment({network})`) or with a factory that ' +
         'passes the Environment the config it is given ' +
@@ -111,6 +121,56 @@ function prepareRscFields(
   }
   fields.forEach(field => loadRscModule(field));
   return null;
+}
+
+// The variables of a root fragment's split operation, which names the
+// fragment's own variables with the fragment's name as a prefix (so they
+// cannot shadow an operation variable read by a fragment it spreads).
+function rootNormalizationVariables(
+  normalization: NormalizationSplitOperation,
+  fragmentName: string,
+  variables: Variables,
+): Variables {
+  const prefix = `${fragmentName}$`;
+  const result: {[name: string]: unknown} = {...variables};
+  (normalization.argumentDefinitions ?? []).forEach(({name}) => {
+    if (name.startsWith(prefix)) {
+      result[name] = variables[name.slice(prefix.length)];
+    }
+  });
+  return result;
+}
+
+// The reference to a value's root fragment, owned by `owner`, and a picker of
+// its arguments.
+function rootRef(
+  value: RelayRscFieldValue | RelayServerValue,
+  owner: RequestDescriptor,
+): {
+  fragment: ReturnType<typeof getFragment>,
+  pick: (names: ReadonlyArray<string>) => {[name: string]: unknown},
+  ref: {[key: string]: unknown},
+} {
+  const {descriptor, payload} = value;
+  const {__responseKey: _responseKey, ...args} = payload.handleArgs;
+  const fragment = getFragment(descriptor.readerFragment);
+  const pick = (names: ReadonlyArray<string>) =>
+    Object.fromEntries(names.map(name => [name, args[name]]));
+  // Root arguments, such as provided variables, are read from the owner.
+  const fragmentArgs = pick(
+    (fragment.argumentDefinitions ?? [])
+      .filter(definition => definition.kind === 'LocalArgument')
+      .map(({name}) => name),
+  );
+  // Like a server fragment reference, its fields are not enumerable: React
+  // Flight serializes none of them.
+  const ref: {[key: string]: unknown} = {};
+  Object.defineProperty(ref, FRAGMENT_OWNER_KEY, {value: owner});
+  Object.defineProperty(ref, FRAGMENTS_KEY, {
+    value: {[fragment.name]: fragmentArgs},
+  });
+  Object.defineProperty(ref, '__id', {value: payload.dataID});
+  return {fragment, pick, ref};
 }
 
 // The values whose module failure already writes a field error.
@@ -132,25 +192,9 @@ function bindRscFieldValue(
 ): React.Node {
   const {descriptor, payload, storageKey} = value;
   const {dataID} = payload;
-  const {__responseKey: responseKey, ...args} = payload.handleArgs;
+  const responseKey = payload.handleArgs.__responseKey;
   const key = JSON.stringify([dataID, storageKey, site]);
-  const fragment = getFragment(descriptor.readerFragment);
-  const pick = (names: ReadonlyArray<string>) =>
-    Object.fromEntries(names.map(name => [name, args[name]]));
-  // Root arguments, such as provided variables, are read from the owner.
-  const fragmentArgs = pick(
-    (fragment.argumentDefinitions ?? [])
-      .filter(definition => definition.kind === 'LocalArgument')
-      .map(({name}) => name),
-  );
-  // Like a server fragment reference, its fields are not enumerable: React
-  // Flight serializes none of them.
-  const ref: {[key: string]: unknown} = {};
-  Object.defineProperty(ref, FRAGMENT_OWNER_KEY, {value: owner});
-  Object.defineProperty(ref, FRAGMENTS_KEY, {
-    value: {[fragment.name]: fragmentArgs},
-  });
-  Object.defineProperty(ref, '__id', {value: dataID});
+  const {pick, ref} = rootRef(value, owner);
   const module = loadRscModule(descriptor);
   if (module.component == null && !failable.has(value)) {
     // A module that fails after the value was read fails it as a field.
@@ -180,4 +224,10 @@ function getRscModuleLoad(value: RelayRscFieldValue): ?Promise<unknown> {
   return module.component == null ? module.loaded : null;
 }
 
-module.exports = {bindRscFieldValue, getRscModuleLoad, prepareRscFields};
+module.exports = {
+  bindRscFieldValue,
+  getRscModuleLoad,
+  prepareRscFields,
+  rootNormalizationVariables,
+  rootRef,
+};

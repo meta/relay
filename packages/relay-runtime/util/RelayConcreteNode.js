@@ -56,6 +56,7 @@ export type ServerHandoff = {
   }>,
   // The RSC fields the operation reaches, which an `rsc` handle writes.
   readonly rsc?: ReadonlyArray<RscFieldDescriptor>,
+  readonly serverValues?: ReadonlyArray<ServerValueDescriptor>,
   ...
 };
 
@@ -71,6 +72,22 @@ export type RscFieldDescriptor = {
   readonly fragmentPropName: string,
   readonly readerFragment: ReaderFragment,
   readonly renderID: string,
+  ...
+};
+
+/**
+ * A server value: a Resolver whose root fragment is `@server`, evaluated on
+ * the server (the module's `resolverExportName` export), and its GraphQL type.
+ */
+export type ServerValueDescriptor = {
+  readonly argumentNames: ReadonlyArray<string>,
+  readonly definitionID: string,
+  readonly normalizationFragment: NormalizationSplitOperation,
+  readonly readerFragment: ReaderFragment,
+  readonly resolverExportName: string,
+  readonly resolverModuleProvider: () => unknown,
+  readonly valueEnum?: ReadonlyArray<string>,
+  readonly valueType: string,
   ...
 };
 

@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<4e668124230fc01cd138ce45d9a8c8ad>>
+ * @generated SignedSource<<e7dd77670bcb1adedbd5019f760f77ce>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -119,6 +119,7 @@ return {
                 "alias": null,
                 "args": null,
                 "filters": null,
+                "copyField": "rsc$d2877647c0947dc6",
                 "handle": "rsc",
                 "key": "d2877647c0947dc6",
                 "kind": "ScalarHandle",

@@ -1867,6 +1867,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             alias: Primitive::SkippableNull,
             args: identity_arguments.map_or(Primitive::SkippableNull, Primitive::Key),
             filters: filters,
+            copy_field: Primitive::String(rsc_field_name(seam)),
             handle: Primitive::String("rsc".intern()),
             key: Primitive::String(seam.definition_id),
             kind: Primitive::String(CODEGEN_CONSTANTS.scalar_handle),

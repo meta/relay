@@ -91,6 +91,7 @@ On top of `click`, `type`, and `wait` (which polls for 5 seconds here, rather th
 |---|---|
 | `navigate "?id=2"` | Render the page for new search params, in a transition |
 | `release "name"` | Open a gate |
+| `server-log "text"` | Wait until a server process has logged a line containing `text`: server output arrives over a pipe, apart from the responses, so a line logged after a `release` can otherwise reach the snapshot late |
 | `wire-excludes "text"` | Assert the browser has not received `text`, also JSON- or HTML-escaped: use it only for server-only data (fields, arguments, and variables), which can reach the browser without showing in the page |
 | `eval "expression"` | Evaluate a JavaScript expression in the browser, with `document` and `modules` (the names `## Browser Modules` lists, so far) in scope, and add it and its result to `## Evaluated`: e.g. `modules.filter(name => name.includes('Renderer'))`, or what the page shows |
 | `requests "POST /graphql" 0` | Assert how many such requests the browser has sent, e.g. none while hydrating |

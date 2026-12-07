@@ -26,6 +26,7 @@ const {
   createOperationDescriptor,
   getRequest,
   handlePotentialSnapshotErrors,
+  isPromise,
 } = require('relay-runtime');
 
 // The parts of an `AbortSignal` that `serverQuery` uses.
@@ -118,10 +119,29 @@ function execute(
   );
   const read = (): unknown => {
     const snapshot = environment.lookup(operation.fragment);
-    // The query's field errors, an RSC field's that failed included, are
-    // handled as a fragment read's: thrown under `@throwOnFieldError`.
-    handlePotentialSnapshotErrors(environment, snapshot.fieldErrors);
-    return execution.handOff(snapshot.data, operation.fragment.node.name);
+    try {
+      const data = execution.handOff(
+        snapshot.data,
+        operation.fragment.node.name,
+      );
+      // The query's field errors, an RSC field's or server value's that
+      // failed included, are handled as a fragment read's: thrown under
+      // `@throwOnFieldError`.
+      handlePotentialSnapshotErrors(environment, snapshot.fieldErrors);
+      return data;
+    } catch (error: unknown) {
+      // The first result waits for the server values the query itself
+      // selects, and no others; a request that failed meanwhile fails it.
+      if (isPromise(error)) {
+        return error.then(() => {
+          if (execution.error != null) {
+            throw execution.error;
+          }
+          return read();
+        });
+      }
+      throw error;
+    }
   };
   if (stale) {
     return first.then(read);

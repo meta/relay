@@ -125,8 +125,8 @@ async function startRscServer({fixtureDir, host}) {
 
   // What the fixture-facing API (RelayRscHost.ts) calls.
   globalThis.__RELAY_E2E_RSC_SERVER_HOST__ = {
-    serverQuery: (query, variables) =>
-      getServerEnvironmentMethod('serverQuery')(query, variables),
+    serverQuery: (query, variables, options) =>
+      getServerEnvironmentMethod('serverQuery')(query, variables, options),
     useServerFragment: (fragment, fragmentRef) =>
       getServerEnvironmentMethod('useServerFragment')(fragment, fragmentRef),
     waitForGate: name => getGate(name).opened,

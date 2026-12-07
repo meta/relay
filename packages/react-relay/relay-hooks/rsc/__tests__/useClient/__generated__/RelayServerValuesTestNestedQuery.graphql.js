@@ -1,0 +1,169 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ *
+ * @oncall relay
+ *
+ * @generated SignedSource<<62cd8732788cf0691efc0952448650c2>>
+ * @flow
+ * @lightSyntaxTransform
+ */
+
+/* eslint-disable */
+
+'use strict';
+
+/*::
+import type { ServerQuery, ServerRequest } from 'relay-runtime';
+export type RelayServerValuesTestNestedQuery$variables = {};
+export type RelayServerValuesTestNestedQuery$data = {
+  readonly me: ?{
+    readonly value: ?string,
+  },
+};
+export type RelayServerValuesTestNestedQuery = {
+  readonly $serverOperation: true,
+  response: RelayServerValuesTestNestedQuery$data,
+  variables: RelayServerValuesTestNestedQuery$variables,
+};
+*/
+
+var node/*: ServerRequest*/ = {
+  "fragment": {
+    "argumentDefinitions": [],
+    "kind": "Fragment",
+    "metadata": null,
+    "name": "RelayServerValuesTestNestedQuery",
+    "selections": [
+      {
+        "alias": null,
+        "args": null,
+        "concreteType": "User",
+        "kind": "LinkedField",
+        "name": "me",
+        "plural": false,
+        "selections": [
+          {
+            "alias": "value",
+            "args": null,
+            "kind": "ScalarField",
+            "name": "serverValue$c4b463d64bfc3cd1",
+            "storageKey": null
+          }
+        ],
+        "storageKey": null
+      }
+    ],
+    "type": "Query",
+    "abstractKey": null
+  },
+  "kind": "Request",
+  "operation": {
+    "argumentDefinitions": [],
+    "kind": "Operation",
+    "name": "RelayServerValuesTestNestedQuery",
+    "selections": [
+      {
+        "alias": null,
+        "args": null,
+        "concreteType": "User",
+        "kind": "LinkedField",
+        "name": "me",
+        "plural": false,
+        "selections": [
+          {
+            "args": null,
+            "fragment": require('./RelayServerValuesTestNested$normalization.graphql'),
+            "kind": "FragmentSpread",
+            "rscIdentityArgs": null,
+            "rscRenderID": "rsc-render:v2:27:RelayServerValuesTestNested:78:react-relay/relay-hooks/rsc/__tests__/useClient/RelayServerValuesTestResolvers:22:serverValuesTestNested"
+          },
+          {
+            "kind": "ClientExtension",
+            "selections": [
+              {
+                "alias": null,
+                "args": null,
+                "kind": "ScalarField",
+                "name": "__id",
+                "storageKey": null
+              },
+              {
+                "alias": null,
+                "args": null,
+                "filters": null,
+                "copyField": "serverValue$c4b463d64bfc3cd1",
+                "handle": "rsc",
+                "key": "c4b463d64bfc3cd1",
+                "kind": "ScalarHandle",
+                "name": "__id",
+                "handleArgs": [
+                  {
+                    "kind": "Literal",
+                    "name": "__definitionID",
+                    "value": "c4b463d64bfc3cd1"
+                  },
+                  {
+                    "kind": "Literal",
+                    "name": "__responseKey",
+                    "value": "value"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": null
+      }
+    ]
+  },
+  "params": {
+    "cacheID": "589938f9da97055130b5251af15ba49b",
+    "id": null,
+    "metadata": {},
+    "name": "RelayServerValuesTestNestedQuery",
+    "operationKind": "query",
+    "text": "query RelayServerValuesTestNestedQuery {\n  me {\n    ...RelayServerValuesTestNested\n    id\n  }\n}\n\nfragment RelayServerValuesTestAsync on User {\n  name\n}\n\nfragment RelayServerValuesTestNested on User {\n  ...RelayServerValuesTestAsync\n}\n"
+  },
+  "serverHandoff": {
+    "clientFragments": [],
+    "serverValues": [
+      {
+        "argumentNames": [],
+        "definitionID": "c4b463d64bfc3cd1",
+        "normalizationFragment": require('./RelayServerValuesTestNested$normalization.graphql'),
+        "readerFragment": require('./RelayServerValuesTestNested.graphql'),
+        "resolverExportName": "serverValuesTestNested",
+        "resolverModuleProvider": () => require('../RelayServerValuesTestResolvers'),
+        "valueType": "String"
+      },
+      {
+        "argumentNames": [],
+        "definitionID": "af96938a163b0bff",
+        "normalizationFragment": require('./RelayServerValuesTestAsync$normalization.graphql'),
+        "readerFragment": require('./RelayServerValuesTestAsync.graphql'),
+        "resolverExportName": "serverValuesTestAsync",
+        "resolverModuleProvider": () => require('../RelayServerValuesTestResolvers'),
+        "valueType": "String"
+      }
+    ]
+  }
+};
+
+if (__DEV__) {
+  (node/*:: as any*/).hash = "182a7b7d30cd2187e3f2f63da10cd51a";
+}
+
+module.exports = ((node/*:: as any*/)/*:: as ServerQuery<
+  RelayServerValuesTestNestedQuery$variables,
+  RelayServerValuesTestNestedQuery$data,
+>*/);

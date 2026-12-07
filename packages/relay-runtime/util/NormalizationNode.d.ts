@@ -45,6 +45,7 @@ export interface NormalizationLinkedHandle {
 }
 
 export interface NormalizationScalarHandle {
+    readonly copyField?: string;
     readonly kind: 'ScalarHandle';
     readonly alias?: string | null | undefined;
     readonly name: string;

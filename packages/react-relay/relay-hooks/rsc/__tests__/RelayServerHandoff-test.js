@@ -1217,13 +1217,21 @@ describe('RelayServerHandoff', () => {
       }
       return {bytes, largest};
     }
+    // Record fields the handoff lists; a query without server values lists none
+    // to find them.
+    const getFields = jest.spyOn(RelayModernRecord, 'getFields');
     let visits = RelayServerHandoff.visitCount;
     const small = await stream(50);
     const smallVisits = RelayServerHandoff.visitCount - visits;
+    const smallFields = getFields.mock.calls.length;
     visits = RelayServerHandoff.visitCount;
+    getFields.mockClear();
     const large = await stream(100);
     const largeVisits = RelayServerHandoff.visitCount - visits;
-    // Each payload sends its new edge, at its index.
+    const largeFields = getFields.mock.calls.length;
+    getFields.mockRestore();
+    expect(largeFields).toBeLessThanOrEqual(2 * smallFields + 2);
+    // Each payload sends its new edge, at its index, and reads only that.
     expect(large.largest).toBeLessThan(200);
     expect(large.bytes / small.bytes).toBeLessThan(2.2);
     expect(largeVisits / smallVisits).toBeLessThan(2.2);

@@ -38,6 +38,7 @@ import type {
 } from 'relay-runtime/util/NormalizationNode';
 
 const RelayServerHandoff = require('./RelayServerHandoff');
+const {cancelServerValues, endServerValues} = require('./RelayServerValues');
 const {registerServerQueryExecution} = require('./serverQueryExecutions');
 const {
   __internal: {
@@ -49,6 +50,7 @@ const {
   Record: RelayModernRecord,
   getModuleOperationKey,
   getStorageKey,
+  isPromise,
 } = require('relay-runtime');
 
 export type ServerExecutionHooks = {
@@ -62,7 +64,8 @@ export type ServerExecutionHooks = {
   readonly onPayload: (
     responses: ReadonlyArray<GraphQLSingularResponse>,
   ) => void,
-  // Once, with the failure, or null once the request completed.
+  // Once, with the failure, or null once the request and its server values
+  // completed.
   readonly onEnd: (error: ?Error) => void,
 };
 
@@ -300,7 +303,7 @@ function toServerQueryError(error: Error): Error {
 
 /**
  * The execution a server query and a client-rooted operation share: one
- * request, its handoff and its lifetime.
+ * request, its handoff, its server values and its lifetime.
  */
 function startServerExecution(
   environment: IEnvironment,
@@ -330,6 +333,7 @@ function startServerExecution(
     execution.error = error;
     detach();
     subscription?.unsubscribe();
+    cancelServerValues(operation.request);
     handoff.fail(error);
     rejectFirst(error);
     settle();
@@ -344,6 +348,10 @@ function startServerExecution(
       try {
         return handoff.handOff(data, site);
       } catch (error: unknown) {
+        // A pending server value suspends its reader alone.
+        if (isPromise(error)) {
+          throw error;
+        }
         fail(error instanceof Error ? error : new Error(String(error)));
         throw error;
       }
@@ -377,6 +385,13 @@ function startServerExecution(
             `${caller}: \`${operation.request.node.params.name}\` completed without data.`,
           ),
         );
+        return;
+      }
+      // The request completes once its server values are written.
+      handoff.claimServerValues();
+      const pendingValues = endServerValues(operation.request);
+      if (pendingValues != null) {
+        pendingValues.then(complete, complete);
         return;
       }
       handoff.complete();
