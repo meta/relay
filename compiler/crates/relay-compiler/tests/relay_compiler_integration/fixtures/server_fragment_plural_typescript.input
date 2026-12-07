@@ -1,0 +1,38 @@
+//- src/ServerPlural.ts
+
+// A plural server fragment has the ordinary plural TypeScript types.
+graphql`query ServerPluralQuery @server {
+  me {
+    friends {
+      ...ServerPlural_users
+    }
+  }
+}`
+
+graphql`fragment ServerPlural_users on User @server @relay(plural: true) {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  name: String
+  friends: [User]
+}

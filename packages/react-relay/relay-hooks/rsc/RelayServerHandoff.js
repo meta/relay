@@ -305,11 +305,6 @@ class RelayServerHandoff {
       return readServerValue(this._environment, value, this._operation.request);
     }
     if (value instanceof RelayRscFieldValue) {
-      // A plural read's items may belong to several requests.
-      invariant(
-        site != null,
-        'Relay: RSC fields cannot be read through a plural server fragment yet.',
-      );
       const owner = this._operation.request;
       return bindRscFieldValue(this._environment, value, owner, site);
     }

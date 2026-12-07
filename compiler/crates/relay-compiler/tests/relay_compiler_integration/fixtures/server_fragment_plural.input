@@ -1,0 +1,39 @@
+//- src/ServerPlural.js
+
+// A server fragment can be plural: a server component reads a list of
+// references with it, as `useFragment` does.
+graphql`query ServerPluralQuery @server {
+  me {
+    friends {
+      ...ServerPlural_users
+    }
+  }
+}`
+
+graphql`fragment ServerPlural_users on User @server @relay(plural: true) {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "flow",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  name: String
+  friends: [User]
+}

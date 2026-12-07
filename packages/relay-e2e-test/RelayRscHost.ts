@@ -13,7 +13,12 @@
 // it has none.
 
 import type { GraphQLTaggedNode, OperationType } from "relay-runtime";
-import type { KeyType, KeyTypeData } from "react-relay/ReactRelayTypes";
+import type {
+  ArrayKeyType,
+  ArrayKeyTypeData,
+  KeyType,
+  KeyTypeData,
+} from "react-relay/ReactRelayTypes";
 
 type ServerHost = {
   serverQuery(
@@ -64,9 +69,14 @@ export function serverQuery<TQuery extends OperationType>(
 export function useServerFragment<TKey extends KeyType | null | undefined>(
   fragment: GraphQLTaggedNode,
   fragmentRef: TKey,
-): TKey extends KeyType ? KeyTypeData<TKey> : TKey {
-  return getServerHost().useServerFragment(
-    fragment,
-    fragmentRef,
-  ) as TKey extends KeyType ? KeyTypeData<TKey> : TKey;
+): TKey extends KeyType ? KeyTypeData<TKey> : TKey;
+export function useServerFragment<TKey extends ArrayKeyType>(
+  fragment: GraphQLTaggedNode,
+  fragmentRef: TKey,
+): ArrayKeyTypeData<TKey>;
+export function useServerFragment(
+  fragment: GraphQLTaggedNode,
+  fragmentRef: unknown,
+): unknown {
+  return getServerHost().useServerFragment(fragment, fragmentRef);
 }

@@ -23,6 +23,7 @@ const {
 } = require('../../RelayRscFieldHandler');
 const {readServerValue} = require('../../RelayServerValues');
 const serverQuery = require('../../serverQuery');
+const {readServerFragment} = require('../../useServerFragment');
 const {closeGate, openTone} = require('./RelayServerValuesTestResolvers');
 const {
   Environment,
@@ -175,6 +176,40 @@ const CaughtQuery = graphql`
     me {
       caught: serverValuesTestBroken @catch(to: RESULT)
     }
+  }
+`;
+
+// Two requests whose lists a plural server fragment reads together.
+const PluralFirstQuery = graphql`
+  query RelayServerValuesTestPluralFirstQuery @server {
+    nodes(ids: ["1"]) {
+      ...RelayServerValuesTestPlural_users
+    }
+  }
+`;
+
+const PluralSecondQuery = graphql`
+  query RelayServerValuesTestPluralSecondQuery @server {
+    nodes(ids: ["2"]) {
+      ...RelayServerValuesTestPlural_users
+    }
+  }
+`;
+
+// The same list, whose items' data the response defers.
+const PluralDeferredQuery = graphql`
+  query RelayServerValuesTestPluralDeferredQuery @server {
+    nodes(ids: ["2"]) {
+      ...RelayServerValuesTestPlural_users @defer(label: "later")
+    }
+  }
+`;
+
+const PluralFragment = graphql`
+  fragment RelayServerValuesTestPlural_users on User
+  @server
+  @relay(plural: true) {
+    serverValuesTestLength
   }
 `;
 
@@ -659,6 +694,104 @@ describe('server values', () => {
     expect(large.values).toBe(200);
     expect(large.visits / small.visits).toBeLessThan(2.2);
     expect(large.fields).toBeLessThanOrEqual(2 * small.fields + 2);
+  });
+
+  describe('read through a plural server fragment', () => {
+    // The references of each request's list, once both delivered their data.
+    async function readBoth(failSecond: boolean) {
+      const {environment, sinks} = createServer();
+      const first = serverQuery(environment, PluralFirstQuery, {});
+      const second = serverQuery(environment, PluralSecondQuery, {});
+      sinks[0].next({
+        data: {nodes: [{__typename: 'User', id: '1', name: 'Ada'}]},
+      });
+      sinks[0].complete();
+      sinks[1].next({
+        data: {nodes: [{__typename: 'User', id: '2', name: 'Grace'}]},
+        extensions: {is_final: false},
+      });
+      const refs = [
+        ...((await first).nodes ?? []),
+        ...((await second).nodes ?? []),
+      ].filter(Boolean);
+      if (failSecond) {
+        sinks[1].error(new Error('The second request failed.'));
+      } else {
+        sinks[1].complete();
+      }
+      await flush();
+      const thenable = readServerFragment(environment, PluralFragment, refs);
+      return new Promise((resolve, reject) => thenable.then(resolve, reject));
+    }
+
+    it("reads each item's value", async () => {
+      expect(await readBoth(false)).toEqual([
+        {serverValuesTestLength: 3},
+        {serverValuesTestLength: 5},
+      ]);
+    });
+
+    it('reads each item for the request that delivered it', async () => {
+      // As a single reference from the failed request does.
+      await expect(readBoth(true)).rejects.toThrow(
+        'The second request failed.',
+      );
+    });
+
+    it("waits for an item's data while its own request delivers it, although another request ended", async () => {
+      const {environment, sinks} = createServer();
+      const first = serverQuery(environment, PluralFirstQuery, {});
+      const second = serverQuery(environment, PluralDeferredQuery, {});
+      sinks[0].next({
+        data: {nodes: [{__typename: 'User', id: '1', name: 'Ada'}]},
+      });
+      sinks[0].complete();
+      sinks[1].next({
+        data: {nodes: [{__typename: 'User', id: '2'}]},
+        extensions: {is_final: false},
+      });
+      const refs = [
+        ...((await first).nodes ?? []),
+        ...((await second).nodes ?? []),
+      ].filter(Boolean);
+      const read = () =>
+        new Promise((resolve, reject) =>
+          readServerFragment(environment, PluralFragment, refs).then(
+            resolve,
+            reject,
+          ),
+        );
+      let settled: ?{thrown: unknown} = null;
+      read().then(
+        () => {
+          settled = {thrown: null};
+        },
+        (thrown: unknown) => {
+          settled = {thrown};
+        },
+      );
+      await flush();
+      // The first request ended, but the second item's request is still
+      // delivering its data.
+      expect(settled).toBe(null);
+      sinks[1].next({
+        data: {__typename: 'User', id: '2', name: 'Grace'},
+        label: 'RelayServerValuesTestPluralDeferredQuery$defer$later',
+        path: ['nodes', 0],
+      });
+      sinks[1].complete();
+      await flush();
+      // The item's value was still being evaluated when its data arrived: the
+      // read suspends on it (rejects with its promise), as a single
+      // reference's read does, and reads the values once it settled.
+      const thrown = settled?.thrown;
+      expect(thrown).toBeInstanceOf(Promise);
+      await thrown;
+      expect(await read()).toEqual([
+        {serverValuesTestLength: 3},
+        {serverValuesTestLength: 5},
+      ]);
+    });
   });
 
   it('logs a failed value once, as handled where it is caught', async () => {

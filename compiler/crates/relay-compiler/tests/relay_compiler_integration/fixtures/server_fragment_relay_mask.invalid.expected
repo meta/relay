@@ -1,0 +1,36 @@
+==================================== INPUT ====================================
+//- src/ServerMask.js
+
+graphql`fragment ServerMask_user on User @server @relay(mask: false) {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  name: String
+}
+==================================== OUTPUT ===================================
+✖︎ Server-owned fragment `ServerMask_user` cannot use `@relay` because this directive has not been validated for server-owned fragments.
+
+  src/ServerMask.js:2:50
+    2 │ fragment ServerMask_user on User @server @relay(mask: false) {
+      │                                          ^^^^^^
+    3 │   name

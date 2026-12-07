@@ -104,6 +104,14 @@ function readServerFragment(
 ): ServerFragmentThenable<unknown> {
   const fragmentNode = getFragment(fragment);
   const selector = getSelector(fragmentNode, fragmentRef);
+  // As in `useFragment`, a plural reference without items reads `[]`.
+  if (
+    selector == null &&
+    Array.isArray(fragmentRef) &&
+    fragmentNode.metadata?.plural === true
+  ) {
+    return fulfilled([]);
+  }
   invariant(
     selector != null,
     'readServerFragment: Expected a reference to fragment `%s`.',
@@ -111,32 +119,48 @@ function readServerFragment(
   );
   const selectors: ReadonlyArray<SingularReaderSelector> =
     selector.kind === 'PluralReaderSelector' ? selector.selectors : [selector];
-  const executions: Set<ServerQueryExecution> = new Set();
-  for (let ii = 0; ii < selectors.length; ii++) {
-    const {owner} = selectors[ii];
-    const execution = getServerQueryExecution(owner);
-    if (execution != null) {
-      executions.add(execution);
-    }
-  }
+  // Each item is read for the execution that delivered its reference.
+  const executions = selectors.map(({owner}) => getServerQueryExecution(owner));
   // Read through the Environment of the request the reference came from: a
   // component module can hold another `createServerEnvironment` instance,
   // and so another Environment, of the same request (e.g. after a hot
   // reload re-evaluated the module that created it).
   const environment =
-    executions.values().next().value?.environment ?? callerEnvironment;
+    executions.find(Boolean)?.environment ?? callerEnvironment;
 
   // Data of a server query's fragment references keeps handing off client
-  // fragment references nested in it.
-  const site =
-    selector.kind === 'SingularReaderSelector' ? fragmentNode.name : null;
-  const handOff = (data: unknown) => {
-    const execution = executions.values().next().value;
-    return execution != null ? execution.handOff(data, site) : data;
+  // fragment references nested in it. A plural item is read at its record,
+  // and each repeat of a record in the list at its own site, so siblings
+  // never share a key.
+  const repeats: Map<string, number> = new Map();
+  const sites = selectors.map(({dataID}) => {
+    if (selector.kind !== 'PluralReaderSelector') {
+      return fragmentNode.name;
+    }
+    const repeat = repeats.get(dataID) ?? 0;
+    repeats.set(dataID, repeat + 1);
+    return `${fragmentNode.name}.${JSON.stringify(repeat === 0 ? dataID : [dataID, repeat])}`;
+  });
+  const handOffItem = (data: unknown, ii: number) => {
+    const execution = executions[ii];
+    return execution != null ? execution.handOff(data, sites[ii]) : data;
   };
+  const handOff = (data: unknown) =>
+    selector.kind === 'PluralReaderSelector' && Array.isArray(data)
+      ? data.map(handOffItem)
+      : handOffItem(data, 0);
+  // Null while an item's data can still arrive; throws once the request
+  // that delivered a missing item's reference has ended without it.
   const read = () => {
     const snapshots = selectors.map(item => environment.lookup(item));
     if (snapshots.some(snapshot => snapshot.isMissingData)) {
+      const ended = executions.find(
+        (execution, ii) =>
+          execution?.done === true && snapshots[ii].isMissingData,
+      );
+      if (ended != null) {
+        throw missingDataError(ended, fragmentNode.name);
+      }
       return null;
     }
     snapshots.forEach(snapshot =>
@@ -155,11 +179,6 @@ function readServerFragment(
     }
   } catch (error: unknown) {
     return rejected(error);
-  }
-  // A request that has ended will not deliver the data.
-  const ended = Array.from(executions).find(execution => execution.done);
-  if (ended != null) {
-    return rejected(missingDataError(ended, fragmentNode.name));
   }
 
   return new Promise((resolve, reject) => {
@@ -198,8 +217,8 @@ function readServerFragment(
       subscription.unsubscribe();
     }
     // A request that ended without the data, or failed, will not deliver it.
-    executions.forEach(execution => {
-      void execution.settled.then(() => {
+    new Set(executions).forEach(execution => {
+      void execution?.settled.then(() => {
         if (done) {
           return;
         }
@@ -207,14 +226,10 @@ function readServerFragment(
           const result = read();
           if (result != null) {
             finish(() => resolve(result.data));
-            return;
           }
         } catch (readError: unknown) {
           finish(() => reject(readError));
-          return;
         }
-        const error = missingDataError(execution, fragmentNode.name);
-        finish(() => reject(error));
       });
     });
   });

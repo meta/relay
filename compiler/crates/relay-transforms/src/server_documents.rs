@@ -54,6 +54,7 @@ use crate::UPDATABLE_DIRECTIVE;
 use crate::fragment_alias_directive::FRAGMENT_ALIAS_DIRECTIVE_NAME;
 use crate::get_all_resolver_fragment_dependency_names;
 use crate::refetchable_fragment::RefetchableDirective;
+use crate::relay_directive::PLURAL_ARG_NAME;
 use crate::relay_directive::RELAY_DIRECTIVE_NAME;
 use crate::rsc_resolver_fields::is_rsc_seam_field;
 
@@ -236,7 +237,7 @@ pub(crate) fn validate_server_documents(
                 program,
                 directive.name.item,
                 ALLOWED_SERVER_FRAGMENT_EXTENSION_DIRECTIVES.as_slice(),
-            )
+            ) && !is_relay_plural(directive)
         }) {
             let message = if directive.name.item == *INLINE_DIRECTIVE_NAME {
                 ValidationMessage::InlineFragment {
@@ -316,6 +317,16 @@ pub(crate) fn validate_server_documents(
     } else {
         Err(errors)
     }
+}
+
+/// `@relay(plural: true)`: a server component reads a list of references with
+/// the fragment, as `useFragment` reads them with a client one.
+fn is_relay_plural(directive: &Directive) -> bool {
+    directive.name.item == *RELAY_DIRECTIVE_NAME
+        && directive
+            .arguments
+            .iter()
+            .all(|argument| argument.name.item == *PLURAL_ARG_NAME)
 }
 
 /// A server-owned document's data is fetched and handed off once, so neither
