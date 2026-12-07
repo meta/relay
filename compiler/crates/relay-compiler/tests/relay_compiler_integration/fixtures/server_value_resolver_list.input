@@ -1,0 +1,63 @@
+//- src/Page.ts
+
+// A server value's type may be a list of scalars or of enum values: its
+// descriptor names the list type, whose items the runtime checks.
+graphql`query ServerValueListQuery @server {
+  me {
+    scores
+    badges
+  }
+}`
+
+//- src/Scores.ts
+
+/**
+ * @relayField User.scores: [Int]
+ * @rootFragment Scores_user
+ */
+graphql`fragment Scores_user on User @server {
+  points
+}`
+
+export function scores() {}
+
+//- src/Badges.ts
+
+/**
+ * @relayField User.badges: [Badge]
+ * @rootFragment Badges_user
+ */
+graphql`fragment Badges_user on User @server {
+  points
+}`
+
+export function badges() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  points: Int
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}

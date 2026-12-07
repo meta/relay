@@ -53,7 +53,7 @@ use crate::UPDATABLE_DIRECTIVE;
 use crate::fragment_alias_directive::FRAGMENT_ALIAS_DIRECTIVE_NAME;
 use crate::get_all_resolver_fragment_dependency_names;
 use crate::relay_directive::RELAY_DIRECTIVE_NAME;
-use crate::rsc_resolver_fields::is_rsc_value_field;
+use crate::rsc_resolver_fields::is_rsc_seam_field;
 
 pub static SERVER_DIRECTIVE: LazyLock<DirectiveName> =
     LazyLock::new(|| DirectiveName("server".intern()));
@@ -449,7 +449,7 @@ fn validate_server_selection_directives(
 fn is_rsc_field_catch(program: &Program, selection: &Selection, directive: &Directive) -> bool {
     directive.name.item == *CATCH_DIRECTIVE_NAME
         && matches!(selection, Selection::ScalarField(field)
-            if is_rsc_value_field(&program.schema, program.schema.field(field.definition.item)))
+            if is_rsc_seam_field(program, program.schema.field(field.definition.item)))
 }
 
 /// Validates, after `transform_match` and `transform_refetchable_fragment`:
@@ -469,7 +469,7 @@ pub(crate) fn validate_server_operation_incremental_delivery(
     let has_rsc_fields = program
         .schema
         .get_fields()
-        .any(|field| is_rsc_value_field(&program.schema, field));
+        .any(|field| is_rsc_seam_field(program, field));
     let mut server_operations: Vec<_> = program
         .operations()
         .filter(|operation| operation.directives.named(*SERVER_DIRECTIVE).is_some())
@@ -765,8 +765,8 @@ impl IncrementalSelectionFinder<'_> {
                         self.find_spread(spread.fragment.item, context)
                     }
                     Selection::ScalarField(field) => RscFacts {
-                        rsc: is_rsc_value_field(
-                            &self.program.schema,
+                        rsc: is_rsc_seam_field(
+                            self.program,
                             self.program.schema.field(field.definition.item),
                         )
                         .then_some(field.definition.location),
@@ -850,7 +850,7 @@ impl IncrementalSelectionFinder<'_> {
     /// fragment is read where the Resolver runs.
     fn find_resolver_fragments(&mut self, field_id: FieldID, context: Context) -> RscFacts {
         let field = self.program.schema.field(field_id);
-        let context = if is_rsc_value_field(&self.program.schema, field) {
+        let context = if is_rsc_seam_field(self.program, field) {
             Context::Server
         } else {
             context

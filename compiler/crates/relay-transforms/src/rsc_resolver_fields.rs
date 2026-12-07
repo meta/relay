@@ -48,6 +48,7 @@ use intern::string_key::Intern;
 use intern::string_key::StringKey;
 use rustc_hash::FxHashSet;
 use schema::Field;
+use schema::FieldID;
 use schema::SDLSchema;
 use schema::Schema;
 use schema::Type;
@@ -63,9 +64,11 @@ use crate::catch_directive::catchable_node::CatchableNode;
 use crate::fragment_prop_name;
 use crate::generate_relay_resolvers_model_fragments::get_resolver_source_hash;
 use crate::get_resolver_fragment_dependency_name;
+use crate::relay_resolvers::RelayResolverMetadata;
 use crate::relay_resolvers::ResolverInfo;
 use crate::relay_resolvers::ResolverSchemaGenType;
 use crate::relay_resolvers::get_resolver_info;
+use crate::remove_directive;
 use crate::root_variables::InferVariablesVisitor;
 use crate::util::get_normalization_operation_name;
 use crate::util::pass_through_fragment_variables;
@@ -122,9 +125,8 @@ pub enum RscSeamOutput {
     /// A React Server Component rendering (`RelayRscValue`), carried as Flight.
     Flight,
     /// The plain return value of a Resolver whose root fragment is `@server`
-    /// (a server value resolver), stored on the parent record at the
-    /// resolver field's own storage key.
-    Value { field_name: StringKey },
+    /// (a server value), computed on the server and stored at the same key.
+    Value { field: FieldID },
 }
 
 /// Returns the complete argument list shared by RSC seam projections and codegen.
@@ -192,7 +194,7 @@ pub(crate) fn lower_rsc_resolver_fields(
         let root_fragment_names: FragmentDefinitionNameSet = program
             .schema
             .get_fields()
-            .filter(|field| is_rsc_value_field(&program.schema, field))
+            .filter(|field| is_rsc_seam_field(program, field))
             .filter_map(get_resolver_fragment_dependency_name)
             .collect();
         for fragment_name in root_fragment_names {
@@ -313,8 +315,8 @@ impl<'program> RscResolverFieldTransform<'program> {
     }
 
     fn is_rsc_field(&self, field: &ScalarField) -> bool {
-        is_rsc_value_field(
-            &self.program.schema,
+        is_rsc_seam_field(
+            self.program,
             self.program.schema.field(field.definition.item),
         )
     }
@@ -326,6 +328,13 @@ impl<'program> RscResolverFieldTransform<'program> {
     ) -> Transformed<Selection> {
         let schema_field = self.program.schema.field(field.definition.item);
         let field_name = schema_field.name.item;
+        let output = if is_rsc_value_field(&self.program.schema, schema_field) {
+            RscSeamOutput::Flight
+        } else {
+            RscSeamOutput::Value {
+                field: field.definition.item,
+            }
+        };
         if !self.enabled {
             self.error(
                 "A `RelayRscValue` field requires the `enable_relay_rsc` feature flag.",
@@ -333,12 +342,14 @@ impl<'program> RscResolverFieldTransform<'program> {
             );
             return Transformed::Keep;
         }
-        if !matches!(
-            schema_field.type_,
-            TypeReference::Named(Type::Scalar(scalar_id))
-                if self.program.schema.scalar(scalar_id).name.item
-                    == *RELAY_RSC_VALUE_SCALAR_NAME
-        ) {
+        if output == RscSeamOutput::Flight
+            && !matches!(
+                schema_field.type_,
+                TypeReference::Named(Type::Scalar(scalar_id))
+                    if self.program.schema.scalar(scalar_id).name.item
+                        == *RELAY_RSC_VALUE_SCALAR_NAME
+            )
+        {
             self.error(
                 "A Resolver-authored RSC field must have the exact nullable scalar type `RelayRscValue`.",
                 field.definition.location,
@@ -397,8 +408,10 @@ impl<'program> RscResolverFieldTransform<'program> {
             );
             return Transformed::Keep;
         }
-        let Some(expected_export_name) = relay_rsc_component_export_name(field_name.lookup())
-        else {
+        let Some(expected_export_name) = (match output {
+            RscSeamOutput::Flight => relay_rsc_component_export_name(field_name.lookup()),
+            RscSeamOutput::Value { .. } => Some(component_export_name.lookup().to_owned()),
+        }) else {
             self.error(
                 format!(
                     "The RSC field `{field_name}` does not produce a valid PascalCase component export starting with a letter."
@@ -461,25 +474,29 @@ impl<'program> RscResolverFieldTransform<'program> {
             return Transformed::Keep;
         }
 
-        let fragment_prop_name = rsc_fragment_prop_name(fragment_name);
-        if fragment_prop_name.lookup().is_empty() {
-            self.error(
-                format!(
-                    "Resolver-authored RSC root fragment `{fragment_name}` derives an empty component prop name."
-                ),
-                fragment.name.location,
-            );
-            return Transformed::Keep;
-        }
-        // `args` carries the field arguments; React strips `key` and `ref`.
-        if matches!(fragment_prop_name.lookup(), "args" | "key" | "ref") {
-            self.error(
-                format!(
-                    "Resolver-authored RSC root fragment `{fragment_name}` derives the reserved component prop name `{fragment_prop_name}`."
-                ),
-                fragment.name.location,
-            );
-            return Transformed::Keep;
+        // A component receives its root fragment as a prop; a server value
+        // function receives it positionally.
+        if output == RscSeamOutput::Flight {
+            let fragment_prop_name = rsc_fragment_prop_name(fragment_name);
+            if fragment_prop_name.lookup().is_empty() {
+                self.error(
+                    format!(
+                        "Resolver-authored RSC root fragment `{fragment_name}` derives an empty component prop name."
+                    ),
+                    fragment.name.location,
+                );
+                return Transformed::Keep;
+            }
+            // `args` carries the field arguments; React strips `key` and `ref`.
+            if matches!(fragment_prop_name.lookup(), "args" | "key" | "ref") {
+                self.error(
+                    format!(
+                        "Resolver-authored RSC root fragment `{fragment_name}` derives the reserved component prop name `{fragment_prop_name}`."
+                    ),
+                    fragment.name.location,
+                );
+                return Transformed::Keep;
+            }
         }
 
         let (fragment_arguments, component_arguments): (Vec<_>, Vec<_>) =
@@ -548,7 +565,7 @@ impl<'program> RscResolverFieldTransform<'program> {
             normalization_operation,
             component_module_name: resolver_info.import_path,
             component_export_name,
-            output: RscSeamOutput::Flight,
+            output,
             fragment_name,
             fragment_location: fragment.name.location,
             local_variable_definitions: fragment.variable_definitions.clone(),
@@ -713,6 +730,56 @@ impl Transformer<'_> for RscResolverFieldTransform<'_> {
             }
         }
     }
+}
+
+/// Types each server value as its schema field, with no import of its
+/// resolver, whose module runs only on the server.
+pub fn type_server_values_as_fields(program: &Program) -> Program {
+    struct ServerValueTypes<'program>(&'program Program);
+    impl Transformer<'_> for ServerValueTypes<'_> {
+        const NAME: &'static str = "ServerValueTypes";
+        const VISIT_ARGUMENTS: bool = false;
+        const VISIT_DIRECTIVES: bool = false;
+
+        // The Resolver transform reads a Resolver's root fragment with a
+        // spread, which this replaces with the field itself.
+        fn transform_fragment_spread(&mut self, spread: &FragmentSpread) -> Transformed<Selection> {
+            let Some(resolver) = RelayResolverMetadata::find(&spread.directives) else {
+                return Transformed::Keep;
+            };
+            if !is_server_value_field(self.0, resolver.field(&self.0.schema)) {
+                return Transformed::Keep;
+            }
+            Transformed::Replace(Selection::ScalarField(Arc::new(ScalarField {
+                alias: resolver.field_alias.map(WithLocation::generated),
+                definition: WithLocation::new(spread.fragment.location, resolver.field_id),
+                arguments: resolver.field_arguments.clone(),
+                directives: remove_directive(
+                    &spread.directives,
+                    RelayResolverMetadata::directive_name(),
+                ),
+            })))
+        }
+    }
+    ServerValueTypes(program)
+        .transform_program(program)
+        .replace_or_else(|| program.clone())
+}
+
+/// A field the server writes through an RSC seam: an RSC rendering
+/// (`RelayRscValue`), or a server value (W01: a Resolver whose root fragment is
+/// `@server`, whose plain return value is computed on the server).
+pub(crate) fn is_rsc_seam_field(program: &Program, field: &Field) -> bool {
+    is_rsc_value_field(&program.schema, field) || is_server_value_field(program, field)
+}
+
+/// A server value: a scalar or enum Resolver whose root fragment is `@server`.
+pub fn is_server_value_field(program: &Program, field: &Field) -> bool {
+    !is_rsc_value_field(&program.schema, field)
+        && (field.type_.inner().is_scalar() || field.type_.inner().is_enum())
+        && get_resolver_fragment_dependency_name(field)
+            .and_then(|name| program.fragment(name))
+            .is_some_and(|fragment| fragment.directives.named(*SERVER_DIRECTIVE).is_some())
 }
 
 pub(crate) fn is_rsc_value_field(schema: &SDLSchema, field: &Field) -> bool {

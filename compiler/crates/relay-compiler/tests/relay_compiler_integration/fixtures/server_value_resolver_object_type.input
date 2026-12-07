@@ -1,0 +1,57 @@
+//- src/Page.ts
+
+// A Resolver whose root fragment is `@server` but whose type is an object is
+// not a server value: it gets no server value signature, selected or not.
+graphql`query PageQuery @server {
+  viewer {
+    score
+  }
+}`
+
+//- src/BestFriend.ts
+
+/**
+ * @relayField User.bestFriend: User
+ * @rootFragment BestFriend_user
+ */
+graphql`fragment BestFriend_user on User @server {
+  id
+}`
+
+export function bestFriend() {}
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_user
+ */
+graphql`fragment Score_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  viewer: User
+}
+
+type User {
+  id: ID!
+  points: Int
+}

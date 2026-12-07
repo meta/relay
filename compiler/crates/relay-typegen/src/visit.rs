@@ -3441,6 +3441,18 @@ fn create_abstract_mixed_return_type_ast(
     AST::Union(SortedASTList::new(members))
 }
 
+/// A server value resolver's return type: its field's scalar or enum type.
+pub(crate) fn server_value_type(
+    typegen_context: &TypegenContext<'_>,
+    encountered_enums: &mut EncounteredEnums,
+    custom_scalars: &mut CustomScalarsImports,
+    type_: &TypeReference<Type>,
+) -> AST {
+    transform_type_reference_into_ast(type_, |inner| {
+        expect_scalar_type(typegen_context, encountered_enums, custom_scalars, inner)
+    })
+}
+
 fn expect_scalar_type(
     typegen_context: &TypegenContext<'_>,
     encountered_enums: &mut EncounteredEnums,

@@ -915,6 +915,11 @@ fn apply_typegen_transforms(
             project_config.schema_config.node_interface_id_field,
         )
     })?;
+    if project_config.relay_rsc_capabilities().is_some() {
+        program = log_event.time("type_server_values_as_fields", || {
+            type_server_values_as_fields(&program)
+        });
+    }
 
     if has_client_implementors {
         program = log_event.time("remove_client_implementor_cases", || {

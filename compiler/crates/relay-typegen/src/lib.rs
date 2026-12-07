@@ -283,6 +283,8 @@ pub struct RscResolverSignatureTypeAssertionParams<'a> {
     pub schema: &'a SDLSchema,
     pub project_config: &'a ProjectConfig,
     pub fragment_locations: &'a FragmentLocations,
+    /// A server value's resolver, rather than an RSC component.
+    pub server_value: bool,
 }
 
 /// Generates erased types that check a Resolver-authored RSC component's signature.

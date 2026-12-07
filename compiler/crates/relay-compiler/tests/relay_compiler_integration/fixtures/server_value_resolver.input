@@ -1,0 +1,71 @@
+//- src/Page.ts
+
+// A Resolver whose root fragment is `@server` and whose type is a scalar or an
+// enum is a server value: it lowers like an RSC field, its descriptor is in
+// `serverValues` (resolver, type, enum values), the Reader's types use the
+// schema type without importing the resolver, and a signature artifact checks
+// the resolver with type-only imports.
+graphql`query ServerValueQuery @server {
+  me {
+    score
+    ...ClientCard_user @alias(as: "card")
+  }
+}`
+
+graphql`fragment ClientCard_user on User {
+  score
+  badge
+}`
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_user
+ */
+graphql`fragment Score_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- src/Badge.ts
+
+/**
+ * @relayField User.badge: Badge
+ * @rootFragment Badge_user
+ */
+graphql`fragment Badge_user on User @server {
+  points
+}`
+
+export function badge() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  points: Int
+}
+
+enum Badge {
+  GOLD
+  SILVER
+}

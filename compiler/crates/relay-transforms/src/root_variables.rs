@@ -30,7 +30,7 @@ use super::RelayResolverMetadata;
 use crate::ClientComponentBoundaryMetadata;
 use crate::get_resolver_fragment_dependency_name;
 use crate::no_inline::NO_INLINE_DIRECTIVE_NAME;
-use crate::rsc_resolver_fields::is_rsc_value_field;
+use crate::rsc_resolver_fields::is_rsc_seam_field;
 
 pub type VariableMap = HashMap<VariableName, Variable>;
 pub enum VariableMapEntry {
@@ -320,7 +320,7 @@ impl Visitor for VariablesVisitor<'_, '_> {
         self.default_visit_scalar_field(field);
         let schema_field = self.program.schema.field(field.definition.item);
         if let Some(fragment) = get_resolver_fragment_dependency_name(schema_field)
-            .filter(|_| is_rsc_value_field(&self.program.schema, schema_field))
+            .filter(|_| is_rsc_seam_field(self.program, schema_field))
             .and_then(|name| self.program.fragment(name))
         {
             for (_, variable) in self.infer_fragment_variables(fragment) {

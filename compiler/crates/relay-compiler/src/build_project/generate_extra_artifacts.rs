@@ -13,6 +13,7 @@ use intern::string_key::Intern;
 use relay_config::TypegenLanguage;
 use relay_transforms::generate_relay_resolvers_model_fragments::get_resolver_source_hash;
 use relay_transforms::is_operation_preloadable;
+use relay_transforms::is_server_value_field;
 use relay_transforms::relay_resolvers::get_resolver_info;
 use relay_typegen::FragmentLocations;
 use relay_typegen::RscResolverSignatureTypeAssertionParams;
@@ -99,7 +100,8 @@ pub fn generate_rsc_resolver_signature_artifacts(
             .is_some_and(|scalar_id| {
                 schema.scalar(scalar_id).name.item == *RELAY_RSC_VALUE_SCALAR_NAME
             });
-        if !is_rsc_value {
+        let server_value = is_server_value_field(&programs.typegen, field);
+        if !is_rsc_value && !server_value {
             continue;
         }
         let Some(source_hash) = get_resolver_source_hash(field) else {
@@ -120,8 +122,14 @@ pub fn generate_rsc_resolver_signature_artifacts(
             continue;
         };
         let signature_name = format!(
-            "{}${}$rscResolverSignature",
-            fragment_name.0, component_export_name
+            "{}${}${}",
+            fragment_name.0,
+            component_export_name,
+            if server_value {
+                "serverValueSignature"
+            } else {
+                "rscResolverSignature"
+            }
         )
         .intern();
         let signature_definition = WithLocation::new(root_fragment.name.location, signature_name);
@@ -141,6 +149,7 @@ pub fn generate_rsc_resolver_signature_artifacts(
                         schema,
                         project_config,
                         fragment_locations: &fragment_locations,
+                        server_value,
                     },
                 )
                 .expect("writing an RSC Resolver signature artifact should not fail"),

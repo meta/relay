@@ -71,6 +71,7 @@ use crate::visit::make_result_type;
 use crate::visit::raw_response_selections_to_babel;
 use crate::visit::raw_response_visit_selections;
 use crate::visit::rsc_node_type;
+use crate::visit::server_value_type;
 use crate::visit::transform_input_type;
 use crate::visit::visit_selections;
 use crate::writer::AST;
@@ -112,7 +113,6 @@ pub(crate) fn write_rsc_resolver_signature_type_assertion(
     let fragment_name = params.root_fragment.name.item;
     let fragment_key_type = format!("{fragment_name}$key");
     let fragment_import_path = fragment_type_import_path(typegen_context, params.root_fragment);
-    let fragment_prop_name = rsc_fragment_prop_name(fragment_name);
     let fragment_argument_names: HashSet<StringKey> = params
         .root_fragment
         .variable_definitions
@@ -131,25 +131,38 @@ pub(crate) fn write_rsc_resolver_signature_type_assertion(
         .map(|argument| argument.name.item.0)
         .collect();
     let has_runtime_arguments = !runtime_argument_names.is_empty();
-    let runtime_arguments: Vec<KeyValuePairProp> = params
-        .schema_field
-        .arguments
-        .iter()
-        .filter(|argument| !fragment_argument_names.contains(&argument.name.item.0))
-        .map(|argument| KeyValuePairProp {
-            key: argument.name.item.0,
-            value: transform_input_type(
-                typegen_context,
-                &argument.type_,
-                &mut input_object_types,
-                &mut encountered_enums,
-                &mut custom_scalars,
-            ),
-            read_only: true,
-            optional: !argument.type_.is_non_null() || argument.default_value.is_some(),
-        })
-        .collect();
-    let node_type = rsc_node_type(typegen_context, &mut custom_scalars);
+    let expected_args_type = AST::ExactObject(ExactObject::new(
+        params
+            .schema_field
+            .arguments
+            .iter()
+            .filter(|argument| !fragment_argument_names.contains(&argument.name.item.0))
+            .map(|argument| {
+                Prop::KeyValuePair(KeyValuePairProp {
+                    key: argument.name.item.0,
+                    value: transform_input_type(
+                        typegen_context,
+                        &argument.type_,
+                        &mut input_object_types,
+                        &mut encountered_enums,
+                        &mut custom_scalars,
+                    ),
+                    read_only: false,
+                    optional: !argument.type_.is_non_null() || argument.default_value.is_some(),
+                })
+            })
+            .collect(),
+    ));
+    let node_type = if params.server_value {
+        server_value_type(
+            typegen_context,
+            &mut encountered_enums,
+            &mut custom_scalars,
+            &params.schema_field.type_,
+        )
+    } else {
+        rsc_node_type(typegen_context, &mut custom_scalars)
+    };
     let return_type = AST::Union(SortedASTList::new(vec![
         node_type.clone(),
         AST::GenericType {
@@ -157,30 +170,6 @@ pub(crate) fn write_rsc_resolver_signature_type_assertion(
             inner: vec![node_type],
         },
     ]));
-    let expected_args_type = AST::ExactObject(ExactObject::new(
-        runtime_arguments
-            .into_iter()
-            .map(|mut argument| {
-                argument.read_only = false;
-                Prop::KeyValuePair(argument)
-            })
-            .collect(),
-    ));
-    let expected_props_type = AST::ExactObject(ExactObject::new(vec![
-        Prop::KeyValuePair(KeyValuePairProp {
-            key: fragment_prop_name,
-            value: AST::RawType(fragment_key_type.as_str().intern()),
-            read_only: false,
-            optional: false,
-        }),
-        Prop::KeyValuePair(KeyValuePairProp {
-            key: intern!("args"),
-            value: AST::RawType(RSC_EXPECTED_ARGS_TYPE_NAME.intern()),
-            read_only: false,
-            optional: false,
-        }),
-    ]));
-
     match typegen_context.project_config.typegen_config.language {
         TypegenLanguage::Flow => writeln!(
             writer,
@@ -204,23 +193,27 @@ pub(crate) fn write_rsc_resolver_signature_type_assertion(
         writer,
     )?;
 
-    write!(writer, "type {RSC_EXPECTED_ARG_NAMES_TYPE_NAME} = ")?;
-    if runtime_argument_names.is_empty() {
-        // Flow spells the empty type `empty`; it rejects `never`.
-        let empty_type = match typegen_context.project_config.typegen_config.language {
-            TypegenLanguage::Flow => "empty",
-            _ => "never",
-        };
-        write!(writer, "{empty_type}")?;
-    } else {
-        writer.write(&AST::Union(SortedASTList::new(
-            runtime_argument_names
-                .into_iter()
-                .map(|name| AST::StringLiteral(StringLiteral(name)))
-                .collect(),
-        )))?;
+    // A component's props; a server value's resolver takes its root key and
+    // arguments positionally.
+    if !params.server_value {
+        write!(writer, "type {RSC_EXPECTED_ARG_NAMES_TYPE_NAME} = ")?;
+        if runtime_argument_names.is_empty() {
+            // Flow spells the empty type `empty`; it rejects `never`.
+            let empty_type = match typegen_context.project_config.typegen_config.language {
+                TypegenLanguage::Flow => "empty",
+                _ => "never",
+            };
+            write!(writer, "{empty_type}")?;
+        } else {
+            writer.write(&AST::Union(SortedASTList::new(
+                runtime_argument_names
+                    .into_iter()
+                    .map(|name| AST::StringLiteral(StringLiteral(name)))
+                    .collect(),
+            )))?;
+        }
+        writeln!(writer, ";")?;
     }
-    writeln!(writer, ";")?;
     write!(writer, "type {RSC_EXPECTED_ARGS_TYPE_NAME} = ")?;
     if !has_runtime_arguments
         && typegen_context.project_config.typegen_config.language == TypegenLanguage::TypeScript
@@ -231,6 +224,38 @@ pub(crate) fn write_rsc_resolver_signature_type_assertion(
         writer.write(&expected_args_type)?;
     }
     writeln!(writer, ";")?;
+    if params.server_value {
+        // A server value's resolver: `(rootKey, args) => T | Promise<T>`.
+        write!(
+            writer,
+            "type {RSC_EXPECTED_COMPONENT_TYPE_NAME} = (rootKey: {fragment_key_type}, args: {RSC_EXPECTED_ARGS_TYPE_NAME}) => "
+        )?;
+        writer.write(&return_type)?;
+        writeln!(writer, ";")?;
+        writeln!(
+            writer,
+            "type {RSC_SIGNATURE_ASSERT_TYPE_NAME}<T extends {RSC_EXPECTED_COMPONENT_TYPE_NAME}> = T;"
+        )?;
+        return writeln!(
+            writer,
+            "export type {RSC_SIGNATURE_CHECK_TYPE_NAME} = {RSC_SIGNATURE_ASSERT_TYPE_NAME}<{RSC_COMPONENT_TYPE_NAME}>;"
+        );
+    }
+    let fragment_prop_name = rsc_fragment_prop_name(fragment_name);
+    let expected_props_type = AST::ExactObject(ExactObject::new(vec![
+        Prop::KeyValuePair(KeyValuePairProp {
+            key: fragment_prop_name,
+            value: AST::RawType(fragment_key_type.as_str().intern()),
+            read_only: false,
+            optional: false,
+        }),
+        Prop::KeyValuePair(KeyValuePairProp {
+            key: intern!("args"),
+            value: AST::RawType(RSC_EXPECTED_ARGS_TYPE_NAME.intern()),
+            read_only: false,
+            optional: false,
+        }),
+    ]));
     write!(writer, "type {RSC_EXPECTED_PROPS_TYPE_NAME} = ")?;
     writer.write(&expected_props_type)?;
     writeln!(writer, ";")?;

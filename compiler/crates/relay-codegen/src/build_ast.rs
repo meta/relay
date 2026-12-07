@@ -73,6 +73,7 @@ use relay_transforms::RelayResolverMetadata;
 use relay_transforms::RequiredMetadataDirective;
 use relay_transforms::ResolverOutputTypeInfo;
 use relay_transforms::RscSeamMetadata;
+use relay_transforms::RscSeamOutput;
 use relay_transforms::SERVER_DIRECTIVE;
 use relay_transforms::ServerOperationClientFragment;
 use relay_transforms::ServerOperationHandoffMetadata;
@@ -124,8 +125,13 @@ pub static EXEC_TIME_RESOLVERS_ENABLED_ARGUMENT: LazyLock<ArgumentName> =
     LazyLock::new(|| ArgumentName("enabledProvider".intern()));
 static FRAGMENT_KEY: LazyLock<StringKey> = LazyLock::new(|| "fragment".intern());
 
-fn rsc_field_name(definition_id: StringKey) -> StringKey {
-    format!("rsc${}", definition_id.lookup()).intern()
+// A server value has its own key, which the client keeps a plain value.
+fn rsc_field_name(seam: &RscSeamMetadata) -> StringKey {
+    let prefix = match seam.output {
+        RscSeamOutput::Value { .. } => "serverValue",
+        _ => "rsc",
+    };
+    format!("{prefix}${}", seam.definition_id.lookup()).intern()
 }
 
 pub fn build_request_params_ast_key(
@@ -1688,41 +1694,80 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         vec![self.build_fragment_spread(frag_spread)]
     }
 
-    fn build_rsc_descriptors(&mut self, seams: &[RscSeamMetadata]) -> ObjectEntry {
-        let descriptors = seams
-            .iter()
-            .map(|seam| {
-                let fragment_prop_name = rsc_fragment_prop_name(seam.fragment_name);
-                let component_argument_names = Primitive::Key(
-                    self.array(
-                        seam.component_argument_names()
-                            .map(|name| Primitive::String(name.0))
-                            .collect(),
-                    ),
-                );
-                let normalization_fragment = self.build_graphql_artifact_dependency(
-                    WithLocation::new(seam.fragment_location, seam.normalization_operation.into()),
-                );
-                let reader_fragment = self.build_graphql_artifact_dependency(WithLocation::new(
-                    seam.fragment_location,
-                    seam.fragment_name.into(),
-                ));
-                Primitive::Key(self.object(object! {
-                    component_argument_names: component_argument_names,
-                    component_export_name: Primitive::String(seam.component_export_name),
-                    component_module_provider: self.build_rsc_component_module_provider(seam),
-                    definition_id: Primitive::String(seam.definition_id),
-                    fragment_prop_name: Primitive::String(fragment_prop_name),
+    /// `rsc`, the descriptors of the RSC fields; `serverValues`, those of the
+    /// server values, which a runtime that predates them treats as unknown
+    /// fields (a field error).
+    fn build_rsc_descriptors(&mut self, seams: &[RscSeamMetadata]) -> Vec<ObjectEntry> {
+        let mut renderings = vec![];
+        let mut values = vec![];
+        for seam in seams {
+            let argument_names = Primitive::Key(
+                self.array(
+                    seam.component_argument_names()
+                        .map(|name| Primitive::String(name.0))
+                        .collect(),
+                ),
+            );
+            let reader_fragment = self.build_graphql_artifact_dependency(WithLocation::new(
+                seam.fragment_location,
+                seam.fragment_name.into(),
+            ));
+            let module_provider = self.build_rsc_component_module_provider(seam);
+            let export_name = Primitive::String(seam.component_export_name);
+            let definition_id = Primitive::String(seam.definition_id);
+            let normalization_fragment = self.build_graphql_artifact_dependency(WithLocation::new(
+                seam.fragment_location,
+                seam.normalization_operation.into(),
+            ));
+            if let RscSeamOutput::Value { field } = seam.output {
+                let type_ = &self.schema.field(field).type_;
+                let mut descriptor = object! {
+                    argument_names: argument_names,
+                    definition_id: definition_id,
                     normalization_fragment: normalization_fragment,
                     reader_fragment: reader_fragment,
-                    render_id: Primitive::String(self.rsc_render_id(seam)),
-                }))
-            })
-            .collect();
-        ObjectEntry {
-            key: CODEGEN_CONSTANTS.rsc,
-            value: Primitive::Key(self.array(descriptors)),
+                    resolver_export_name: export_name,
+                    resolver_module_provider: module_provider,
+                    value_type: Primitive::String(self.schema.get_type_string(type_).intern()),
+                };
+                if let Some(enum_id) = type_.inner().get_enum_id() {
+                    let enum_values = self
+                        .schema
+                        .enum_(enum_id)
+                        .values
+                        .iter()
+                        .map(|value| Primitive::String(value.value))
+                        .collect();
+                    descriptor.push(ObjectEntry {
+                        key: CODEGEN_CONSTANTS.value_enum,
+                        value: Primitive::Key(self.array(enum_values)),
+                    });
+                }
+                values.push(Primitive::Key(self.object(descriptor)));
+                continue;
+            }
+            renderings.push(Primitive::Key(self.object(object! {
+                component_argument_names: argument_names,
+                component_export_name: export_name,
+                component_module_provider: module_provider,
+                definition_id: definition_id,
+                fragment_prop_name: Primitive::String(rsc_fragment_prop_name(seam.fragment_name)),
+                normalization_fragment: normalization_fragment,
+                reader_fragment: reader_fragment,
+                render_id: Primitive::String(self.rsc_render_id(seam)),
+            })));
         }
+        [
+            (CODEGEN_CONSTANTS.rsc, renderings),
+            (CODEGEN_CONSTANTS.server_values, values),
+        ]
+        .into_iter()
+        .filter(|(_, descriptors)| !descriptors.is_empty())
+        .map(|(key, descriptors)| ObjectEntry {
+            key,
+            value: Primitive::Key(self.array(descriptors)),
+        })
+        .collect()
     }
 
     fn build_rsc_seam_normalization(
@@ -1854,7 +1899,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             alias: alias,
             args: arguments.map_or(Primitive::SkippableNull, Primitive::Key),
             kind: Primitive::String(CODEGEN_CONSTANTS.scalar_field),
-            name: Primitive::String(rsc_field_name(seam.definition_id)),
+            name: Primitive::String(rsc_field_name(seam)),
             storage_key: Primitive::SkippableNull,
         }))
     }
@@ -2022,7 +2067,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             client_fragments: client_fragments,
         };
         if !handoff.rsc_seams.is_empty() {
-            fields.push(self.build_rsc_descriptors(&handoff.rsc_seams));
+            fields.extend(self.build_rsc_descriptors(&handoff.rsc_seams));
         }
         Some(Primitive::Key(self.object(fields)))
     }

@@ -1,0 +1,46 @@
+//- src/Page.ts
+
+// A server value's resolver receives its root fragment key positionally, not
+// as a component prop, so a root fragment named like a reserved component prop
+// (`key` here) is accepted.
+graphql`query ServerValueReservedPropNameQuery @server {
+  me {
+    score
+  }
+}`
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_key
+ */
+graphql`fragment Score_key on User @server {
+  points
+}`
+
+export function score() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  points: Int
+}

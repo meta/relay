@@ -1,0 +1,61 @@
+==================================== INPUT ====================================
+//- src/Page.ts
+
+// While client-rooted operations cannot execute server values, a client query
+// that reaches one is rejected like one that reaches an RSC field.
+graphql`query ClientValueQuery {
+  me {
+    score
+  }
+}`
+
+//- src/Score.ts
+
+/**
+ * @relayField User.score: Int
+ * @rootFragment Score_user
+ */
+graphql`fragment Score_user on User @server {
+  points
+}`
+
+export function score() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "typescript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  points: Int
+}
+==================================== OUTPUT ===================================
+✖︎ Operation `ClientValueQuery` reaches a server-resolved field, but client-rooted execution of that field is not supported here. Select it in a client fragment that a `@server` query hands off.
+
+  src/Page.ts:4:15
+    4 │ query ClientValueQuery {
+      │       ^^^^^^^^^^^^^^^^
+    5 │   me {
+
+  ℹ︎ the Relay RSC field
+
+  src/Page.ts:6:5
+    5 │   me {
+    6 │     score
+      │     ^^^^^
+    7 │   }
