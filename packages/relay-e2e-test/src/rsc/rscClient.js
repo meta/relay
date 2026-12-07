@@ -37,6 +37,8 @@ const vm = require('vm');
 
 const HOST_PROCESS = path.join(__dirname, 'referenceHost.server.js');
 const READY_TIMEOUT_MS = 20000;
+// As long as a `wait` step polls in a Server Component fixture.
+const WAIT_TIMEOUT_MS = 5000;
 
 // React Flight's webpack client loads client references through the
 // `__webpack_require__` and `__webpack_chunk_load__` globals (see
@@ -433,17 +435,38 @@ function createRscSession({fixtureDir, host, flushOnShell}) {
         });
         evaluations.push(`${expression}\n${JSON.stringify(result, null, 2)}`);
       },
+      // Settles once the page's response has ended, so that an awaited act
+      // covers what the navigation suspended on.
       navigate(search) {
         if (router.navigate == null) {
           throw new Error('relay-e2e-test: the page is not hydrated yet.');
         }
         router.navigate(fetchPage(search));
+        return pages[pages.length - 1].entry.ended;
       },
       async readWire() {
         await Promise.all(wireLog.map(entry => entry.ended));
         return wireLog
           .map(entry => Buffer.concat(entry.bytes).toString('utf-8'))
           .join('\n');
+      },
+      // Server output reaches this process over a pipe, apart from the HTTP
+      // responses, so a line logged as a gate opens can arrive after the step
+      // that opened it. A text that starts with `rsc: ` or `ssr: ` matches
+      // only that process's lines, as `## Server Console` shows them.
+      async waitForServerLog(text) {
+        const deadline = Date.now() + WAIT_TIMEOUT_MS;
+        const logged = () =>
+          [
+            ...rsc.output.map(line => `rsc: ${line}`),
+            ...(ssr?.output ?? []).map(line => `ssr: ${line}`),
+          ].some(line => line.includes(text));
+        while (!logged()) {
+          if (Date.now() > deadline) {
+            throw new Error(`relay-e2e-test: no server logged "${text}".`);
+          }
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
       },
       releaseGate: name =>
         new Promise((resolve, reject) => {

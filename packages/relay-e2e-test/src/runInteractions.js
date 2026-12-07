@@ -25,6 +25,7 @@ export type RscSteps = {
   navigate: (search: string) => void,
   readWire: () => Promise<string>,
   releaseGate: (name: string) => Promise<void>,
+  waitForServerLog: (text: string) => Promise<void>,
 };
 
 const USAGE = `Expected step syntax:
@@ -37,6 +38,8 @@ const USAGE = `Expected step syntax:
   Server Component fixtures (with a Page.tsx) also support:
   navigate "?id=2"           — render the page for new search params, in a transition
   release "gate"             — open the gate server code awaits with waitForGate("gate")
+  server-log "Text"          — wait for a server process to log a line containing "Text"
+                               ("rsc: Text" or "ssr: Text" for one process)
   wire-excludes "Text"       — assert the browser has not received "Text", once every
                                response so far is complete: for server-only data
   eval "expression"          — evaluate a JavaScript expression in the browser, with
@@ -46,6 +49,7 @@ const USAGE = `Expected step syntax:
   outlined-rows 0            — assert how many outlined rows the latest page's Flight
                                response has, once it is complete (see countFlightRows
                                in src/rsc/wireProtocol.js)
+  count "Text" 2             — assert how many elements contain "Text"
 
   role = button | link | textbox | checkbox | etc. (any ARIA role)
   "Name" = accessible name or visible text (must be quoted)`;
@@ -180,10 +184,12 @@ function expectCount(token: string | void, line: string): number {
 const RSC_ACTIONS = [
   'navigate',
   'release',
+  'server-log',
   'wire-excludes',
   'eval',
   'requests',
   'outlined-rows',
+  'count',
 ];
 
 /** Runs `line` if it is a Server Component step; returns whether it was. */
@@ -197,7 +203,10 @@ async function runRscStep(line: string, rsc: ?RscSteps): Promise<boolean> {
       `Step "${line}" needs a Server Component fixture (one with a Page.tsx).`,
     );
   }
-  if (extra.length > 0 || (count != null && action !== 'requests')) {
+  if (
+    extra.length > 0 ||
+    (count != null && action !== 'requests' && action !== 'count')
+  ) {
     throw new Error(`Too many arguments in step: ${line}\n\n${USAGE}`);
   }
   switch (action) {
@@ -209,6 +218,10 @@ async function runRscStep(line: string, rsc: ?RscSteps): Promise<boolean> {
     case 'release': {
       const gate = expectQuoted(argument, 'gate', line);
       await act(() => rsc.releaseGate(gate));
+      break;
+    }
+    case 'server-log': {
+      await rsc.waitForServerLog(expectQuoted(argument, 'text', line));
       break;
     }
     case 'wire-excludes': {
@@ -232,6 +245,16 @@ async function runRscStep(line: string, rsc: ?RscSteps): Promise<boolean> {
     }
     case 'eval': {
       await rsc.evaluate(expectQuoted(argument, 'expression', line));
+      break;
+    }
+    case 'count': {
+      const text = expectQuoted(argument, 'text', line);
+      const found = screen.queryAllByText(text, {exact: false}).length;
+      if (found !== expectCount(count, line)) {
+        throw new Error(
+          `Step "${line}" failed: ${found} elements have "${text}".`,
+        );
+      }
       break;
     }
     case 'requests': {
