@@ -341,8 +341,8 @@ const __internal = {
   // with `setValue__UNSAFE` at the storage key of its arguments.
   RelayRecordProxy,
   getStableStorageKey: RelayStoreUtils.getStableStorageKey,
-  // For the RSC server handoff (react-relay's RSC entries), which reads the
-  // responses the executor normalizes as label/path payloads.
+  // For client-rooted RSC operations (react-relay's RSC entries), which read
+  // the responses the executor normalizes as label/path payloads.
   RelayIncrementalDeliveryConverter,
   OperationTracker: RelayOperationTracker,
   createRelayContext: createRelayContext,

@@ -104,13 +104,14 @@ function prepareRscFields(
   environment: IEnvironment,
   serverHandoff: ?ServerHandoff,
   name: string,
+  caller: string = 'serverQuery',
 ): ?Error {
   const fields = serverHandoff?.rsc ?? [];
   if (
     !registerRscFields(environment, fields, serverHandoff?.serverValues ?? [])
   ) {
     return new Error(
-      `serverQuery: \`${name}\` has RSC fields or server values, but its ` +
+      `${caller}: \`${name}\` has RSC fields or server values, but its ` +
         "Environment has no `rsc` handler: create it with the server entry's " +
         '`createServerEnvironment`, from its config ' +
         '(`createServerEnvironment({network})`) or with a factory that ' +

@@ -18,17 +18,13 @@ import type {
 } from './RelayHandoff';
 import type {
   Disposable,
-  GraphQLResponse,
   IEnvironment,
   OperationDescriptor,
 } from 'relay-runtime';
 
 const SuspenseResource = require('../SuspenseResource');
-const {
-  RelayRscLeaf,
-  getHandoffOperation,
-  getRelayHandoff,
-} = require('./RelayHandoff');
+const {wrapPayload} = require('./RelayClientOperationPayload');
+const {getHandoffOperation, getRelayHandoff} = require('./RelayHandoff');
 const {
   startTransition,
   useEffect,
@@ -119,34 +115,6 @@ function getRoot(
     handoffsByOwner.set(root.operation.request, new WeakRef(handoff));
   }
   return root;
-}
-
-// A payload's data as the client normalizes it: each React node in it is an
-// RSC field's value, wrapped as a `RelayRscLeaf`.
-function wrapRscNodes(value: unknown): unknown {
-  if (value == null || typeof value !== 'object') {
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map(wrapRscNodes);
-  }
-  if (typeof value.$$typeof === 'symbol') {
-    return new RelayRscLeaf(value);
-  }
-  const copy: {[key: string]: unknown} = {};
-  Object.keys(value).forEach(key => {
-    copy[key] = wrapRscNodes(value[key]);
-  });
-  return copy;
-}
-
-// A payload as the client's executor reads it: each React node in its data is
-// an RSC field's value (see `wrapRscNodes`).
-declare function wrapPayload(payload: RelayHandoffPayload): GraphQLResponse;
-function wrapPayload(payload: RelayHandoffPayload): unknown {
-  return payload.data == null
-    ? payload
-    : {...payload, data: wrapRscNodes(payload.data)};
 }
 
 /**

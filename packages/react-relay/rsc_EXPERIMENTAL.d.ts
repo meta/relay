@@ -29,7 +29,27 @@ export interface PreloadedQueryRef<TVariables, TData> {
     readonly fetchedAt: number;
 }
 
+/**
+ * One payload of a client-rooted operation and the next.
+ */
+export interface ClientOperationChunk {
+    readonly payload: {readonly data?: unknown; readonly [key: string]: unknown};
+    readonly next: Promise<ClientOperationChunk | null>;
+}
+
 export interface ServerEnvironment {
+    /**
+     * Executes a client-rooted operation (the
+     * `$serverRequest` beside a client operation that reaches an RSC field or
+     * server value) in this request's server environment. The chain's payloads
+     * are what the client normalizes; `signal` cancels it.
+     */
+    readonly executeClientOperation: (
+        serverRequest: GraphQLTaggedNode,
+        clientRequest: GraphQLTaggedNode,
+        variables: Record<string, unknown>,
+        options?: ServerQueryOptions,
+    ) => Promise<ClientOperationChunk | null>;
     readonly getEnvironment: () => IEnvironment;
     readonly serverFetchQuery: <T extends OperationType>(
         query: GraphQLTaggedNode,

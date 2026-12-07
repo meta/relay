@@ -11,12 +11,14 @@
 
 'use strict';
 
+import type {ClientOperationChunk} from './relay-hooks/rsc/executeClientOperation';
 import type {PreloadedQueryRef} from './relay-hooks/rsc/serverPreloadQuery';
 import type {ServerQueryOptions} from './relay-hooks/rsc/serverQuery';
 import type {
   EnvironmentConfig,
   Fragment,
   FragmentType,
+  GraphQLTaggedNode,
   IEnvironment,
   Query,
   ServerQuery,
@@ -38,11 +40,11 @@ const invariant = require('invariant');
 const React = require('react');
 const {Environment, RecordSource, Store} = require('relay-runtime');
 
-export type {PreloadedQueryRef, ServerQueryOptions};
+export type {ClientOperationChunk, PreloadedQueryRef, ServerQueryOptions};
 
 // What `createServerEnvironment` passes the function that creates a request's
 // Environment: its `handlerProvider` answers the `rsc` handle of RSC fields
-// and defers every other handle to Relay's default.
+// and server values, and defers every other handle to Relay's default.
 export type ServerEnvironmentConfig = {
   readonly handlerProvider: HandlerProvider,
 };
@@ -58,6 +60,16 @@ export type ServerEnvironmentOptions = Omit<
 type HasSpread<TFragmentType> = {readonly $fragmentSpreads: TFragmentType, ...};
 
 export type ServerEnvironment = {
+  // Executes a client-rooted operation (the `$serverRequest` the compiler
+  // emits beside a client operation that reaches an RSC field or server
+  // value) in this request's server environment. The chain's payloads are
+  // what the client normalizes; `signal` cancels it.
+  readonly executeClientOperation: (
+    serverRequest: GraphQLTaggedNode,
+    clientRequest: GraphQLTaggedNode,
+    variables: Variables,
+    options?: ServerQueryOptions,
+  ) => Promise<?ClientOperationChunk>,
   readonly getEnvironment: () => IEnvironment,
   readonly serverFetchQuery: <TVariables extends Variables, TData>(
     query: Query<TVariables, TData>,
@@ -130,6 +142,25 @@ function createServerEnvironment(
     return environment;
   });
 
+  function executeClientOperation(
+    serverRequest: GraphQLTaggedNode,
+    clientRequest: GraphQLTaggedNode,
+    variables: Variables,
+    options?: ServerQueryOptions,
+  ): Promise<?ClientOperationChunk> {
+    // Loaded on first use: server-first callers never load the kernel.
+    const {
+      executeClientOperation: executeClientOperationImpl,
+    } = require('./relay-hooks/rsc/executeClientOperation');
+    return executeClientOperationImpl(
+      getEnvironment(),
+      serverRequest,
+      clientRequest,
+      variables,
+      options,
+    );
+  }
+
   async function serverFetchQuery<TVariables extends Variables, TData>(
     query: Query<TVariables, TData>,
     variables: TVariables,
@@ -169,6 +200,7 @@ function createServerEnvironment(
   }
 
   return {
+    executeClientOperation,
     getEnvironment,
     serverFetchQuery,
     serverPreloadQuery,
