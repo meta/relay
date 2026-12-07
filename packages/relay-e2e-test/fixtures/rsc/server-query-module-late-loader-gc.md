@@ -163,7 +163,8 @@ function createEnvironment() {
     operationLoader,
     store,
   });
-  installRelayHandoff(environment);
+  // The page is never rendered again from the server.
+  installRelayHandoff(environment, { useRefresh: () => () => {} });
   return { environment, store };
 }
 

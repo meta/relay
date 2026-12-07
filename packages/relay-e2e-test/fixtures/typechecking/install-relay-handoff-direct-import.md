@@ -44,12 +44,12 @@ import type { AppTestQuery } from "./__generated__/AppTestQuery.graphql";
 
 RelayFeatureFlags.ENABLE_EXPLICIT_NULL_FRAGMENT_ARGUMENTS = true;
 const testEnvironment = new Environment({ network: gratsNetwork });
-installRelayHandoff(testEnvironment);
+installRelayHandoff(testEnvironment, { useRefresh: () => () => {} });
 
-// Never called: the declaration requires an Environment.
-export function installWithoutEnvironment(): void {
-  // @ts-expect-error An Environment is required.
-  installRelayHandoff();
+// Never called: the declaration requires the host's part.
+export function installWithoutOptions(): void {
+  // @ts-expect-error `options` is required.
+  installRelayHandoff(testEnvironment);
 }
 
 function Greeting(props: { query: AppGreeting_query$key }) {

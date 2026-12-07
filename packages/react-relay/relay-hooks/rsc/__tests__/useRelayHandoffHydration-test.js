@@ -54,6 +54,7 @@ const {
   createActorsServer,
   serveOverlappingActors,
 } = require('./RelayHandoffTestOverlappingQueries');
+const {handoffOptions} = require('./RelayHandoffTestUtils');
 const React = require('react');
 const {act, startTransition, use, useLayoutEffect} = require('react');
 const {
@@ -216,7 +217,7 @@ const {document} = global;
 class Environment extends RelayEnvironment {
   constructor(config: EnvironmentConfig) {
     super(config);
-    installRelayHandoff(this);
+    installRelayHandoff(this, handoffOptions);
   }
 }
 

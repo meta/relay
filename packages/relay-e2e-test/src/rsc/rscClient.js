@@ -271,9 +271,11 @@ function createRscSession({fixtureDir, host, flushOnShell}) {
     store: new Store(new RecordSource(), {operationLoader}),
   });
   // Client components read the fragment references server components hand
-  // them: the app's opt-in, where it creates the Environment.
+  // them: the app's opt-in, where it creates the Environment. The host's part
+  // is rendering the page again from the server when Relay asks.
   require('react-relay/rsc-client_EXPERIMENTAL').installRelayHandoff(
     environment,
+    {useRefresh: () => refreshPage},
   );
 
   // Where streamed boundary HTML lands until the inline runtime moves it.
@@ -411,6 +413,20 @@ function createRscSession({fixtureDir, host, flushOnShell}) {
   }
 
   const router = {navigate: null};
+  // The search params of the current page.
+  let currentSearch = '';
+  // Renders the current page again from the server, as Next.js's
+  // `router.refresh()` does, once for the readers that ask while its response
+  // is on its way.
+  let refreshing = null;
+  function refreshPage() {
+    if (refreshing == null) {
+      router.navigate(fetchPage(currentSearch));
+      refreshing = pages[pages.length - 1].entry.ended.finally(() => {
+        refreshing = null;
+      });
+    }
+  }
   let rootContainer = null;
 
   return {
@@ -465,6 +481,7 @@ function createRscSession({fixtureDir, host, flushOnShell}) {
         if (router.navigate == null) {
           throw new Error('relay-e2e-test: the page is not hydrated yet.');
         }
+        currentSearch = search;
         router.navigate(fetchPage(search));
         return pages[pages.length - 1].entry.ended;
       },

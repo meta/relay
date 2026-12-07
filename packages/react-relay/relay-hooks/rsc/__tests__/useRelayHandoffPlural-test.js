@@ -26,7 +26,7 @@ const {installRelayHandoff} = require('../../../rsc-client_EXPERIMENTAL');
 const useFragment = require('../../useFragment');
 const {getRelayHandoff} = require('../RelayHandoff');
 const serverQuery = require('../serverQuery');
-const {flush, render} = require('./RelayHandoffTestUtils');
+const {flush, handoffOptions, render} = require('./RelayHandoffTestUtils');
 const React = require('react');
 const TestRenderer = require('react-test-renderer');
 const {
@@ -41,7 +41,7 @@ const {
 class Environment extends RelayEnvironment {
   constructor(config: EnvironmentConfig) {
     super(config);
-    installRelayHandoff(this);
+    installRelayHandoff(this, handoffOptions);
   }
 }
 

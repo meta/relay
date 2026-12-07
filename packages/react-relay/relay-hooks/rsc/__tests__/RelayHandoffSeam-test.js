@@ -20,7 +20,7 @@ import type {Sink} from 'relay-runtime/network/RelayObservable';
 const RelayEnvironmentProvider = require('../../../relay-hooks/RelayEnvironmentProvider');
 const useFragment = require('../../useFragment');
 const serverQuery = require('../serverQuery');
-const {render} = require('./RelayHandoffTestUtils');
+const {handoffOptions, render} = require('./RelayHandoffTestUtils');
 const React = require('react');
 const TestRenderer = require('react-test-renderer');
 const {
@@ -160,18 +160,27 @@ describe('useFragment without installRelayHandoff(environment)', () => {
     const {installRelayHandoff} = require('../../../rsc-client_EXPERIMENTAL');
     RelayFeatureFlags.ENABLE_EXPLICIT_NULL_FRAGMENT_ARGUMENTS = false;
     try {
-      expect(() => installRelayHandoff(createMockEnvironment())).toThrow(
-        /ENABLE_EXPLICIT_NULL_FRAGMENT_ARGUMENTS/,
-      );
+      expect(() =>
+        installRelayHandoff(createMockEnvironment(), handoffOptions),
+      ).toThrow(/ENABLE_EXPLICIT_NULL_FRAGMENT_ARGUMENTS/);
     } finally {
       RelayFeatureFlags.ENABLE_EXPLICIT_NULL_FRAGMENT_ARGUMENTS = true;
     }
   });
 
+  it('requires the host hook', () => {
+    const {installRelayHandoff} = require('../../../rsc-client_EXPERIMENTAL');
+    // As from a caller without types.
+    const options = JSON.parse('{}');
+    expect(() => installRelayHandoff(createMockEnvironment(), options)).toThrow(
+      /options\.useRefresh/,
+    );
+  });
+
   it('rejects installRelayHandoff(environment) after a fragment was read from it', () => {
     const {element, environment, renderer} = renderReader();
     const {installRelayHandoff} = require('../../../rsc-client_EXPERIMENTAL');
-    expect(() => installRelayHandoff(environment)).toThrow(
+    expect(() => installRelayHandoff(environment, handoffOptions)).toThrow(
       'Relay: installRelayHandoff(environment) must be called before the ' +
         'Environment is first provided or read from',
     );
@@ -186,7 +195,7 @@ describe('useFragment without installRelayHandoff(environment)', () => {
       network: Network.create(() => Observable.create(() => {})),
       store: new Store(new RecordSource()),
     });
-    installRelayHandoff(installed);
+    installRelayHandoff(installed, handoffOptions);
     // An Environment without it reads a reference from its own Store; the
     // one with it reads a handed-off reference from the handoff.
     expect(renderReader().renderer.toJSON()).toBe('Zuck');
@@ -209,6 +218,7 @@ describe('RelayEnvironmentProvider', () => {
     if (installed) {
       require('../../../rsc-client_EXPERIMENTAL').installRelayHandoff(
         environment,
+        handoffOptions,
       );
     }
     const operation = createOperationDescriptor(Query, {});
@@ -286,9 +296,11 @@ describe('installRelayHandoff', () => {
       });
       const installRelayHandoff = require('../installRelayHandoff');
       const environment = createMockEnvironment();
-      installRelayHandoff(environment);
+      installRelayHandoff(environment, handoffOptions);
       const {getHandoffHook} = require('../RelayHandoffSeam');
-      expect(getHandoffHook(environment)).toBe(require('../useRelayHandoff'));
+      expect(getHandoffHook(environment)).toBe(
+        require('../useRelayHandoff').useRelayHandoff,
+      );
     });
   });
 });

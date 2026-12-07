@@ -18,6 +18,7 @@
 // transition, so without one, rows that arrive while an earlier row's value is
 // still on its way reveal together when it arrives.
 
+import type {RelayHandoffOptions} from './relay-hooks/rsc/installRelayHandoff';
 import type {PreloadedQueryRef} from './relay-hooks/rsc/serverPreloadQuery';
 
 const installRelayHandoff = require('./relay-hooks/rsc/installRelayHandoff');
@@ -27,7 +28,7 @@ const {
 } = require('./relay-hooks/rsc/RelayClientOperationPayload');
 const useQueryFromServer = require('./relay-hooks/rsc/useQueryFromServer');
 
-export type {PreloadedQueryRef};
+export type {PreloadedQueryRef, RelayHandoffOptions};
 
 module.exports = {
   // Delivers a client-rooted operation's payload chain, decoded from its

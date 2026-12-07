@@ -21,11 +21,38 @@ export function useQueryFromServer<T extends OperationType>(
 ): T['response'];
 
 /**
- * Makes `useFragment` read, from `environment`, the fragment references that
- * server components hand client components. Call it once per Environment,
- * before a fragment is first read from it; it throws otherwise.
+ * What `installRelayHandoff` takes for an Environment.
  */
-export function installRelayHandoff(environment: IEnvironment): void;
+export interface RelayHandoffOptions {
+    /**
+     * The host's part of the handoff, a hook that Relay calls on every render
+     * of a reader of the Environment. It returns a function that renders again
+     * from the server the response a handed-off reference came from (the page,
+     * or the Cell when the host has them), as Next.js's `router.refresh()`
+     * does, and may return a promise that settles once that rendering is done.
+     *
+     * Relay calls it when the Store can no longer resolve a handed-off root a
+     * reader renders: the response it came from (e.g. a cached page) is no
+     * longer valid. It calls it once per root, after the render, and suspends
+     * the root's readers until the host's new rendering replaces them, or
+     * until the promise settles: a reader rendered after that reads what the
+     * Store has, and a rejection is thrown to the root's readers until the
+     * host renders the response again. It does not call it while rendering on
+     * the server (`environment.isServer()`).
+     *
+     * A host should return a promise, so that a failed rendering reaches the
+     * reader; without one, its new rendering must replace the reader.
+     */
+    useRefresh(): () => void | PromiseLike<unknown>;
+}
+
+/**
+ * Makes `useFragment` read, from `environment`, the fragment references that
+ * server components hand client components, with the host's part given in
+ * `options`. Call it once per Environment, before a fragment is first read
+ * from it; it throws otherwise.
+ */
+export function installRelayHandoff(environment: IEnvironment, options: RelayHandoffOptions): void;
 
 /**
  * Prepares a decoded client-rooted operation payload's data for the client's

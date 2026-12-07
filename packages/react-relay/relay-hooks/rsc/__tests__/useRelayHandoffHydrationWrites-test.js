@@ -25,6 +25,7 @@ const {getRelayHandoff} = require('../RelayHandoff');
 const serverQuery = require('../serverQuery');
 const StreamFragment = require('./__generated__/useRelayHandoffTestStream_user.graphql');
 const StreamQuery = require('./__generated__/useRelayHandoffTestStreamQuery.graphql');
+const {handoffOptions} = require('./RelayHandoffTestUtils');
 const React = require('react');
 const {act} = require('react');
 const {
@@ -44,7 +45,7 @@ const {document} = global;
 class Environment extends RelayEnvironment {
   constructor(config: EnvironmentConfig) {
     super(config);
-    installRelayHandoff(this);
+    installRelayHandoff(this, handoffOptions);
   }
 }
 

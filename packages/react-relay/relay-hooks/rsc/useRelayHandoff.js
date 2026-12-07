@@ -11,6 +11,7 @@
 
 'use strict';
 
+import type {RelayHandoffOptions} from './installRelayHandoff';
 import type {
   RelayHandoff,
   RelayHandoffChunk,
@@ -25,6 +26,8 @@ import type {
 const SuspenseResource = require('../SuspenseResource');
 const {wrapPayload} = require('./RelayClientOperationPayload');
 const {getHandoffOperation, getRelayHandoff} = require('./RelayHandoff');
+const invariant = require('invariant');
+const React = require('react');
 const {
   startTransition,
   useEffect,
@@ -38,8 +41,25 @@ const {
   Observable,
 } = require('relay-runtime');
 
+// Versions of React without insertion effects have no Activity either, so a
+// layout effect's cleanup runs only on unmount.
+const useInsertionEffect: typeof useLayoutEffect =
+  typeof React.useInsertionEffect === 'function'
+    ? React.useInsertionEffect
+    : useLayoutEffect;
+
 const subscribeNever = () => () => {};
 const notHydrating = () => false;
+
+// The host's rendering of the response a root's references came from, again
+// (see `waitForRefresh`).
+type HandoffRefresh = {
+  status: 'pending' | 'fulfilled' | 'rejected',
+  readonly promise: Promise<void>,
+  error?: unknown,
+};
+
+const never: Promise<void> = new Promise(() => {});
 
 type HandoffRoot = {
   // Its handoff's `id`.
@@ -48,8 +68,17 @@ type HandoffRoot = {
   // 'new' until a render executes it, 'running' while an execution
   // publishes its payloads, then 'idle'.
   status: 'new' | 'running' | 'idle',
+  // Whether its execution delivered all of its payloads.
+  completed: boolean,
+  // How many of its readers are mounted.
+  readers: number,
   // Why its server query failed, if it did; reads of the root throw it.
   error: ?Error,
+  // Set once a reader renders it while none of its readers is mounted and
+  // the Store can no longer resolve its data (see `isUnresolvable`).
+  invalid?: true,
+  // Asked of the host once a reader of the root found it invalid.
+  refresh?: HandoffRefresh,
   // Notifies the Store's subscribers of records published during render
   // (see `executeHandoff`); the reader's layout effect calls it.
   notify: ?() => void,
@@ -64,6 +93,8 @@ type HandoffRoot = {
 type HandoffState = {
   readonly roots: WeakMap<RelayHandoff, HandoffRoot>,
   readonly owned: WeakMap<{...} | ReadonlyArray<unknown>, unknown>,
+  // What `installRelayHandoff` was given.
+  options?: RelayHandoffOptions,
 };
 
 // A root's data is retained from its first execution for as long as its
@@ -96,6 +127,13 @@ function getState(environment: IEnvironment): HandoffState {
   return state;
 }
 
+function setHandoffOptions(
+  environment: IEnvironment,
+  options: RelayHandoffOptions,
+): void {
+  getState(environment).options = options;
+}
+
 function getRoot(
   environment: IEnvironment,
   handoff: RelayHandoff,
@@ -104,10 +142,12 @@ function getRoot(
   let root = state.roots.get(handoff);
   if (root == null) {
     root = {
+      completed: false,
       error: null,
       id: handoff.id,
       notify: null,
       operation: getHandoffOperation(handoff),
+      readers: 0,
       release: null,
       status: 'new',
     };
@@ -248,6 +288,10 @@ function executeHandoff(
         }),
       }),
     ).subscribe({
+      // Once its `@module` data is published too.
+      complete: () => {
+        root.completed = true;
+      },
       // The root's readers throw its failure, and it keeps no data.
       error: (error: Error) => {
         root.error = error;
@@ -332,6 +376,57 @@ function withOwner(environment: IEnvironment, fragmentRef: unknown): unknown {
   return copy;
 }
 
+// Whether the Store can no longer resolve a root none of whose readers is
+// mounted: its execution completed, and a newer write then left its data
+// incomplete (e.g. linked a field it reads to a record without fields it
+// selects). The response its references came from (e.g. a cached page or
+// Cell) is no longer valid, and executing its payloads again would overwrite
+// the newer data.
+function isUnresolvable(environment: IEnvironment, root: HandoffRoot): boolean {
+  return (
+    root.completed &&
+    root.status === 'idle' &&
+    root.readers === 0 &&
+    !hasData(environment, root)
+  );
+}
+
+// Suspends a reader of an invalid root until the host renders the response
+// its reference came from again, which replaces the reader. The first reader
+// asks the host, after its render; the others wait for the same rendering. A
+// reader that renders once it is done reads what the Store has, and one whose
+// rendering failed throws the host's error.
+function waitForRefresh(
+  root: HandoffRoot,
+  refresh: () => void | PromiseLike<unknown>,
+): void {
+  if (root.refresh == null) {
+    const state: HandoffRefresh = {
+      // Without a promise, it is done once it replaced the reader.
+      promise: new Promise<void>(resolve => queueMicrotask(resolve))
+        .then(() => refresh() ?? never)
+        .then(
+          () => {
+            state.status = 'fulfilled';
+          },
+          (error: unknown) => {
+            state.status = 'rejected';
+            state.error = error;
+          },
+        ),
+      status: 'pending',
+    };
+    root.refresh = state;
+  }
+  const {error, promise, status} = root.refresh;
+  if (status === 'pending') {
+    throw promise;
+  }
+  if (status === 'rejected') {
+    throw error;
+  }
+}
+
 /**
  * Lets `useFragment` read a fragment reference a server component handed
  * off: executes the payloads it carries in this Environment (once per root),
@@ -340,6 +435,10 @@ function withOwner(environment: IEnvironment, fragmentRef: unknown): unknown {
  * references are returned unchanged.
  */
 hook useRelayHandoff(environment: IEnvironment, fragmentRef: unknown): unknown {
+  const {options} = getState(environment);
+  invariant(options != null, 'Expected installRelayHandoff options.');
+  // The host's part (see `installRelayHandoff`), a hook like any other.
+  const refresh = options.useRefresh();
   const handoffs = getHandoffs(fragmentRef);
   // The roots this reader reads: those it was handed, or those whose data
   // spread the fragments it reads.
@@ -365,6 +464,9 @@ hook useRelayHandoff(environment: IEnvironment, fragmentRef: unknown): unknown {
       }
       if (root.status === 'new') {
         executeHandoff(environment, handoff, root, hydrating);
+      } else if (!environment.isServer() && isUnresolvable(environment, root)) {
+        // On the server, readers never mount and no host renders again.
+        root.invalid = true;
       }
       // A chunk that had already failed (a settled Flight promise) fails the
       // root while it executes.
@@ -375,6 +477,21 @@ hook useRelayHandoff(environment: IEnvironment, fragmentRef: unknown): unknown {
       key = key == null ? id : `${key} ${id}`;
     });
   }
+  // Counts the roots' mounted readers. Unlike a layout effect's, an insertion
+  // effect's cleanup stays connected while an Activity or Suspense boundary
+  // hides a mounted reader, so a hidden reader still counts.
+  useInsertionEffect(() => {
+    const roots = (read ?? []).map(handoff => getRoot(environment, handoff));
+    roots.forEach(root => {
+      root.readers++;
+    });
+    return () =>
+      roots.forEach(root => {
+        root.readers--;
+      });
+    // `environment` and `key` identify the roots.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [environment, key]);
   useLayoutEffect(() => {
     (read ?? []).forEach(handoff => {
       const root = getRoot(environment, handoff);
@@ -405,7 +522,16 @@ hook useRelayHandoff(environment: IEnvironment, fragmentRef: unknown): unknown {
   if (handoffs == null) {
     return fragmentRef;
   }
+  // On the server, the rendering is the response itself.
+  if (!environment.isServer()) {
+    handoffs.forEach(handoff => {
+      const root = getRoot(environment, handoff);
+      if (root.invalid === true) {
+        waitForRefresh(root, refresh);
+      }
+    });
+  }
   return withOwner(environment, fragmentRef);
 }
 
-module.exports = useRelayHandoff;
+module.exports = {setHandoffOptions, useRelayHandoff};

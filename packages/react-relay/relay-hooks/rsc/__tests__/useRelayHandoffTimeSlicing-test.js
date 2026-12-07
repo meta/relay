@@ -26,6 +26,7 @@ const serverQuery = require('../serverQuery');
 const CardFragment = require('./__generated__/useRelayHandoffTestCard_user.graphql');
 const LastNameQuery = require('./__generated__/useRelayHandoffTestLastNameQuery.graphql');
 const Query = require('./__generated__/useRelayHandoffTestQuery.graphql');
+const {handoffOptions} = require('./RelayHandoffTestUtils');
 const React = require('react');
 const {startTransition} = require('react');
 const TestRenderer = require('react-test-renderer');
@@ -100,7 +101,7 @@ describe('useRelayHandoff in a render React time-slices', () => {
       network: Network.create(() => Observable.create(() => {})),
       store: new Store(new RecordSource()),
     });
-    installRelayHandoff(client);
+    installRelayHandoff(client, handoffOptions);
     client.commitPayload(createOperationDescriptor(LastNameQuery, {}), {
       node: {__typename: 'User', id: '4', lastName: 'Old'},
     });

@@ -11,6 +11,7 @@
 
 'use strict';
 
+import type {RelayHandoffOptions} from '../installRelayHandoff';
 import type {IEnvironment} from 'relay-runtime';
 
 const RelayEnvironmentProvider = require('../../RelayEnvironmentProvider');
@@ -62,4 +63,14 @@ async function flush(): Promise<void> {
 // such as the device pixel ratio.
 const providerState: {scale: ?ReadonlyArray<number>} = {scale: [1]};
 
-module.exports = {ErrorBoundary, flush, providerState, render};
+// The host's part of the handoff, for Environments whose tests never leave a
+// handed-off root unresolvable (see `installRelayHandoff`).
+function refreshNotExpected(): void {
+  throw new Error('Unexpected refresh.');
+}
+hook useRefreshNotExpected(): () => void {
+  return refreshNotExpected;
+}
+const handoffOptions: RelayHandoffOptions = {useRefresh: useRefreshNotExpected};
+
+module.exports = {ErrorBoundary, flush, handoffOptions, providerState, render};

@@ -25,6 +25,7 @@ const useFragment = require('../../../useFragment');
 const {getRelayHandoff} = require('../../RelayHandoff');
 const serverQuery = require('../../serverQuery');
 const {providerLoader} = require('../RelayHandoffModuleProviders');
+const {handoffOptions} = require('../RelayHandoffTestUtils');
 const React = require('react');
 const {act} = require('react');
 const {
@@ -69,7 +70,7 @@ const ReactDOMClient = jest.requireActual<{
 class Environment extends RelayEnvironment {
   constructor(config: EnvironmentConfig) {
     super(config);
-    installRelayHandoff(this);
+    installRelayHandoff(this, handoffOptions);
   }
 }
 

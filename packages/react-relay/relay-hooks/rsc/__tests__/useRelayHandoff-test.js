@@ -11,6 +11,7 @@
 
 'use strict';
 
+import type {RelayHandoffOptions} from '../installRelayHandoff';
 import type {RelayServerHandoffTestModule_user$key} from './__generated__/RelayServerHandoffTestModule_user.graphql';
 import type {useRelayHandoffTestAbstract_user$key} from './__generated__/useRelayHandoffTestAbstract_user.graphql';
 import type {useRelayHandoffTestActors_user$key} from './__generated__/useRelayHandoffTestActors_user.graphql';
@@ -54,6 +55,7 @@ const {
 const {
   ErrorBoundary,
   flush,
+  handoffOptions,
   providerState,
   render,
 } = require('./RelayHandoffTestUtils');
@@ -78,7 +80,7 @@ const {
 class Environment extends RelayEnvironment {
   constructor(config: EnvironmentConfig) {
     super(config);
-    installRelayHandoff(this);
+    installRelayHandoff(this, handoffOptions);
   }
 }
 
@@ -529,12 +531,15 @@ async function serve(options?: {completeFirst?: boolean}) {
   return {me, sink: sinks[0]};
 }
 
-function createClient() {
+function createClient(
+  options?: RelayHandoffOptions,
+  isServer: boolean = false,
+) {
   const requests: Array<{name: string, variables: {...}}> = [];
   const responses: Array<Sink<GraphQLResponse>> = [];
   const source = new RecordSource();
   const store = new Store(source, {gcReleaseBufferSize: 0});
-  const environment = new Environment({
+  const config = {
     network: Network.create((params, variables) => {
       requests.push({name: params.name, variables});
       return Observable.create((sink: Sink<GraphQLResponse>) => {
@@ -542,9 +547,30 @@ function createClient() {
       });
     }),
     store,
-  });
+    isServer,
+  };
+  let environment;
+  if (options == null) {
+    environment = new Environment(config);
+  } else {
+    environment = new RelayEnvironment(config);
+    installRelayHandoff(environment, options);
+  }
   return {environment, requests, responses, source, store};
 }
+
+// A host's part of the handoff: it records each refresh Relay asks for, and
+// returns what `hostRendering` returns.
+let hostRefreshes = 0;
+let hostRendering: () => void | Promise<void> = () => {};
+function refreshPage(): void | Promise<void> {
+  hostRefreshes++;
+  return hostRendering();
+}
+hook useRefreshPage(): () => void | Promise<void> {
+  return refreshPage;
+}
+const pageHost: RelayHandoffOptions = {useRefresh: useRefreshPage};
 
 component ActorNames(user: useRelayHandoffTestActors_user$key) {
   const value = useFragment(ActorsFragment, user);
@@ -1010,10 +1036,12 @@ describe('useFragment with a handed-off reference', () => {
   });
 
   it('does not publish its handoff again over a newer link whose record lacks a field', async () => {
+    hostRefreshes = 0;
+    hostRendering = () => Promise.resolve();
     const {me, sink} = await serve();
     sink.complete();
     await TestRenderer.act(() => flush());
-    const client = createClient();
+    const client = createClient(pageHost);
     const first = render(client.environment, <Card user={me.card} />);
     expect(first.toJSON()).toBe('Zuckerberg 4.jpg');
     await TestRenderer.act(() => flush());
@@ -1030,6 +1058,9 @@ describe('useFragment with a handed-off reference', () => {
     TestRenderer.act(() => first.unmount());
     const second = render(client.environment, <Card user={me.card} />);
     await TestRenderer.act(() => flush());
+    // The Store can no longer resolve the root: once the host's rendering is
+    // done, the reader reads what the Store has.
+    expect(hostRefreshes).toBe(1);
     expect(second.toJSON()).toBe('Zuckerberg ');
     const user = client.source.get('4');
     expect(
@@ -1037,6 +1068,159 @@ describe('useFragment with a handed-off reference', () => {
         ? RelayModernRecord.getLinkedRecordID(user, 'profilePicture(size:[32])')
         : null,
     ).toBe('picture:newer');
+  });
+
+  // A root a newer link left incomplete, released, then mounted again from
+  // the same handoff, as from a cached response, in an Environment with
+  // `pageHost`.
+  async function remountIncomplete(
+    rendering: () => void | Promise<void>,
+    isServer: boolean = false,
+  ) {
+    hostRefreshes = 0;
+    hostRendering = rendering;
+    const {me, sink} = await serve();
+    sink.complete();
+    await TestRenderer.act(() => flush());
+    const client = createClient(pageHost, isServer);
+    const first = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    TestRenderer.act(() => {
+      client.environment.commitUpdate(proxies => {
+        const picture = proxies.create('picture:newer', 'Image');
+        proxies.get('4')?.setLinkedRecord(picture, 'profilePicture', {
+          size: [32],
+        });
+      });
+    });
+    // A mounted reader reads what the Store has, as any Relay reader does.
+    expect(first.toJSON()).toBe('Zuckerberg ');
+    client.store.holdGC();
+    TestRenderer.act(() => first.unmount());
+    await TestRenderer.act(() => flush());
+    const second = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    return {client, me, second};
+  }
+
+  function newerPicture(client: {source: RecordSource, ...}): ?string {
+    const user = client.source.get('4');
+    return user != null
+      ? RelayModernRecord.getLinkedRecordID(user, 'profilePicture(size:[32])')
+      : null;
+  }
+
+  it('asks the host to render again a root a newer link left incomplete, and holds its reader until that rendering replaces it', async () => {
+    const {client, me, second} = await remountIncomplete(() => {});
+    expect(second.toJSON()).toBe('loading');
+    expect(hostRefreshes).toBe(1);
+    // No request goes out and the newer link stays.
+    expect(client.requests).toEqual([]);
+    expect(newerPicture(client)).toBe('picture:newer');
+    // Another reader of the root waits for the same rendering.
+    const other = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    expect(other.toJSON()).toBe('loading');
+    expect(hostRefreshes).toBe(1);
+    // The host's new rendering hands off the root again and replaces the
+    // reader.
+    const fresh = await serve();
+    fresh.sink.complete();
+    TestRenderer.act(() => {
+      second.unmount();
+      other.unmount();
+    });
+    const third = render(client.environment, <Card user={fresh.me.card} />);
+    await TestRenderer.act(() => flush());
+    expect(third.toJSON()).toBe('Zuckerberg 4.jpg');
+    expect(hostRefreshes).toBe(1);
+  });
+
+  it("reads what the Store has once the host's rendering is done, without asking again", async () => {
+    const {client, second} = await remountIncomplete(() => Promise.resolve());
+    expect(second.toJSON()).toBe('Zuckerberg ');
+    expect(hostRefreshes).toBe(1);
+    expect(client.requests).toEqual([]);
+    expect(newerPicture(client)).toBe('picture:newer');
+  });
+
+  it("throws the host's error to the reader when its rendering fails", async () => {
+    const {second} = await remountIncomplete(() =>
+      Promise.reject(new Error('The page failed to render.')),
+    );
+    expect(second.toJSON()).toBe('error: The page failed to render.');
+    expect(hostRefreshes).toBe(1);
+  });
+
+  it('does not ask the host for a hidden reader of a root a newer link left incomplete', async () => {
+    hostRefreshes = 0;
+    hostRendering = () => {};
+    const {me, sink} = await serve();
+    sink.complete();
+    await TestRenderer.act(() => flush());
+    const client = createClient(pageHost);
+    const Activity = getActivity();
+    component Host(mode: 'hidden' | 'visible') {
+      return (
+        <Activity mode={mode}>
+          <Card user={me.card} />
+        </Activity>
+      );
+    }
+    const wrap = (mode: 'hidden' | 'visible') => (
+      <RelayEnvironmentProvider environment={client.environment}>
+        <ErrorBoundary>
+          <React.Suspense fallback="loading">
+            <Host mode={mode} />
+          </React.Suspense>
+        </ErrorBoundary>
+      </RelayEnvironmentProvider>
+    );
+    const renderer = render(client.environment, <Host mode="visible" />);
+    await TestRenderer.act(() => flush());
+    await TestRenderer.act(async () => {
+      renderer.update(wrap('hidden'));
+      await flush();
+    });
+    TestRenderer.act(() => {
+      client.environment.commitUpdate(proxies => {
+        const picture = proxies.create('picture:newer', 'Image');
+        proxies.get('4')?.setLinkedRecord(picture, 'profilePicture', {
+          size: [32],
+        });
+      });
+    });
+    await TestRenderer.act(async () => {
+      renderer.update(wrap('visible'));
+      await flush();
+    });
+    // A hidden reader stays mounted: shown again, it reads what the Store
+    // has, as a visible reader does.
+    expect(renderer.toJSON()).toBe('Zuckerberg ');
+    expect(hostRefreshes).toBe(0);
+  });
+
+  it('does not ask the host while rendering on the server', async () => {
+    const {second} = await remountIncomplete(() => {}, true);
+    expect(second.toJSON()).toBe('Zuckerberg ');
+    expect(hostRefreshes).toBe(0);
+  });
+
+  it('does not check a root for collected records while rendering on the server', async () => {
+    const {me, sink} = await serve();
+    sink.complete();
+    await TestRenderer.act(() => flush());
+    const client = createClient(pageHost, true);
+    const first = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    client.store.holdGC();
+    TestRenderer.act(() => first.unmount());
+    await TestRenderer.act(() => flush());
+    const has = jest.spyOn(client.source, 'has');
+    const second = render(client.environment, <Card user={me.card} />);
+    await TestRenderer.act(() => flush());
+    expect(second.toJSON()).toBe('Zuckerberg 4.jpg');
+    expect(has).not.toHaveBeenCalled();
   });
 
   it('does not publish its handoff again for a type record no write created', async () => {

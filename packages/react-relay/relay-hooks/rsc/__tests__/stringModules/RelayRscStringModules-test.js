@@ -27,7 +27,7 @@ const useFragment = require('../../../useFragment');
 const {getRelayHandoff} = require('../../RelayHandoff');
 const {createRscHandlerProvider} = require('../../RelayRscFieldHandler');
 const serverQuery = require('../../serverQuery');
-const {flush, render} = require('../RelayHandoffTestUtils');
+const {flush, handoffOptions, render} = require('../RelayHandoffTestUtils');
 const React = require('react');
 const TestRenderer = require('react-test-renderer');
 const {
@@ -159,7 +159,7 @@ describe('Relay RSC fields in @module fragments named by string', () => {
       operationLoader: loader,
       store: new Store(new RecordSource(), {operationLoader: loader}),
     });
-    installRelayHandoff(client);
+    installRelayHandoff(client, handoffOptions);
     component Panel(renderer: RelayRscStringModulesTestPlain_name$key) {
       const data = useFragment(PlainFragment, renderer);
       return data.panel == null ? 'no panel' : 'panel';

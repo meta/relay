@@ -425,9 +425,11 @@ async function startSsrServer({fixtureDir, flushOnShell, rscOrigin}) {
       store: new Store(new RecordSource(), {operationLoader}),
     });
     // Client components read the fragment references server components hand
-    // them: the app's opt-in, where it creates the Environment.
+    // them: the app's opt-in, where it creates the Environment. Relay never
+    // asks a server rendering to render again (`isServer`).
     require('react-relay/rsc-client_EXPERIMENTAL').installRelayHandoff(
       environment,
+      {useRefresh: () => () => {}},
     );
     return environment;
   }
