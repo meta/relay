@@ -1,0 +1,7 @@
+fragment CommonJSRefetchableFragment on Node
+  @refetchable(queryName: "CommonJSRefetchableFragmentQuery") {
+  id
+  ... on User {
+    name
+  }
+}

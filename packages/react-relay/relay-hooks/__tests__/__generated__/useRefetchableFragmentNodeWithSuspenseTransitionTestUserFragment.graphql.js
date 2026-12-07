@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<48edf7ce941d7476240b5e44b968a313>>
+ * @generated SignedSource<<0d31fe3da13f10cb33a0f720225a2d76>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -20,7 +20,7 @@ import type { ReaderFragment, RefetchableFragment } from 'relay-runtime';
 import type { useRefetchableFragmentNodeWithSuspenseTransitionTestNestedUserFragment$fragmentType } from "./useRefetchableFragmentNodeWithSuspenseTransitionTestNestedUserFragment.graphql";
 import type { FragmentType } from "relay-runtime";
 declare export opaque type useRefetchableFragmentNodeWithSuspenseTransitionTestUserFragment$fragmentType: FragmentType;
-type useRefetchableFragmentNodeWithSuspenseTransitionTestUserFragmentRefetchQuery$variables = any;
+import type { useRefetchableFragmentNodeWithSuspenseTransitionTestUserFragmentRefetchQuery$variables } from "./useRefetchableFragmentNodeWithSuspenseTransitionTestUserFragmentRefetchQuery.graphql";
 export type useRefetchableFragmentNodeWithSuspenseTransitionTestUserFragment$data = {
   readonly id: string,
   readonly name: ?string,

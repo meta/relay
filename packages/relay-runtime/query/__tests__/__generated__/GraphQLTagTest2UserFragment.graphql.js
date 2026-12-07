@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<01d8b4706fc5ce88abbc3b49a7839ea5>>
+ * @generated SignedSource<<5d1dd59162915c01b0b3ee313b85d860>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -19,7 +19,7 @@
 import type { ReaderFragment, RefetchableFragment } from 'relay-runtime';
 import type { FragmentType } from "relay-runtime";
 declare export opaque type GraphQLTagTest2UserFragment$fragmentType: FragmentType;
-type GraphQLTagTestUserFragment1RefetchQuery$variables = any;
+import type { GraphQLTagTestUserFragment1RefetchQuery$variables } from "./GraphQLTagTestUserFragment1RefetchQuery.graphql";
 export type GraphQLTagTest2UserFragment$data = {
   readonly id: string,
   readonly name: ?string,
