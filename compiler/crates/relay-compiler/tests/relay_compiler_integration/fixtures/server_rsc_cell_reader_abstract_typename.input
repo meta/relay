@@ -1,0 +1,47 @@
+//- src/Media.js
+
+// A Cell reader keeps `__typename` on an abstract type: a list item without an ID of its own keeps
+// its client ID when a write changes its type, so the type is a value the Cell read.
+graphql`fragment Media_user on User @server {
+  media {
+    ... on Photo {
+      url
+    }
+    ... on Video {
+      duration
+    }
+  }
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  media: [Media]
+}
+
+union Media = Photo | Video
+
+type Photo {
+  url: String
+}
+
+type Video {
+  duration: Int
+}

@@ -38,6 +38,7 @@ export interface ReaderFragment {
     readonly abstractKey?: string | null | undefined;
     readonly metadata?:
         | {
+            readonly cellReaderNode?: unknown;
             readonly connection?: readonly ConnectionMetadata[];
             readonly mask?: boolean;
             readonly plural?: boolean;

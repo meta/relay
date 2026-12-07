@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<735d988d85e00b197ad21fae1041dbe1>>
+ * @generated SignedSource<<dc8791780828185e93a85078fda682a8>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -52,7 +52,17 @@ return {
       (v0/*:: as any*/)
     ],
     "kind": "Fragment",
-    "metadata": null,
+    "metadata": {
+      "cellReaderNode": {
+        "selections": [
+          {
+            "kind": "LinkedField",
+            "name": "me",
+            "selections": []
+          }
+        ]
+      }
+    },
     "name": "RelayRscServerEnvironmentTestQuery",
     "selections": [
       {

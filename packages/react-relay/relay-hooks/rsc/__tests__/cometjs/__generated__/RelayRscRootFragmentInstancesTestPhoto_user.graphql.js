@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<b64be25b9f2a7ca4ff66bcbb19de4a0c>>
+ * @generated SignedSource<<dd85256f9c951e4c521987cc817c0b1e>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -43,6 +43,9 @@ var node/*: ReaderFragment*/ = {
   ],
   "kind": "Fragment",
   "metadata": {
+    "cellReaderNode": {
+      "selections": []
+    },
     "serverFragment": true
   },
   "name": "RelayRscRootFragmentInstancesTestPhoto_user",

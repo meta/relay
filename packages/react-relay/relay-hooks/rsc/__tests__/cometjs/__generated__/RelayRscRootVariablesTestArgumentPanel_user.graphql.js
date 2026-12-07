@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<a3a654e52ce607101a667f121b2a5497>>
+ * @generated SignedSource<<c6ef9edb62c1b0014df700934c6a3fa7>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -37,7 +37,15 @@ export type RelayRscRootVariablesTestArgumentPanel_user$key = {
 };
 */
 
-var node/*: ReaderFragment*/ = {
+var node/*: ReaderFragment*/ = (function(){
+var v0 = [
+  {
+    "kind": "Variable",
+    "name": "size",
+    "variableName": "scale"
+  }
+];
+return {
   "argumentDefinitions": [
     {
       "defaultValue": null,
@@ -47,19 +55,28 @@ var node/*: ReaderFragment*/ = {
   ],
   "kind": "Fragment",
   "metadata": {
+    "cellReaderNode": {
+      "selections": [
+        {
+          "kind": "LinkedField",
+          "name": "profilePicture",
+          "args": (v0/*:: as any*/),
+          "selections": [
+            {
+              "kind": "ScalarField",
+              "name": "uri"
+            }
+          ]
+        }
+      ]
+    },
     "serverFragment": true
   },
   "name": "RelayRscRootVariablesTestArgumentPanel_user",
   "selections": [
     {
       "alias": "local",
-      "args": [
-        {
-          "kind": "Variable",
-          "name": "size",
-          "variableName": "scale"
-        }
-      ],
+      "args": (v0/*:: as any*/),
       "concreteType": "Image",
       "kind": "LinkedField",
       "name": "profilePicture",
@@ -95,6 +112,7 @@ var node/*: ReaderFragment*/ = {
   "type": "User",
   "abstractKey": null
 };
+})();
 
 if (__DEV__) {
   (node/*:: as any*/).hash = "6eabf3adbdf385bc79cc44b478724def";

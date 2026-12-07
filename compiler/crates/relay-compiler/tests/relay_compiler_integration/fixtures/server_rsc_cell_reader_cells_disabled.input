@@ -1,0 +1,38 @@
+//- src/Card.js
+
+// In the CometJS host mode with Cells off, a server fragment and a server query
+// get no Cell reader (`metadata.cellReaderNode`).
+graphql`fragment Card_user on User @server {
+  name
+}`
+
+graphql`query PageQuery @server {
+  me {
+    ...Card_user
+  }
+}`
+
+export function Card() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs", "enableCells": false}
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  name: String
+}

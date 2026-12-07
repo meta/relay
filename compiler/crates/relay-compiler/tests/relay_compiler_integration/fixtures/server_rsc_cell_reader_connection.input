@@ -1,0 +1,54 @@
+//- src/Friends.js
+
+// A Cell reader marks a linked field that Relay's connection handler manages (`connection`), so a
+// host can match the connection's edges through the handler's own edge list.
+graphql`fragment Friends_user on User @server {
+  friends(first: 2) @connection(key: "Friends_friends") {
+    edges {
+      node {
+        name
+      }
+    }
+  }
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  friends(first: Int, after: String): UserConnection
+  name: String
+}
+
+type UserConnection {
+  edges: [UserEdge]
+  pageInfo: PageInfo
+}
+
+type UserEdge {
+  cursor: String
+  node: User
+}
+
+type PageInfo {
+  hasNextPage: Boolean
+  hasPreviousPage: Boolean
+  endCursor: String
+  startCursor: String
+}

@@ -36,6 +36,9 @@ export type ReaderFragment = {
   readonly type: string,
   readonly abstractKey?: ?string,
   readonly metadata?: ?{
+    // What a Relay RSC Cell host's server reads with the fragment, split by
+    // record.
+    readonly cellReaderNode?: unknown,
     readonly connection?: ReadonlyArray<ConnectionMetadata>,
     // Indicates if the fragment has been annotated with `@throwOnFieldError`
     readonly throwOnFieldError?: boolean,

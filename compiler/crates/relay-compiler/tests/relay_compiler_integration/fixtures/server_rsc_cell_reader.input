@@ -1,0 +1,83 @@
+//- src/Card.js
+
+// In the CometJS host mode, a server fragment's artifact carries its Cell
+// reader (`metadata.cellReaderNode`): what a Cell's server rendering read with
+// it, split by record, as the server lists it in the Cell's checklist. It has
+// the same selections without an RSC field (`avatar`), the record's own `id`
+// or its `__typename`, and with a Relay Resolver (`greeting`) replaced by its
+// inputs (its root fragment's selections). A link it reads only RSC fields
+// through (`friends`) keeps the records it reaches. Boolean and Int fields
+// carry their slot kind (`slot`); an enum, like a String, has none.
+graphql`fragment Card_user on User @server {
+  id
+  __typename
+  name
+  isVerified
+  age
+  role
+  avatar
+  greeting
+  friends {
+    avatar
+  }
+}`
+
+export function Card() {}
+
+//- src/Avatar.js
+
+/**
+ * @relayField User.avatar: RelayRscValue
+ * @rootFragment Avatar_user
+ */
+graphql`fragment Avatar_user on User @server {
+  name
+}`
+
+export function Avatar() {}
+
+//- src/Greeting.js
+
+/**
+ * @relayField User.greeting: String
+ * @rootFragment Greeting_user
+ */
+graphql`fragment Greeting_user on User {
+  nickname
+}`
+
+export function greeting() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+  nickname: String
+  isVerified: Boolean
+  age: Int
+  role: Role
+  friends: [User]
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}

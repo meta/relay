@@ -1,0 +1,55 @@
+//- src/Page.js
+
+// A Cell reader reads an abstract record's `__typename` once when it branches
+// on the record's members, though an inline fragment on another abstract type
+// that it flattens branches too.
+graphql`query ServerRscCellReaderNestedAbstractTypenameQuery @server {
+  node(id: "1") {
+    ... on Actor {
+      ... on User {
+        name
+      }
+    }
+    ... on Page {
+      name
+    }
+  }
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+interface Node {
+  id: ID!
+}
+
+interface Actor implements Node {
+  id: ID!
+  name: String
+}
+
+type Query {
+  node(id: ID!): Node
+}
+
+type User implements Node & Actor {
+  id: ID!
+  name: String
+}
+
+type Page implements Node & Actor {
+  id: ID!
+  name: String
+}

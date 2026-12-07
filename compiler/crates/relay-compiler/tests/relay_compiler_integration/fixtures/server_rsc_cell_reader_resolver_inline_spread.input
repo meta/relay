@@ -1,0 +1,71 @@
+//- src/Page.js
+
+// A Cell's root fragment reads a Relay Resolver whose root fragment spreads
+// an `@inline` fragment that spreads an ordinary fragment: the Cell reader
+// lists that fragment's fields, which the resolver reads on the server.
+graphql`query ServerRscCellReaderResolverInlineSpreadQuery @server {
+  me {
+    card
+  }
+}`
+
+//- src/Card.js
+
+/**
+ * @relayField User.card: RelayRscValue
+ * @rootFragment Card_user
+ */
+graphql`fragment Card_user on User @server {
+  greeting
+}`
+
+export function Card() {}
+
+//- src/Greeting.js
+
+/**
+ * @relayField User.greeting: String
+ * @rootFragment Greeting_user
+ */
+graphql`fragment Greeting_user on User {
+  ...GreetingInline_user
+}`
+
+graphql`fragment GreetingInline_user on User @inline {
+  ...GreetingName_user
+}`
+
+graphql`fragment GreetingName_user on User {
+  name
+}`
+
+export function greeting() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+interface Node {
+  id: ID!
+}
+
+type Query {
+  me: User
+  node(id: ID!): Node
+}
+
+type User implements Node {
+  id: ID!
+  name: String
+}

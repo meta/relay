@@ -73,6 +73,7 @@ use relay_transforms::RelayDirective;
 use relay_transforms::RelayResolverMetadata;
 use relay_transforms::RequiredMetadataDirective;
 use relay_transforms::ResolverOutputTypeInfo;
+use relay_transforms::RscCellReaderMetadata;
 use relay_transforms::RscSeamMetadata;
 use relay_transforms::RscSeamOutput;
 use relay_transforms::SERVER_DIRECTIVE;
@@ -104,6 +105,7 @@ use schema::Field;
 use schema::SDLSchema;
 use schema::Schema;
 use schema::Type;
+use schema::TypeReference;
 
 use crate::ast::Ast;
 use crate::ast::AstBuilder;
@@ -692,6 +694,8 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         if fragment.directives.named(*INLINE_DIRECTIVE_NAME).is_some() {
             return self.build_inline_data_fragment(fragment);
         }
+        let cell_reader = RscCellReaderMetadata::find(&fragment.directives)
+            .map(|RscCellReaderMetadata(reader)| Primitive::Key(self.build_cell_reader(reader)));
 
         let selections = self.build_selections(&mut context, fragment.selections.iter());
         let object = object! {
@@ -704,6 +708,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
                 fragment,
                 skip_connection_metadata,
                 emit_server_fragment_marker,
+                cell_reader,
             ),
             name: Primitive::String(fragment.name.item.0),
             selections: selections,
@@ -727,6 +732,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         fragment: &FragmentDefinition,
         skip_connection_metadata: bool,
         emit_server_fragment_marker: bool,
+        cell_reader: Option<Primitive>,
     ) -> Primitive {
         let connection_metadata = extract_connection_metadata_from_directive(&fragment.directives);
 
@@ -858,6 +864,13 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
                 key: CODEGEN_CONSTANTS.refetch,
                 value: Primitive::Key(self.object(refetch_object)),
             })
+        }
+
+        if let Some(node) = cell_reader {
+            metadata.push(ObjectEntry {
+                key: intern!("cellReaderNode"),
+                value: node,
+            });
         }
 
         // sort metadata keys
@@ -1391,6 +1404,250 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             self.build_catch_node(catch_metadata, primitive)
         } else {
             primitive
+        }
+    }
+
+    /// A Cell reader: the selections the server reads on a record, nested like a stock reader. A
+    /// linked field carries the selections read on the records it reaches, and `connection` when
+    /// Relay's connection handler manages it; a scalar field with a small exact domain carries its
+    /// slot kind (`slot`).
+    fn build_cell_reader(&mut self, reader: &FragmentDefinition) -> AstKey {
+        let selections =
+            self.build_cell_reader_selections(&reader.selections, reader.type_condition);
+        let selections = Primitive::Key(self.array(selections));
+        self.object(vec![ObjectEntry {
+            key: intern!("selections"),
+            value: selections,
+        }])
+    }
+
+    fn build_cell_reader_selections(
+        &mut self,
+        selections: &[Selection],
+        type_: Type,
+    ) -> Vec<Primitive> {
+        let mut result = vec![];
+        let mut reads = CellReaderTypename::default();
+        self.collect_cell_reader_selections(selections, type_, &mut result, &mut reads);
+        // A read that branches on an abstract type's members reads the record's type.
+        if reads.branches && !reads.typename && type_.is_abstract_type() {
+            let typename = self.object(vec![
+                ObjectEntry {
+                    key: intern!("kind"),
+                    value: Primitive::String(CODEGEN_CONSTANTS.scalar_field),
+                },
+                ObjectEntry {
+                    key: intern!("name"),
+                    value: Primitive::String(
+                        self.schema.field(self.schema.typename_field()).name.item,
+                    ),
+                },
+            ]);
+            result.insert(0, Primitive::Key(typename));
+        }
+        result
+    }
+
+    /// Adds the reads of `selections` on a record of `type_` to `result`; the selections a
+    /// condition always passes, or that are on the record's own type, add to it directly.
+    fn collect_cell_reader_selections(
+        &mut self,
+        selections: &[Selection],
+        type_: Type,
+        result: &mut Vec<Primitive>,
+        reads: &mut CellReaderTypename,
+    ) {
+        for selection in selections {
+            match selection {
+                // Another fragment's reader reads its own fields.
+                Selection::FragmentSpread(_) => {}
+                Selection::ScalarField(field) => {
+                    // A link read only for what it reaches (the rows of a Cell's checklist stand for
+                    // it), and the `__typename` of a concrete type, which never changes for a
+                    // record. An abstract type's `__typename` stays: a record without an ID of
+                    // its own can change type in place.
+                    if field.definition.item == self.schema.clientid_field()
+                        || (field.definition.item == self.schema.typename_field()
+                            && !type_.is_abstract_type())
+                    {
+                        continue;
+                    }
+                    reads.typename |= field.definition.item == self.schema.typename_field();
+                    let schema_field = self.schema.field(field.definition.item);
+                    let slot = self.cell_reader_slot(&schema_field.type_);
+                    let mut entries = self.build_cell_reader_field(
+                        "ScalarField",
+                        schema_field.name.item,
+                        field.alias,
+                        &field.arguments,
+                        &field.directives,
+                    );
+                    if let Some(slot) = slot {
+                        entries.push(ObjectEntry {
+                            key: intern!("slot"),
+                            value: Primitive::String(slot),
+                        });
+                    }
+                    result.push(Primitive::Key(self.object(entries)));
+                }
+                Selection::LinkedField(field) => {
+                    let schema_field = self.schema.field(field.definition.item);
+                    let mut entries = self.build_cell_reader_field(
+                        "LinkedField",
+                        schema_field.name.item,
+                        field.alias,
+                        &field.arguments,
+                        &field.directives,
+                    );
+                    let selections = self.build_cell_reader_selections(
+                        &field.selections,
+                        schema_field.type_.inner(),
+                    );
+                    if extract_handle_field_directives(&field.directives).any(|directive| {
+                        extract_values_from_handle_field_directive(directive).handle
+                            == intern!("connection")
+                    }) {
+                        entries.push(ObjectEntry {
+                            key: intern!("connection"),
+                            value: Primitive::Bool(true),
+                        });
+                    }
+                    entries.push(ObjectEntry {
+                        key: intern!("selections"),
+                        value: Primitive::Key(self.array(selections)),
+                    });
+                    result.push(Primitive::Key(self.object(entries)));
+                }
+                Selection::InlineFragment(fragment) => {
+                    // A condition on the record's own type always holds; the server reads an
+                    // abstract one whatever the record's membership.
+                    let condition = fragment
+                        .type_condition
+                        .filter(|condition| *condition != type_ && !condition.is_abstract_type());
+                    let Some(condition) = condition else {
+                        self.collect_cell_reader_selections(
+                            &fragment.selections,
+                            type_,
+                            result,
+                            reads,
+                        );
+                        continue;
+                    };
+                    let selections =
+                        self.build_cell_reader_selections(&fragment.selections, condition);
+                    reads.branches = true;
+                    let type_name = self.schema.get_type_name(condition);
+                    let mut entries = vec![
+                        ObjectEntry {
+                            key: intern!("kind"),
+                            value: Primitive::String(CODEGEN_CONSTANTS.inline_fragment),
+                        },
+                        ObjectEntry {
+                            key: intern!("type"),
+                            value: Primitive::String(type_name),
+                        },
+                    ];
+                    entries.push(ObjectEntry {
+                        key: intern!("selections"),
+                        value: Primitive::Key(self.array(selections)),
+                    });
+                    result.push(Primitive::Key(self.object(entries)));
+                }
+                Selection::Condition(condition) => match &condition.value {
+                    ConditionValue::Constant(value) => {
+                        if *value == condition.passing_value {
+                            self.collect_cell_reader_selections(
+                                &condition.selections,
+                                type_,
+                                result,
+                                reads,
+                            );
+                        }
+                    }
+                    ConditionValue::Variable(variable_name) => {
+                        let selections =
+                            self.build_cell_reader_selections(&condition.selections, type_);
+                        let selections = Primitive::Key(self.array(selections));
+                        result.push(Primitive::Key(self.object(vec![
+                            ObjectEntry {
+                                key: intern!("kind"),
+                                value: Primitive::String(CODEGEN_CONSTANTS.condition_value),
+                            },
+                            ObjectEntry {
+                                key: intern!("condition"),
+                                value: Primitive::String(variable_name.name.item.0),
+                            },
+                            ObjectEntry {
+                                key: intern!("passingValue"),
+                                value: Primitive::Bool(condition.passing_value),
+                            },
+                            ObjectEntry {
+                                key: intern!("selections"),
+                                value: selections,
+                            },
+                        ])));
+                    }
+                },
+            }
+        }
+    }
+
+    /// A field as the server reads it from a record: its name (a handle's storage name), arguments
+    /// and static storage key, when it has them.
+    fn build_cell_reader_field(
+        &mut self,
+        kind: &str,
+        name: StringKey,
+        alias: Option<WithLocation<StringKey>>,
+        arguments: &[Argument],
+        directives: &[Directive],
+    ) -> Vec<ObjectEntry> {
+        let (name, _alias) = self.build_field_name_and_alias(name, alias, directives);
+        let mut entries = vec![
+            ObjectEntry {
+                key: intern!("kind"),
+                value: Primitive::String(kind.intern()),
+            },
+            ObjectEntry {
+                key: intern!("name"),
+                value: Primitive::String(name),
+            },
+        ];
+        // `getStorageKey` prefers a static storage key to the arguments.
+        if let Some(args) = self.build_arguments(arguments) {
+            entries.push(if is_static_storage_key_available(arguments) {
+                ObjectEntry {
+                    key: intern!("storageKey"),
+                    value: Primitive::StorageKey(name, args),
+                }
+            } else {
+                ObjectEntry {
+                    key: intern!("args"),
+                    value: Primitive::Key(args),
+                }
+            });
+        }
+        entries
+    }
+
+    /// A Cell reader's slot kind for a field of `type_`, when the host can send its values
+    /// themselves: `b` (Boolean) or `i` (Int). Other fields, lists included, are fingerprinted.
+    fn cell_reader_slot(&self, type_: &TypeReference<Type>) -> Option<StringKey> {
+        let named = match type_ {
+            TypeReference::Named(named) => named,
+            TypeReference::NonNull(inner) => match inner.as_ref() {
+                TypeReference::Named(named) => named,
+                _ => return None,
+            },
+            TypeReference::List(_) => return None,
+        };
+        let Type::Scalar(id) = named else {
+            return None;
+        };
+        match self.schema.scalar(*id).name.item.0.lookup() {
+            "Boolean" => Some(intern!("b")),
+            "Int" => Some(intern!("i")),
+            _ => None,
         }
     }
 
@@ -4307,4 +4564,12 @@ mod static_storage_key_tests {
             }
         }
     }
+}
+
+/// Whether a Cell reader's selections on a record read its `__typename`, and whether they branch
+/// on the members of its abstract type.
+#[derive(Default)]
+struct CellReaderTypename {
+    typename: bool,
+    branches: bool,
 }

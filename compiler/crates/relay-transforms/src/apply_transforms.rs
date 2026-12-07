@@ -432,6 +432,9 @@ fn apply_reader_transforms(
     program = log_event.time("hash_supported_argument", || {
         hash_supported_argument(&program)
     })?;
+    program = log_event.time("attach_rsc_cell_readers", || {
+        attach_rsc_cell_readers(&program, project_config)
+    });
 
     program = apply_after_custom_transforms(
         &program,

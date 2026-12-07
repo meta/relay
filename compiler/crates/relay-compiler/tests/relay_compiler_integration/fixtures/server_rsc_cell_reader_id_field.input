@@ -1,0 +1,43 @@
+//- src/Card.js
+
+// A Cell reader leaves out the record's own ID, which no write changes: the
+// project's `nodeInterfaceIdField` (`key` here). A field named `id` that is not
+// the node ID is data the Cell rendered, and stays.
+graphql`fragment Card_user on User @server {
+  key
+  id
+  name
+}`
+
+export function Card() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "schemaConfig": {"nodeInterfaceIdField": "key"},
+      "featureFlags": {"enable_relay_rsc": true},
+      "relayRsc": {"mode": "cometjs"}
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+  node(key: ID!): Node
+}
+
+interface Node {
+  key: ID!
+}
+
+type User implements Node {
+  key: ID!
+  id: String
+  name: String
+}

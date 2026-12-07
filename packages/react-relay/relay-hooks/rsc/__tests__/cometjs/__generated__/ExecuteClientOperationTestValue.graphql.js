@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<2ddc9b57d6ad7c4e90c587155e20005a>>
+ * @generated SignedSource<<3214a1827405cdaa1649676f8eb7f43e>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -35,6 +35,14 @@ var node/*: ReaderFragment*/ = {
   "argumentDefinitions": [],
   "kind": "Fragment",
   "metadata": {
+    "cellReaderNode": {
+      "selections": [
+        {
+          "kind": "ScalarField",
+          "name": "name"
+        }
+      ]
+    },
     "serverFragment": true
   },
   "name": "ExecuteClientOperationTestValue",

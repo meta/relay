@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<581f77f86ead5edea0e395518a02c180>>
+ * @generated SignedSource<<770195b3c69865bc052641a20fe9c232>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -67,7 +67,17 @@ return {
   "fragment": {
     "argumentDefinitions": [],
     "kind": "Fragment",
-    "metadata": null,
+    "metadata": {
+      "cellReaderNode": {
+        "selections": [
+          {
+            "kind": "LinkedField",
+            "name": "me",
+            "selections": []
+          }
+        ]
+      }
+    },
     "name": "RelayRscRootFragmentInstancesTestPhotoPanelQuery",
     "selections": [
       {
