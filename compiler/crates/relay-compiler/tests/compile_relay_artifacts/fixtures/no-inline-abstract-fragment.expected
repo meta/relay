@@ -276,6 +276,10 @@ fragment noInlineAbstractFragment_parent_4pGKCl on Actor {
   "name": "noInlineAbstractFragment_parent$normalization",
   "selections": [
     {
+      "kind": "TypeDiscriminator",
+      "abstractKey": "__isActor"
+    },
+    {
       "kind": "InlineFragment",
       "selections": [
         {

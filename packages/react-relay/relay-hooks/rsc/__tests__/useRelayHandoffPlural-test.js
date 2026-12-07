@@ -13,6 +13,8 @@
 
 import type {useRelayHandoffPluralTestDeferQuery$variables} from './__generated__/useRelayHandoffPluralTestDeferQuery.graphql';
 import type {useRelayHandoffPluralTestDeferred_users$key} from './__generated__/useRelayHandoffPluralTestDeferred_users.graphql';
+import type {useRelayHandoffPluralTestInterface_nodes$key} from './__generated__/useRelayHandoffPluralTestInterface_nodes.graphql';
+import type {useRelayHandoffPluralTestInterfaceQuery$variables} from './__generated__/useRelayHandoffPluralTestInterfaceQuery.graphql';
 import type {useRelayHandoffPluralTestLastNames_users$key} from './__generated__/useRelayHandoffPluralTestLastNames_users.graphql';
 import type {useRelayHandoffPluralTestNames_nodes$key} from './__generated__/useRelayHandoffPluralTestNames_nodes.graphql';
 import type {useRelayHandoffPluralTestQuery$variables} from './__generated__/useRelayHandoffPluralTestQuery.graphql';
@@ -89,6 +91,30 @@ const LastNamesFragment = graphql`
     lastName
   }
 `;
+
+// A plural client fragment on an interface: its split operation records that
+// each item implements it (`__isNode`), as Relay's reader requires.
+const InterfaceQuery = graphql`
+  query useRelayHandoffPluralTestInterfaceQuery($ids: [ID!]) @server {
+    nodes(ids: $ids) {
+      ...useRelayHandoffPluralTestInterface_nodes
+    }
+  }
+`;
+
+const InterfaceFragment = graphql`
+  fragment useRelayHandoffPluralTestInterface_nodes on Node
+  @relay(plural: true) {
+    ... on User {
+      name
+    }
+  }
+`;
+
+component InterfaceNames(nodes: useRelayHandoffPluralTestInterface_nodes$key) {
+  const data = useFragment(InterfaceFragment, nodes);
+  return data.map(node => node.name ?? '').join(',');
+}
 
 component LastNames(users: useRelayHandoffPluralTestLastNames_users$key) {
   const data = useFragment(LastNamesFragment, users);
@@ -275,5 +301,37 @@ describe('a handed-off plural client fragment', () => {
       await flush();
     });
     expect(renderer.toJSON()).toEqual(['Ada,Grace', 'Lovelace,Hopper']);
+  });
+  it('is read on the client when its type is an interface', async () => {
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      store: new Store(new RecordSource()),
+    });
+    const variables: useRelayHandoffPluralTestInterfaceQuery$variables = {
+      ids: ['5', '6'],
+    };
+    const result = serverQuery(server, InterfaceQuery, variables);
+    sinks[0].next({
+      data: {
+        nodes: [
+          {__isNode: 'User', __typename: 'User', id: '5', name: 'Ada'},
+          {__isNode: 'User', __typename: 'User', id: '6', name: 'Grace'},
+        ],
+      },
+    });
+    sinks[0].complete();
+    const {nodes} = await result;
+    const client = createClient();
+    const renderer = render(
+      client.environment,
+      <InterfaceNames nodes={(nodes ?? []).filter(Boolean)} />,
+    );
+    expect(renderer.toJSON()).toBe('Ada,Grace');
   });
 });

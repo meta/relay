@@ -606,6 +606,12 @@ impl ApplyFragmentArgumentsTransform<'_, '_, '_> {
             }
         }
         directives.push(metadata.into());
+        let selections = vec![Selection::InlineFragment(Arc::new(InlineFragment {
+            type_condition: Some(type_condition),
+            directives: Default::default(),
+            selections,
+            spread_location: Location::generated(),
+        }))];
         let normalization_name = get_normalization_operation_name(name.item.0).intern();
         let operation = if is_base {
             None

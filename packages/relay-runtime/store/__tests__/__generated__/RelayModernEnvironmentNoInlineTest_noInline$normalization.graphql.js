@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<4d95f9f386bc68c0d1d690ca928f6a43>>
+ * @generated SignedSource<<6b55061fc7b2e845fbf6a00c3a265814>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -45,6 +45,10 @@ return {
   "metadata": {},
   "name": "RelayModernEnvironmentNoInlineTest_noInline$normalization",
   "selections": [
+    {
+      "kind": "TypeDiscriminator",
+      "abstractKey": "__isActor"
+    },
     {
       "kind": "InlineFragment",
       "selections": [

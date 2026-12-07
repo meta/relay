@@ -1,0 +1,42 @@
+//- src/ServerQuery.js
+
+// The client normalizes a handed-off `@no_inline` fragment with its split
+// operation alone, so that operation writes the type discriminator of the
+// fragment's interface (`__isNode`), which the client's reader checks.
+graphql`query ServerQuery @server {
+  node(id: "4") {
+    ...ClientCard_node @alias(as: "clientCard")
+  }
+}`
+
+graphql`fragment ClientCard_node on Node {
+  id
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "featureFlags": {
+        "enable_relay_rsc": true,
+        "no_inline": {"kind": "enabled"}
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  node(id: ID!): Node
+}
+
+interface Node {
+  id: ID!
+}
+
+type User implements Node {
+  id: ID!
+}

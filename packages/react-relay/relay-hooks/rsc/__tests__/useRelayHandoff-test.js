@@ -21,6 +21,7 @@ import type {useRelayHandoffTestDeferred_user$key} from './__generated__/useRela
 import type {useRelayHandoffTestFieldErrorCatch_user$key} from './__generated__/useRelayHandoffTestFieldErrorCatch_user.graphql';
 import type {useRelayHandoffTestFieldErrorThrow_user$key} from './__generated__/useRelayHandoffTestFieldErrorThrow_user.graphql';
 import type {useRelayHandoffTestFriends_user$key} from './__generated__/useRelayHandoffTestFriends_user.graphql';
+import type {useRelayHandoffTestInterface_node$key} from './__generated__/useRelayHandoffTestInterface_node.graphql';
 import type {useRelayHandoffTestModuleArgs_user$key} from './__generated__/useRelayHandoffTestModuleArgs_user.graphql';
 import type {useRelayHandoffTestModuleStream_user$key} from './__generated__/useRelayHandoffTestModuleStream_user.graphql';
 import type {useRelayHandoffTestModuleStreamName_name$key} from './__generated__/useRelayHandoffTestModuleStreamName_name.graphql';
@@ -255,6 +256,23 @@ const AbstractFragment = graphql`
       ... on UserNameRenderable {
         name
       }
+    }
+  }
+`;
+
+// A client fragment on an interface.
+const InterfaceQuery = graphql`
+  query useRelayHandoffTestInterfaceQuery @server {
+    node(id: "4") {
+      ...useRelayHandoffTestInterface_node @alias(as: "client")
+    }
+  }
+`;
+
+const InterfaceFragment = graphql`
+  fragment useRelayHandoffTestInterface_node on Node {
+    ... on User {
+      name
     }
   }
 `;
@@ -1080,6 +1098,38 @@ describe('useFragment with a handed-off reference', () => {
         ? RelayModernRecord.getLinkedRecordID(record, 'nameRenderer')
         : null,
     ).toBe('renderer:newer');
+  });
+
+  it('reads a handed-off fragment on an interface with no request and no suspension', async () => {
+    const sinks: Array<Sink<GraphQLResponse>> = [];
+    const server = new Environment({
+      isServer: true,
+      network: Network.create(() =>
+        Observable.create((sink: Sink<GraphQLResponse>) => {
+          sinks.push(sink);
+        }),
+      ),
+      store: new Store(new RecordSource()),
+    });
+    const result = serverQuery(server, InterfaceQuery, {});
+    sinks[0].next({
+      data: {
+        node: {__isNode: 'User', __typename: 'User', id: '4', name: 'Zuck'},
+      },
+    });
+    sinks[0].complete();
+    const node = (await result).node?.client;
+    if (node == null) {
+      throw new Error('Expected a reference.');
+    }
+    component NodeName(node: useRelayHandoffTestInterface_node$key) {
+      const data = useFragment(InterfaceFragment, node);
+      return data.name ?? 'none';
+    }
+    const client = createClient();
+    const renderer = render(client.environment, <NodeName node={node} />);
+    expect(renderer.toJSON()).toBe('Zuck');
+    expect(client.requests).toEqual([]);
   });
 
   it('keeps a newer link when garbage collection removed the record it replaced', async () => {
