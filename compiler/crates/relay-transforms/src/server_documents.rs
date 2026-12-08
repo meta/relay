@@ -57,6 +57,7 @@ use crate::refetchable_fragment::RefetchableDirective;
 use crate::relay_directive::PLURAL_ARG_NAME;
 use crate::relay_directive::RELAY_DIRECTIVE_NAME;
 use crate::rsc_resolver_fields::is_rsc_seam_field;
+use crate::util::sort_diagnostics_by_source;
 
 pub static SERVER_DIRECTIVE: LazyLock<DirectiveName> =
     LazyLock::new(|| DirectiveName("server".intern()));
@@ -315,6 +316,7 @@ pub(crate) fn validate_server_documents(
     if errors.is_empty() {
         Ok(())
     } else {
+        sort_diagnostics_by_source(&mut errors);
         Err(errors)
     }
 }
@@ -656,6 +658,7 @@ pub(crate) fn validate_server_operation_incremental_delivery(
     if errors.is_empty() {
         Ok(())
     } else {
+        sort_diagnostics_by_source(&mut errors);
         Err(errors)
     }
 }
@@ -1453,15 +1456,15 @@ mod tests {
                 }
                 .to_string(),
                 ValidationMessage::StandaloneFragmentServerOwnedStreamUnsupported {
-                    fragment_name: FragmentDefinitionName("ServerInner_query".intern()),
-                }
-                .to_string(),
-                ValidationMessage::StandaloneFragmentServerOwnedStreamUnsupported {
                     fragment_name: FragmentDefinitionName("ServerOuter_query".intern()),
                 }
                 .to_string(),
                 ValidationMessage::StandaloneFragmentServerOwnedStreamUnsupported {
                     fragment_name: FragmentDefinitionName("ServerReached_query".intern()),
+                }
+                .to_string(),
+                ValidationMessage::StandaloneFragmentServerOwnedStreamUnsupported {
+                    fragment_name: FragmentDefinitionName("ServerInner_query".intern()),
                 }
                 .to_string(),
             ],

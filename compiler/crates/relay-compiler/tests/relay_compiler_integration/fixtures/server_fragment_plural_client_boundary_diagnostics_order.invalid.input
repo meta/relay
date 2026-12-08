@@ -1,0 +1,76 @@
+//- src/Fragments.js
+// Each server fragment spreads the plural client fragment into a list field
+// that another selection merges into. The errors are reported in source order,
+// whatever order the compiler visits the fragments in.
+graphql`fragment ServerOrderA_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ServerOrderB_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ServerOrderC_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ServerOrderD_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ServerOrderE_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ClientOrderCards_user on User @relay(plural: true) {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  name: String
+  friends: [User]
+}

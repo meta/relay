@@ -75,6 +75,7 @@ use crate::rsc_root_fragment_instances::has_instances;
 use crate::rsc_root_fragment_instances::instance_name;
 use crate::util::get_normalization_operation_name;
 use crate::util::pass_through_fragment_variables;
+use crate::util::sort_diagnostics_by_source;
 
 /// Compiler-only recipe for one Resolver-authored `RelayRscValue` selection.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -268,6 +269,7 @@ pub(crate) fn lower_rsc_resolver_fields(
     if transform.errors.is_empty() {
         Ok(next_program)
     } else {
+        sort_diagnostics_by_source(&mut transform.errors);
         Err(transform.errors)
     }
 }

@@ -50,6 +50,7 @@ use crate::apply_fragment_arguments::format_local_variable;
 use crate::no_inline::attach_no_inline_directives_to_fragments;
 use crate::util::get_normalization_operation_name;
 use crate::util::pass_through_fragment_variables;
+use crate::util::sort_diagnostics_by_source;
 
 /// Identifies the generated normalization artifact for a client fragment
 /// crossing a server-owned fragment boundary.
@@ -120,6 +121,7 @@ pub(crate) fn infer_client_component_boundaries(
     if transform.errors.is_empty() {
         Ok(next_program)
     } else {
+        sort_diagnostics_by_source(&mut transform.errors);
         Err(transform.errors)
     }
 }

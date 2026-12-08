@@ -82,14 +82,14 @@ type User {
   name: String
 }
 ==================================== OUTPUT ===================================
-✖︎ Relay RSC cannot hand off client fragment `ClientPanel_user` yet: it reaches a Relay RSC field through this fragment, whose normalization is its own artifact (`@no_inline`, or a base project's), which Relay RSC does not support yet.
+✖︎ Relay RSC cannot hand off client fragment `ClientCard_user` yet: it reaches a Relay RSC field through this fragment, whose normalization is its own artifact (`@no_inline`, or a base project's), which Relay RSC does not support yet.
 
   base_src/ClientPanel.js:2:18
     2 │ fragment ClientPanel_user on User @no_inline {
       │          ^^^^^^^^^^^^^^^^
     3 │   panel: rscPanel
 
-✖︎ Relay RSC cannot hand off client fragment `ClientCard_user` yet: it reaches a Relay RSC field through this fragment, whose normalization is its own artifact (`@no_inline`, or a base project's), which Relay RSC does not support yet.
+✖︎ Relay RSC cannot hand off client fragment `ClientPanel_user` yet: it reaches a Relay RSC field through this fragment, whose normalization is its own artifact (`@no_inline`, or a base project's), which Relay RSC does not support yet.
 
   base_src/ClientPanel.js:2:18
     2 │ fragment ClientPanel_user on User @no_inline {

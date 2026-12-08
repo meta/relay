@@ -1,0 +1,117 @@
+==================================== INPUT ====================================
+//- src/Fragments.js
+// Each server fragment spreads the plural client fragment into a list field
+// that another selection merges into. The errors are reported in source order,
+// whatever order the compiler visits the fragments in.
+graphql`fragment ServerOrderA_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ServerOrderB_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ServerOrderC_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ServerOrderD_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ServerOrderE_user on User @server {
+  friends {
+    ...ClientOrderCards_user
+  }
+  friends {
+    name
+  }
+}`
+
+graphql`fragment ClientOrderCards_user on User @relay(plural: true) {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  name: String
+  friends: [User]
+}
+==================================== OUTPUT ===================================
+✖︎ Server-owned document `ServerOrderA_user` must spread plural client fragment `ClientOrderCards_user` as the only selection of its list field, under a response key that no other selection merges into that field: the list's items are then the fragment's references (Relay does not allow `@alias` on a plural fragment spread in a list). Select the list again for the spread, under a field alias of its own.
+
+  src/Fragments.js:6:8
+    5 │   friends {
+    6 │     ...ClientOrderCards_user
+      │        ^^^^^^^^^^^^^^^^^^^^^
+    7 │   }
+
+✖︎ Server-owned document `ServerOrderB_user` must spread plural client fragment `ClientOrderCards_user` as the only selection of its list field, under a response key that no other selection merges into that field: the list's items are then the fragment's references (Relay does not allow `@alias` on a plural fragment spread in a list). Select the list again for the spread, under a field alias of its own.
+
+  src/Fragments.js:15:8
+   14 │   friends {
+   15 │     ...ClientOrderCards_user
+      │        ^^^^^^^^^^^^^^^^^^^^^
+   16 │   }
+
+✖︎ Server-owned document `ServerOrderC_user` must spread plural client fragment `ClientOrderCards_user` as the only selection of its list field, under a response key that no other selection merges into that field: the list's items are then the fragment's references (Relay does not allow `@alias` on a plural fragment spread in a list). Select the list again for the spread, under a field alias of its own.
+
+  src/Fragments.js:24:8
+   23 │   friends {
+   24 │     ...ClientOrderCards_user
+      │        ^^^^^^^^^^^^^^^^^^^^^
+   25 │   }
+
+✖︎ Server-owned document `ServerOrderD_user` must spread plural client fragment `ClientOrderCards_user` as the only selection of its list field, under a response key that no other selection merges into that field: the list's items are then the fragment's references (Relay does not allow `@alias` on a plural fragment spread in a list). Select the list again for the spread, under a field alias of its own.
+
+  src/Fragments.js:33:8
+   32 │   friends {
+   33 │     ...ClientOrderCards_user
+      │        ^^^^^^^^^^^^^^^^^^^^^
+   34 │   }
+
+✖︎ Server-owned document `ServerOrderE_user` must spread plural client fragment `ClientOrderCards_user` as the only selection of its list field, under a response key that no other selection merges into that field: the list's items are then the fragment's references (Relay does not allow `@alias` on a plural fragment spread in a list). Select the list again for the spread, under a field alias of its own.
+
+  src/Fragments.js:42:8
+   41 │   friends {
+   42 │     ...ClientOrderCards_user
+      │        ^^^^^^^^^^^^^^^^^^^^^
+   43 │   }

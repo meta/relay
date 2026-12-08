@@ -56,14 +56,6 @@ type User {
   name: String
 }
 ==================================== OUTPUT ===================================
-✖︎ Relay RSC operation `ServerDeferredQuery` cannot use `@defer` or `@stream`: this project sets `relayRsc.allowIncrementalDelivery` to false.
-
-  src/ServerFriends.js:10:26
-    9 │   me {
-   10 │     ...DeferredUser_user @defer(label: "ServerDeferredQuery$user")
-      │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   11 │   }
-
 ✖︎ Relay RSC operation `ServerFriendsQuery` cannot use `@defer` or `@stream`: this project sets `relayRsc.allowIncrementalDelivery` to false.
 
   src/ServerFriends.js:3:11
@@ -71,3 +63,11 @@ type User {
     3 │   friends @stream(initialCount: 1, label: "ServerFriendsQuery$friends") {
       │           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     4 │     name
+
+✖︎ Relay RSC operation `ServerDeferredQuery` cannot use `@defer` or `@stream`: this project sets `relayRsc.allowIncrementalDelivery` to false.
+
+  src/ServerFriends.js:10:26
+    9 │   me {
+   10 │     ...DeferredUser_user @defer(label: "ServerDeferredQuery$user")
+      │                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   11 │   }

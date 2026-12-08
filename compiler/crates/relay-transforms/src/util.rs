@@ -8,7 +8,9 @@
 use std::sync::LazyLock;
 
 use common::ArgumentName;
+use common::Diagnostic;
 use common::DirectiveName;
+use common::SourceLocationKey;
 use common::WithLocation;
 use graphql_ir::ARGUMENT_DEFINITION;
 use graphql_ir::Argument;
@@ -268,4 +270,26 @@ pub fn format_provided_variable_name(module_name: StringKey) -> VariableName {
         .intern()
     };
     VariableName(x)
+}
+
+/// Orders diagnostics by where they are in the source: file path, embedded
+/// source, position, then message. Interned names and paths compare by when they
+/// were interned, which varies between runs, so a visit order built on them is
+/// not stable to report in.
+pub(crate) fn sort_diagnostics_by_source(diagnostics: &mut [Diagnostic]) {
+    diagnostics.sort_by_cached_key(|diagnostic| {
+        let location = diagnostic.location();
+        let source = location.source_location();
+        let embedded_index = match source {
+            SourceLocationKey::Embedded { index, .. } => index,
+            SourceLocationKey::Standalone { .. } | SourceLocationKey::Generated => 0,
+        };
+        (
+            source.path(),
+            embedded_index,
+            location.span().start,
+            location.span().end,
+            diagnostic.message().to_string(),
+        )
+    });
 }

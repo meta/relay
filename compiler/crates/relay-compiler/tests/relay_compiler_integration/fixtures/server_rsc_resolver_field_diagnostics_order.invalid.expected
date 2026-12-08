@@ -1,0 +1,100 @@
+==================================== INPUT ====================================
+//- src/Fragments.js
+// Each server fragment selects the RSC field with `@required`. The errors are
+// reported in source order, whatever order the compiler visits the fragments in.
+graphql`fragment ServerRscOrderA_user on User @server {
+  panel: rscPanel @required(action: LOG)
+}`
+
+graphql`fragment ServerRscOrderB_user on User @server {
+  panel: rscPanel @required(action: LOG)
+}`
+
+graphql`fragment ServerRscOrderC_user on User @server {
+  panel: rscPanel @required(action: LOG)
+}`
+
+graphql`fragment ServerRscOrderD_user on User @server {
+  panel: rscPanel @required(action: LOG)
+}`
+
+graphql`fragment ServerRscOrderE_user on User @server {
+  panel: rscPanel @required(action: LOG)
+}`
+
+//- src/RscPanel.js
+
+/**
+ * @relayField User.rscPanel: RelayRscValue
+ * @rootFragment RscPanel_user
+ */
+graphql`fragment RscPanel_user on User @server {
+  name
+}`
+
+export function RscPanel() {}
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+}
+==================================== OUTPUT ===================================
+✖︎ Resolver-authored RSC fields support no selection directive other than `@catch`.
+
+  src/Fragments.js:4:19
+    3 │ fragment ServerRscOrderA_user on User @server {
+    4 │   panel: rscPanel @required(action: LOG)
+      │                   ^^^^^^^^^
+    5 │ }
+
+✖︎ Resolver-authored RSC fields support no selection directive other than `@catch`.
+
+  src/Fragments.js:8:19
+    7 │ fragment ServerRscOrderB_user on User @server {
+    8 │   panel: rscPanel @required(action: LOG)
+      │                   ^^^^^^^^^
+    9 │ }
+
+✖︎ Resolver-authored RSC fields support no selection directive other than `@catch`.
+
+  src/Fragments.js:12:19
+   11 │ fragment ServerRscOrderC_user on User @server {
+   12 │   panel: rscPanel @required(action: LOG)
+      │                   ^^^^^^^^^
+   13 │ }
+
+✖︎ Resolver-authored RSC fields support no selection directive other than `@catch`.
+
+  src/Fragments.js:16:19
+   15 │ fragment ServerRscOrderD_user on User @server {
+   16 │   panel: rscPanel @required(action: LOG)
+      │                   ^^^^^^^^^
+   17 │ }
+
+✖︎ Resolver-authored RSC fields support no selection directive other than `@catch`.
+
+  src/Fragments.js:20:19
+   19 │ fragment ServerRscOrderE_user on User @server {
+   20 │   panel: rscPanel @required(action: LOG)
+      │                   ^^^^^^^^^
+   21 │ }

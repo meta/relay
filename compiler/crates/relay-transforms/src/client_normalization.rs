@@ -54,6 +54,7 @@ use crate::SplitOperationMetadata;
 use crate::get_normalization_operation_name;
 use crate::rsc_resolver_fields::is_rsc_seam_field;
 use crate::rsc_seam_arguments;
+use crate::util::sort_diagnostics_by_source;
 
 /// Compiler-only references required to hydrate a server operation response.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -397,6 +398,7 @@ pub(crate) fn generate_server_operation_handoffs(
     }
 
     if !errors.is_empty() {
+        sort_diagnostics_by_source(&mut errors);
         return Err(errors);
     }
     let mut handoff_operations: Vec<_> = nested

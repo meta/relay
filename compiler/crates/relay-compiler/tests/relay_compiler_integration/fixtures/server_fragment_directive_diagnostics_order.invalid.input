@@ -1,0 +1,47 @@
+//- src/Fragments.js
+// Each server fragment is also `@inline`. The errors are reported in source
+// order, whatever order the compiler visits the fragments in.
+graphql`fragment ServerInlineOrderA_user on User @server @inline {
+  name
+}`
+
+graphql`fragment ServerInlineOrderB_user on User @server @inline {
+  name
+}`
+
+graphql`fragment ServerInlineOrderC_user on User @server @inline {
+  name
+}`
+
+graphql`fragment ServerInlineOrderD_user on User @server @inline {
+  name
+}`
+
+graphql`fragment ServerInlineOrderE_user on User @server @inline {
+  name
+}`
+
+//- relay.config.json
+{
+  "sources": {"src": "test_project"},
+  "projects": {
+    "test_project": {
+      "schema": "schema.graphql",
+      "language": "javascript",
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      }
+    }
+  }
+}
+
+//- schema.graphql
+type Query {
+  me: User
+}
+
+type User {
+  id: ID!
+  name: String
+}
