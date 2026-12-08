@@ -272,10 +272,11 @@ pub fn format_provided_variable_name(module_name: StringKey) -> VariableName {
     VariableName(x)
 }
 
-/// Orders diagnostics by where they are in the source: file path, embedded
-/// source, position, then message. Interned names and paths compare by when they
-/// were interned, which varies between runs, so a visit order built on them is
-/// not stable to report in.
+/// Orders diagnostics by where they are in the source: file path (with `\` as
+/// `/`, as the diagnostic printer shows it), embedded source index, position,
+/// then message. Interned names and paths compare by when they were interned,
+/// which varies between runs, so a visit order built on them is not stable to
+/// report in.
 pub(crate) fn sort_diagnostics_by_source(diagnostics: &mut [Diagnostic]) {
     diagnostics.sort_by_cached_key(|diagnostic| {
         let location = diagnostic.location();
@@ -285,11 +286,37 @@ pub(crate) fn sort_diagnostics_by_source(diagnostics: &mut [Diagnostic]) {
             SourceLocationKey::Standalone { .. } | SourceLocationKey::Generated => 0,
         };
         (
-            source.path(),
+            source.path().replace('\\', "/"),
             embedded_index,
             location.span().start,
             location.span().end,
             diagnostic.message().to_string(),
         )
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use common::Location;
+    use common::Span;
+
+    use super::*;
+
+    #[test]
+    fn sorts_diagnostics_by_the_printed_path() {
+        let at = |path: &str| Location::new(SourceLocationKey::standalone(path), Span::new(0, 0));
+        let mut diagnostics = vec![
+            Diagnostic::error("details".to_string(), at("src/cardDetails.js")),
+            Diagnostic::error("fragments".to_string(), at("src\\card\\Fragments.js")),
+        ];
+        sort_diagnostics_by_source(&mut diagnostics);
+        assert_eq!(
+            diagnostics
+                .iter()
+                .map(|diagnostic| diagnostic.message().to_string())
+                .collect::<Vec<_>>(),
+            vec!["fragments", "details"],
+            "a Windows path sorts as its `/` form: `src/card/Fragments.js` before `src/cardDetails.js`"
+        );
+    }
 }
