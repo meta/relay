@@ -51,7 +51,16 @@ class FakeJSResource<T> {
   }
 }
 
-test('it should preload entry point with queries', () => {
+function readThrownValue(read: () => unknown): unknown {
+  try {
+    read();
+  } catch (reason: unknown) {
+    return reason;
+  }
+  throw new Error('Expected the component read to throw');
+}
+
+test('it should preload entry point with queries', async () => {
   const env = createMockEnvironment();
   const networkSpy = jest.spyOn(env.getNetwork(), 'execute');
   const entryPoint = {
@@ -101,6 +110,65 @@ test('it should preload entry point with queries', () => {
     id: 'my-id',
   });
   expect(preloadedEntryPoint.entryPoints).toEqual({});
+
+  const firstLoadingPromise = entryPoint.root.load.mock.results[0].value;
+  expect(readThrownValue(preloadedEntryPoint.getComponent)).toBe(
+    firstLoadingPromise,
+  );
+  const loadedModule = {foo: 'bar'};
+  entryPoint.root.resolve(loadedModule);
+  await firstLoadingPromise;
+  expect(preloadedEntryPoint.getComponent()).toBe(loadedModule);
+  preloadedEntryPoint.dispose();
+
+  for (const reason of [new Error('segment load failed'), null, undefined]) {
+    entryPoint.root.resolve(null);
+    let rejectLoad: (error: unknown) => void = () => {
+      throw new Error('Expected the resource load to start');
+    };
+    const loadingPromise = new Promise((resolve, reject) => {
+      rejectLoad = reject;
+    });
+    entryPoint.root.load.mockReturnValueOnce(loadingPromise);
+    const failedReference = loadEntryPoint(
+      {getEnvironment: () => env},
+      entryPoint,
+      {id: 'my-id'},
+    );
+    expect(readThrownValue(failedReference.getComponent)).toBe(loadingPromise);
+    rejectLoad(reason);
+    await expect(loadingPromise).rejects.toBe(reason);
+    expect(readThrownValue(failedReference.getComponent)).toBe(reason);
+    expect(readThrownValue(failedReference.getComponent)).toBe(reason);
+    const disposeQuery = jest.spyOn(
+      failedReference.queries.myTestQuery,
+      'dispose',
+    );
+    failedReference.dispose();
+    failedReference.dispose();
+    expect(disposeQuery).toHaveBeenCalledTimes(1);
+    expect(failedReference.isDisposed).toBe(true);
+
+    const retryReference = loadEntryPoint(
+      {getEnvironment: () => env},
+      entryPoint,
+      {id: 'my-id'},
+    );
+    const retryLoadingPromise =
+      entryPoint.root.load.mock.results[
+        entryPoint.root.load.mock.results.length - 1
+      ].value;
+    expect(readThrownValue(retryReference.getComponent)).toBe(
+      retryLoadingPromise,
+    );
+    expect(retryLoadingPromise).not.toBe(loadingPromise);
+    expect(readThrownValue(failedReference.getComponent)).toBe(reason);
+    entryPoint.root.resolve(loadedModule);
+    await retryLoadingPromise;
+    expect(retryReference.getComponent()).toBe(loadedModule);
+    expect(failedReference.getComponent()).toBe(loadedModule);
+    retryReference.dispose();
+  }
 });
 
 test('it should ignore handle null/undefined queries', () => {

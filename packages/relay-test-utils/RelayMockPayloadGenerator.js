@@ -463,7 +463,7 @@ class RelayMockPayloadGenerator {
             mockData = this._traverseSelections(
               selection.selections,
               selection.type,
-              isAbstractType,
+              false,
               path,
               mockData,
               defaultValuesForSelection,

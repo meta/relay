@@ -43,8 +43,16 @@ function loadEntryPoint<
 ): PreloadedEntryPoint<TEntryPointComponent> {
   // Start loading the code for the entrypoint
   let loadingPromise = null;
+  let loadingError: ?{reason: unknown} = null;
+  const loadRoot = () => {
+    const promise = entryPoint.root.load();
+    promise.then(undefined, (reason: unknown) => {
+      loadingError = {reason};
+    });
+    return promise;
+  };
   if (entryPoint.root.getModuleIfRequired() == null) {
-    loadingPromise = entryPoint.root.load();
+    loadingPromise = loadRoot();
   }
   const preloadProps = entryPoint.getPreloadProps(entryPointParams);
   const {queries, entryPoints, extraProps} = preloadProps;
@@ -135,7 +143,10 @@ function loadEntryPoint<
     getComponent: () => {
       const componentModule = entryPoint.root.getModuleIfRequired();
       if (componentModule == null) {
-        loadingPromise = loadingPromise ?? entryPoint.root.load();
+        if (loadingError != null) {
+          throw loadingError.reason;
+        }
+        loadingPromise = loadingPromise ?? loadRoot();
         throw loadingPromise;
       }
 

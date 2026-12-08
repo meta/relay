@@ -12,7 +12,13 @@
 'use strict';
 
 import type {MockResolvers} from '../RelayMockPayloadGenerator';
-import type {Query, Variables} from 'relay-runtime';
+import type {
+  ConcreteRequest,
+  NormalizationLinkedField,
+  NormalizationScalarField,
+  Query,
+  Variables,
+} from 'relay-runtime';
 
 const RelayMockPayloadGenerator = require('../RelayMockPayloadGenerator');
 const {
@@ -83,6 +89,203 @@ function testGeneratedData<TVariables extends Variables, TData, TRawResponse>(
     output: JSON.stringify(payload, null, 2),
   }).toMatchSnapshot();
 }
+
+test('preserves record fields across repeated plural selections', () => {
+  const id: NormalizationScalarField = {
+    alias: null,
+    args: null,
+    kind: 'ScalarField',
+    name: 'id',
+    storageKey: null,
+  };
+  const sku: NormalizationScalarField = {...id, name: 'sku'};
+  const displayName: NormalizationScalarField = {...id, name: 'display_name'};
+  function field(
+    plural: boolean,
+    scalar: NormalizationScalarField,
+  ): NormalizationLinkedField {
+    return {
+      alias: plural ? 'aliasedItems' : null,
+      args: null,
+      concreteType: 'Item',
+      kind: 'LinkedField',
+      name: plural ? 'items' : 'single',
+      plural,
+      selections: [id, scalar],
+      storageKey: null,
+    };
+  }
+  const query: ConcreteRequest = {
+    fragment: {
+      abstractKey: null,
+      argumentDefinitions: [],
+      kind: 'Fragment',
+      metadata: null,
+      name: 'RepeatedPluralFieldsQuery',
+      selections: [],
+      type: 'Query',
+    },
+    kind: 'Request',
+    operation: {
+      argumentDefinitions: [],
+      kind: 'Operation',
+      name: 'RepeatedPluralFieldsQuery',
+      selections: [
+        field(true, sku),
+        field(true, displayName),
+        field(true, sku),
+        field(true, displayName),
+        field(false, sku),
+        field(false, displayName),
+      ],
+    },
+    params: {
+      cacheID: 'repeated-plural-fields',
+      id: null,
+      metadata: {},
+      name: 'RepeatedPluralFieldsQuery',
+      operationKind: 'query',
+      text: null,
+    },
+  };
+  const operation = createOperationDescriptor(query, {});
+  const payload = RelayMockPayloadGenerator.generate(operation, {
+    Query: () => ({
+      aliasedItems: [
+        {id: 'item-1', sku: 'sku-1', display_name: 'first'},
+        {id: 'item-2', sku: 'sku-2', display_name: 'second'},
+        null,
+      ],
+      single: {id: 'single', sku: 'single-sku', display_name: 'single name'},
+    }),
+  });
+  expect(payload).toEqual({
+    data: {
+      aliasedItems: [
+        {id: 'item-1', sku: 'sku-1', display_name: 'first'},
+        {id: 'item-2', sku: 'sku-2', display_name: 'second'},
+        null,
+      ],
+      single: {id: 'single', sku: 'single-sku', display_name: 'single name'},
+    },
+  });
+  const recordSource = new RelayRecordSource({
+    [ROOT_ID]: {[ID_KEY]: ROOT_ID, [TYPENAME_KEY]: ROOT_TYPE},
+  });
+  const data = payload.data;
+  if (data == null) {
+    throw new Error('Expected generated query data');
+  }
+  RelayResponseNormalizer.normalize(
+    recordSource,
+    createNormalizationSelector(query.operation, ROOT_ID, {}),
+    data,
+    {
+      getDataID: defaultGetDataID,
+      treatMissingFieldsAsNull: false,
+      log: null,
+      deferDeduplicatedFields: false,
+    },
+  );
+});
+
+test('keeps a selected concrete type while traversing nested inline fragments', () => {
+  const id: NormalizationScalarField = {
+    alias: null,
+    args: null,
+    kind: 'ScalarField',
+    name: 'id',
+    storageKey: null,
+  };
+  const concrete: NormalizationLinkedField['selections'][number] = {
+    abstractKey: null,
+    kind: 'InlineFragment',
+    type: 'Application',
+    selections: [
+      id,
+      {
+        abstractKey: null,
+        kind: 'InlineFragment',
+        type: 'Page',
+        selections: [{...id, name: 'wrong_type_only'}],
+      },
+      {
+        abstractKey: null,
+        kind: 'InlineFragment',
+        type: 'Application',
+        selections: [{...id, name: 'content_rating'}],
+      },
+    ],
+  };
+  const query: ConcreteRequest = {
+    fragment: {
+      abstractKey: null,
+      argumentDefinitions: [],
+      kind: 'Fragment',
+      metadata: null,
+      name: 'NestedConcreteFieldsQuery',
+      selections: [],
+      type: 'Query',
+    },
+    kind: 'Request',
+    operation: {
+      argumentDefinitions: [],
+      kind: 'Operation',
+      name: 'NestedConcreteFieldsQuery',
+      selections: [
+        {
+          alias: null,
+          args: null,
+          concreteType: null,
+          kind: 'LinkedField',
+          name: 'node',
+          plural: false,
+          selections: [{...id, name: '__typename'}, concrete],
+          storageKey: null,
+        },
+      ],
+    },
+    params: {
+      cacheID: 'nested-concrete-fields',
+      id: null,
+      metadata: {},
+      name: 'NestedConcreteFieldsQuery',
+      operationKind: 'query',
+      text: null,
+    },
+  };
+  const operation = createOperationDescriptor(query, {});
+  const payload = RelayMockPayloadGenerator.generate(operation, {
+    Application: () => ({id: 'application-1', content_rating: 'TEEN'}),
+  });
+  expect(payload).toEqual({
+    data: {
+      node: {
+        __typename: 'Application',
+        id: 'application-1',
+        content_rating: 'TEEN',
+      },
+    },
+  });
+  const data = payload.data;
+  if (data == null) {
+    throw new Error('Expected generated query data');
+  }
+  const recordSource = new RelayRecordSource({
+    [ROOT_ID]: {[ID_KEY]: ROOT_ID, [TYPENAME_KEY]: ROOT_TYPE},
+  });
+  RelayResponseNormalizer.normalize(
+    recordSource,
+    createNormalizationSelector(query.operation, ROOT_ID, {}),
+    data,
+    {
+      getDataID: defaultGetDataID,
+      treatMissingFieldsAsNull: false,
+      log: null,
+      deferDeduplicatedFields: false,
+    },
+  );
+});
 
 test('generate mock for simple fragment', () => {
   graphql`
