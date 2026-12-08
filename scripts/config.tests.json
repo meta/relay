@@ -1,9 +1,12 @@
 {
-  "root": "..",
+  "root": "../packages",
   "name": "tests",
   "sources": {
-    "packages": "tests",
-    "packages/react-relay/relay-hooks/rsc/__tests__/useClient": "useClientProviders"
+    "": "tests",
+    "react-relay/relay-hooks/rsc/__tests__/useClient": "rsc-use-client",
+    "react-relay/relay-hooks/rsc/__tests__/cometjs": "rsc-cometjs",
+    "react-relay/relay-hooks/rsc/__tests__/noInline": "rsc-no-inline",
+    "react-relay/relay-hooks/rsc/__tests__/stringModules": "rsc-string-modules"
   },
   "excludes": [
     "**/node_modules/**"
@@ -19,9 +22,25 @@
   "projects": {
     "tests": {
       "enumModuleSuffix": null,
-      "schema": "packages/relay-test-utils-internal/testschema.graphql",
+      "schema": "relay-test-utils-internal/testschema.graphql",
+      "schemaConfig": {
+        "nonNodeIdFields": {
+          "allowedIdTypes": {
+            "IDFieldTests": "IDFieldIsID",
+            "NonNode": "NonNodeID"
+          }
+        },
+        "deferStreamInterface": {
+          "deferName": "defer",
+          "streamName": "stream",
+          "ifArg": "if",
+          "labelArg": "label",
+          "initialCountArg": "initial_count",
+          "useCustomizedBatchArg": "use_customized_batch"
+        }
+      },
       "schemaExtensions": [
-        "packages/relay-test-utils-internal/schema-extensions"
+        "relay-test-utils-internal/schema-extensions"
       ],
       "customScalarTypes": {
         "OpaqueScalarType": {
@@ -41,13 +60,36 @@
         },
         "surface": "resolvers"
       },
-      "schemaConfig": {
-        "nonNodeIdFields": {
-          "allowedIdTypes": {
-            "IDFieldTests": "IDFieldIsID",
-            "NonNode": "NonNodeID"
-          }
+      "featureFlags": {
+        "enable_relay_rsc": true,
+        "no_inline": {
+          "kind": "enabled"
         },
+        "enable_shadow_resolvers": {
+          "kind": "enabled"
+        },
+"relay_resolver_enable_interface_output_type": {
+          "kind": "enabled"
+        },
+        "enable_exec_time_resolvers_directive": true,
+        "allow_output_type_resolvers": {
+          "kind": "enabled"
+        },
+        "allow_legacy_relay_resolver_tag": {
+          "kind": "enabled"
+        }
+      },
+      "language": "flow",
+      "resolversSchemaModule": {},
+      "resolverContextType": {
+        "name": "TestResolverContextType",
+        "path": "relay-runtime/mutations/__tests__/TestResolverContextType"
+      },
+      "eagerEsModules": false
+    },
+    "rsc-use-client": {
+      "schema": "relay-test-utils-internal/testschema.graphql",
+      "schemaConfig": {
         "deferStreamInterface": {
           "deferName": "defer",
           "streamName": "stream",
@@ -57,37 +99,11 @@
           "useCustomizedBatchArg": "use_customized_batch"
         }
       },
+      "jsModuleFormat": "commonjs",
       "featureFlags": {
-        "no_inline": {
-          "kind": "enabled"
-        },
-        "relay_resolver_enable_interface_output_type": {
-          "kind": "enabled"
-        },
-        "enable_exec_time_resolvers_directive": true,
-        "allow_output_type_resolvers": {
-          "kind": "enabled"
-        },
-        "allow_legacy_relay_resolver_tag": {
-          "kind": "enabled"
-        },
-        "enable_shadow_resolvers": {
-          "kind": "enabled"
-        },
         "enable_relay_rsc": true
       },
       "language": "flow",
-      "resolversSchemaModule": {},
-      "resolverContextType": {
-        "name": "TestResolverContextType",
-        "path": "packages/relay-runtime/mutations/__tests__/TestResolverContextType"
-      },
-      "eagerEsModules": false
-    },
-    "useClientProviders": {
-      "enumModuleSuffix": null,
-      "schema": "packages/relay-test-utils-internal/testschema.graphql",
-      "jsModuleFormat": "commonjs",
       "moduleImportConfig": {
         "dynamicModuleProvider": {
           "mode": "Custom",
@@ -96,13 +112,121 @@
         "operationModuleProvider": {
           "mode": "Custom",
           "statement": "require('../../RelayHandoffModuleProviders').operation('<$module>', () => require('<$module>'))"
-        },
-        "surface": "all"
+        }
       },
+      "relayRsc": {
+        "mode": "nextjs"
+      },
+      "eagerEsModules": false
+    },
+    "rsc-cometjs": {
+      "schema": "relay-test-utils-internal/testschema.graphql",
+      "schemaConfig": {
+        "deferStreamInterface": {
+          "deferName": "defer",
+          "streamName": "stream",
+          "ifArg": "if",
+          "labelArg": "label",
+          "initialCountArg": "initial_count",
+          "useCustomizedBatchArg": "use_customized_batch"
+        }
+      },
+      "jsModuleFormat": "commonjs",
       "featureFlags": {
         "enable_relay_rsc": true
       },
       "language": "flow",
+      "moduleImportConfig": {
+        "dynamicModuleProvider": {
+          "mode": "Custom",
+          "statement": "() => require('<$module>')"
+        },
+        "operationModuleProvider": {
+          "mode": "Custom",
+          "statement": "require('../../RelayHandoffModuleProviders').operation('<$module>', () => require('<$module>'))"
+        }
+      },
+      "relayRsc": {
+        "mode": "cometjs"
+      },
+      "rscNodeType": {
+        "name": "Node",
+        "path": "react"
+      },
+      "eagerEsModules": false
+    },
+    "rsc-no-inline": {
+      "schema": "relay-test-utils-internal/testschema.graphql",
+      "schemaConfig": {
+        "deferStreamInterface": {
+          "deferName": "defer",
+          "streamName": "stream",
+          "ifArg": "if",
+          "labelArg": "label",
+          "initialCountArg": "initial_count",
+          "useCustomizedBatchArg": "use_customized_batch"
+        }
+      },
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true,
+        "no_inline": {
+          "kind": "enabled"
+        }
+      },
+      "language": "flow",
+      "moduleImportConfig": {
+        "dynamicModuleProvider": {
+          "mode": "Custom",
+          "statement": "() => require('<$module>')"
+        },
+        "operationModuleProvider": {
+          "mode": "Custom",
+          "statement": "require('../../RelayHandoffModuleProviders').operation('<$module>', () => require('<$module>'))"
+        }
+      },
+      "relayRsc": {
+        "mode": "cometjs",
+        "enableCells": false
+      },
+      "rscNodeType": {
+        "name": "Node",
+        "path": "react"
+      },
+      "eagerEsModules": false
+    },
+    "rsc-string-modules": {
+      "schema": "relay-test-utils-internal/testschema.graphql",
+      "schemaConfig": {
+        "deferStreamInterface": {
+          "deferName": "defer",
+          "streamName": "stream",
+          "ifArg": "if",
+          "labelArg": "label",
+          "initialCountArg": "initial_count",
+          "useCustomizedBatchArg": "use_customized_batch"
+        }
+      },
+      "jsModuleFormat": "commonjs",
+      "featureFlags": {
+        "enable_relay_rsc": true
+      },
+      "language": "flow",
+      "moduleImportConfig": {
+        "dynamicModuleProvider": {
+          "mode": "Custom",
+          "statement": "() => require('<$module>')"
+        },
+        "surface": "resolvers"
+      },
+      "relayRsc": {
+        "mode": "cometjs",
+        "enableCells": false
+      },
+      "rscNodeType": {
+        "name": "Node",
+        "path": "react"
+      },
       "eagerEsModules": false
     }
   },
