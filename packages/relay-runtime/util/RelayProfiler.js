@@ -14,9 +14,9 @@
 type EventName = 'fetchRelayQuery';
 type ProfileHandler = (name: EventName, state?: any) => (error?: Error) => void;
 
-const profileHandlersByName: {
-  [name: EventName]: Array<ProfileHandler>,
-} = {};
+const profileHandlersByName: Record<EventName, Array<ProfileHandler>> =
+  // $FlowFixMe[incompatible-type] Please use Map instead of initializing a Record with {}
+  {};
 
 const defaultProfiler: {stop: (error?: Error) => void, ...} = {
   stop() {},
