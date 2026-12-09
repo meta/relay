@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<8efee9ebb6661627f66bb456d3e1f0cb>>
+ * @generated SignedSource<<291cf3f308a70b532dcb8b13c6f6de3a>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -150,7 +150,7 @@ return {
               (v2/*:: as any*/),
               {
                 "name": "user_profile_picture_uri_suspends_when_the_counter_is_odd",
-                "args": null,
+                "args": (v3/*:: as any*/),
                 "fragment": {
                   "kind": "InlineFragment",
                   "selections": [
@@ -171,7 +171,7 @@ return {
                     },
                     {
                       "name": "user_profile_picture_uri_with_scale",
-                      "args": null,
+                      "args": (v3/*:: as any*/),
                       "fragment": {
                         "kind": "InlineFragment",
                         "selections": [

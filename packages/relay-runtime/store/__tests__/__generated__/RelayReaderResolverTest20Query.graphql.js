@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<81af94ac26be5aa4226ac9111ceacdbf>>
+ * @generated SignedSource<<16bf23a06c4ab720020b469890389e00>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -109,7 +109,7 @@ return {
         "selections": [
           {
             "name": "user_profile_picture_uri_with_scale",
-            "args": null,
+            "args": (v1/*:: as any*/),
             "fragment": {
               "kind": "InlineFragment",
               "selections": [

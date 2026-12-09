@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<ed7aff2abb76e265edc7d3c21c2d3d69>>
+ * @generated SignedSource<<45f5e82563dcea68ef55a87c7c7f2da0>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -56,19 +56,18 @@ v1 = {
   "kind": "LocalArgument",
   "name": "scale"
 },
-v2 = [
-  {
-    "kind": "Variable",
-    "name": "name",
-    "variableName": "name"
-  }
-],
-v3 = [
-  {
-    "kind": "Variable",
-    "name": "scale",
-    "variableName": "scale"
-  }
+v2 = {
+  "kind": "Variable",
+  "name": "name",
+  "variableName": "name"
+},
+v3 = {
+  "kind": "Variable",
+  "name": "scale",
+  "variableName": "scale"
+},
+v4 = [
+  (v3/*:: as any*/)
 ];
 return {
   "fragment": {
@@ -90,9 +89,11 @@ return {
         "selections": [
           {
             "alias": "profile_picture",
-            "args": (v2/*:: as any*/),
+            "args": [
+              (v2/*:: as any*/)
+            ],
             "fragment": {
-              "args": (v3/*:: as any*/),
+              "args": (v4/*:: as any*/),
               "kind": "FragmentSpread",
               "name": "UserProfilePictureWithRuntimeArgumentResolver"
             },
@@ -127,13 +128,16 @@ return {
         "selections": [
           {
             "name": "user_profile_picture_uri_with_scale_and_additional_argument",
-            "args": (v2/*:: as any*/),
+            "args": [
+              (v2/*:: as any*/),
+              (v3/*:: as any*/)
+            ],
             "fragment": {
               "kind": "InlineFragment",
               "selections": [
                 {
                   "alias": null,
-                  "args": (v3/*:: as any*/),
+                  "args": (v4/*:: as any*/),
                   "concreteType": "Image",
                   "kind": "LinkedField",
                   "name": "profile_picture",

@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<0e87002083bdfef6ecfe90d4a8ef2ce8>>
+ * @generated SignedSource<<7089a2ad1311ed58370707bce558c5e7>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -100,7 +100,7 @@ return {
         "selections": [
           {
             "name": "user_profile_picture_uri_with_scale_and_default_value",
-            "args": null,
+            "args": (v0/*:: as any*/),
             "fragment": {
               "kind": "InlineFragment",
               "selections": [
@@ -127,7 +127,7 @@ return {
               "abstractKey": null
             },
             "kind": "RelayResolver",
-            "storageKey": null,
+            "storageKey": "user_profile_picture_uri_with_scale_and_default_value(scale:2)",
             "isOutputType": true
           },
           {

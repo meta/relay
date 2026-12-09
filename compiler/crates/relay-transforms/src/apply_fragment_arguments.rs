@@ -423,16 +423,24 @@ impl Transformer<'_> for ApplyFragmentArgumentsTransform<'_, '_, '_> {
         if directive.name.item == RelayResolverMetadata::directive_name()
             && let Some(resolver_metadata) = RelayResolverMetadata::from(directive)
         {
-            return self
-                .transform_arguments(&resolver_metadata.field_arguments)
-                .map(|new_args| {
-                    RelayResolverMetadata {
-                        field_arguments: new_args,
-                        ..resolver_metadata.clone()
-                    }
-                    .into()
-                })
-                .into();
+            let field_arguments = self.transform_arguments(&resolver_metadata.field_arguments);
+            let fragment_arguments =
+                self.transform_arguments(&resolver_metadata.fragment_arguments);
+            if let (TransformedValue::Keep, TransformedValue::Keep) =
+                (&field_arguments, &fragment_arguments)
+            {
+                return Transformed::Keep;
+            }
+            return Transformed::Replace(
+                RelayResolverMetadata {
+                    field_arguments: field_arguments
+                        .replace_or_else(|| resolver_metadata.field_arguments.clone()),
+                    fragment_arguments: fragment_arguments
+                        .replace_or_else(|| resolver_metadata.fragment_arguments.clone()),
+                    ..resolver_metadata.clone()
+                }
+                .into(),
+            );
         }
         if directive.name.item == RscSeamMetadata::directive_name()
             && let Some(seam) = RscSeamMetadata::from(directive)

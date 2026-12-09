@@ -106,7 +106,13 @@ extend type User {
             "selections": [
               {
                 "name": "pop_star_name",
-                "args": null,
+                "args": [
+                  {
+                    "kind": "Literal",
+                    "name": "scale",
+                    "value": 1.5
+                  }
+                ],
                 "fragment": {
                   "kind": "InlineFragment",
                   "selections": [
@@ -146,7 +152,7 @@ extend type User {
                   "abstractKey": null
                 },
                 "kind": "RelayResolver",
-                "storageKey": null,
+                "storageKey": "pop_star_name(scale:1.5)",
                 "isOutputType": false
               }
             ],

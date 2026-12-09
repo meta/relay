@@ -1228,8 +1228,17 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         inline_fragment: Option<Primitive>,
     ) -> Primitive {
         let field_name = resolver_metadata.field_name(self.schema);
-        let field_arguments = &resolver_metadata.field_arguments;
-        let args = self.build_arguments(field_arguments);
+        // The reader stores the resolver's value under its field arguments
+        // followed by its root fragment arguments, each sorted by name
+        // (`getReadTimeResolverStorageKey`). GC must find it under that key.
+        let mut field_arguments: Vec<&Argument> =
+            resolver_metadata.field_arguments.iter().collect();
+        field_arguments.sort_unstable_by_key(|arg| arg.name.item);
+        let mut fragment_arguments: Vec<&Argument> =
+            resolver_metadata.fragment_arguments.iter().collect();
+        fragment_arguments.sort_unstable_by_key(|arg| arg.name.item);
+        let args =
+            self.build_arguments_in_order(field_arguments.into_iter().chain(fragment_arguments));
         let is_output_type = resolver_metadata
             .output_type_info
             .normalization_ast_should_have_is_output_type_true();
@@ -1247,7 +1256,9 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             storage_key: match args {
                 None => Primitive::SkippableNull,
                 Some(key) => {
-                    if is_static_storage_key_available(&resolver_metadata.field_arguments) {
+                    if is_static_storage_key_available(&resolver_metadata.field_arguments)
+                        && is_static_storage_key_available(&resolver_metadata.fragment_arguments)
+                    {
                         Primitive::StorageKey(field_name, key)
                     } else {
                         Primitive::SkippableNull
@@ -3418,8 +3429,14 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
 
     fn build_arguments_from_refs(&mut self, mut sorted_args: Vec<&Argument>) -> Option<AstKey> {
         sorted_args.sort_unstable_by_key(|arg| arg.name.item);
+        self.build_arguments_in_order(sorted_args)
+    }
 
-        let args = sorted_args
+    fn build_arguments_in_order<'b>(
+        &mut self,
+        arguments: impl IntoIterator<Item = &'b Argument>,
+    ) -> Option<AstKey> {
+        let args = arguments
             .into_iter()
             // We are filtering out "null" arguments matching JS behavior
             .filter_map(|arg| self.build_argument(arg.name.item.0, &arg.value.item))

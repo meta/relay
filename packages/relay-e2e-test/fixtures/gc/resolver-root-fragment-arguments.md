@@ -1,10 +1,4 @@
-// expected-to-throw
 # Garbage Collection — Live Resolver With Root Fragment Arguments
-
-This fixture pins a known garbage collection bug: it shows the CURRENT, buggy
-behavior. Its first line marks it as expected to throw, so it passes only
-while the bug makes the app throw. When the bug is fixed, the fixture stops
-throwing and fails. Then remove the first line and update the snapshot.
 
 The profile query reads `User.avatar(size: 64)`, a `@live` resolver. Its root
 fragment takes the `size` argument (as in "Passing Arguments to your
@@ -14,25 +8,22 @@ Relay. While an upload runs, it returns the suspense sentinel, so the profile
 suspends.
 
 The profile query stays mounted, so garbage collection must keep the records
-that it reads. `RelayReferenceMarker` finds a resolver's record with the
-storage key of the resolver field in the operation's normalization AST. For a
-resolver with root fragment arguments, that field has no arguments
-(`args: null`), so the marker looks for `$r:avatar`. The reader stored the
-record at `$r:avatar(size:64)`, so the marker does not keep it. The sequence:
+that it reads. The reader stores the record of a resolver with root fragment
+arguments under the field arguments followed by the root fragment arguments,
+here `$r:avatar(size:64)`. `RelayReferenceMarker` finds the record with the
+storage key of the resolver field in the operation's normalization AST, and
+that field carries the same arguments in the same order. The sequence:
 
 1. The user starts an upload, and the profile suspends on `avatar`.
 2. The user opens and closes the settings page. This releases the settings
-   query, and the collection that follows keeps `alice` but removes
-   `client:alice:$r:avatar(size:64)`. Removing the record unsubscribes it from
-   the upload store.
-3. The upload finishes. React renders the suspended profile again. The profile
-   still holds the ID of the removed record, so Relay throws
-   `Expected to find record for live resolver.` Nothing catches the error, so
-   React unmounts the app.
+   query. The collection that follows removes `settings` and keeps
+   `client:alice:$r:avatar(size:64)`, which stays subscribed to the upload
+   store.
+3. The upload finishes, and the profile shows the uploaded photo.
 
-The last step waits for the uploaded photo, which is what the user sees when
-the bug is fixed. The same steps pass without the collection, and also when
-`size` is a runtime argument of `avatar` instead of a root fragment argument.
+`resolver-root-fragment-local-variable.md` covers a root fragment argument
+that a fragment variable sets, and `resolver-root-fragment-argument-order.md`
+a field argument that sorts after a root fragment argument.
 
 The store keeps no released queries (`gcReleaseBufferSize: 0`), so each
 release starts a collection.
