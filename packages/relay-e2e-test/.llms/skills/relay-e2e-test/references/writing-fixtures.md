@@ -188,8 +188,6 @@ If no uncaught error occurs, the fixture fails. So when the bug is fixed, remove
 
 After the error, React has unmounted the app, so the harness does not report a step that fails after it. Write the steps for the behavior you expect once the bug is fixed (for example, end with a `wait` for the correct result), so the error occurs while they run. Compile errors, type errors, and a step that fails before the error are reported as usual. An error that React throws back into the test inside `act()` (for example, from the first render) also fails the test as usual, and an error that an error boundary catches is not uncaught.
 
-`fixtures/gc/abstract-client-edge.md` is the worked example.
-
 ## Relay docs
 
 To understand how Relay APIs work, consult the Relay docs source files:

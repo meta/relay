@@ -653,13 +653,17 @@ function getActorLinkedRecordID(
   return [link[ACTOR_IDENTIFIER_KEY] as any, link[REF_KEY] as any];
 }
 
-function getResolverLinkedRecordID(record: Record, typeName: string): ?DataID {
+// `typeName` is null for an edge to an abstract type: the resolver value
+// names its concrete type in `__typename`, as `RelayReader` reads it.
+function getResolverLinkedRecordID(record: Record, typeName: ?string): ?DataID {
   let id = getValue(record, RELAY_RESOLVER_VALUE_KEY);
   if (id == null || isSuspenseSentinel(id)) {
     return null;
   }
+  let type: unknown = typeName;
   // TODD: Deprecate client edges that return just id.
   if (typeof id === 'object') {
+    type = type ?? id.__typename;
     id = id.id;
   }
   invariant(
@@ -668,12 +672,14 @@ function getResolverLinkedRecordID(record: Record, typeName: string): ?DataID {
       'was `%s`.',
     JSON.stringify(id),
   );
-  return generateClientObjectClientID(typeName, id);
+  return typeof type === 'string'
+    ? generateClientObjectClientID(type, id)
+    : null;
 }
 
 function getResolverLinkedRecordIDs(
   record: Record,
-  typeName: string,
+  typeName: ?string,
 ): ?Array<?DataID> {
   const resolverValue = getValue(record, RELAY_RESOLVER_VALUE_KEY);
   if (resolverValue == null || isSuspenseSentinel(resolverValue)) {
@@ -689,8 +695,10 @@ function getResolverLinkedRecordIDs(
     if (id == null) {
       return null;
     }
+    let type: unknown = typeName;
     // TODD: Deprecate client edges that return just id.
     if (typeof id === 'object') {
+      type = type ?? id.__typename;
       id = id.id;
     }
     invariant(
@@ -699,7 +707,9 @@ function getResolverLinkedRecordIDs(
         'was `%s`.',
       JSON.stringify(id),
     );
-    return generateClientObjectClientID(typeName, id);
+    return typeof type === 'string'
+      ? generateClientObjectClientID(type, id)
+      : null;
   });
 }
 

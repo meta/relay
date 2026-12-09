@@ -278,10 +278,6 @@ class RelayReferenceMarker {
       }
     } else {
       const concreteType = linkedField.concreteType;
-      if (concreteType == null) {
-        // TODO: Handle retaining abstract client edges to client types.
-        return;
-      }
       if (linkedField.plural) {
         const dataIDs = RelayModernRecord.getResolverLinkedRecordIDs(
           resolverRecord,

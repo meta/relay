@@ -1,10 +1,4 @@
-// expected-to-throw
 # Garbage Collection — Live Resolver Behind an Abstract Client Edge
-
-This fixture pins a known garbage collection bug: it shows the CURRENT, buggy
-behavior. Its first line marks it as expected to throw, so it passes only
-while the bug makes the app throw. When the bug is fixed, the fixture stops
-throwing and fails. Then remove the first line and update the snapshot.
 
 The wizard query reads `Query.currentStep`, a client edge to the client
 interface `WizardStep`, and the `@live` field `MediaStep.photo` behind that
@@ -12,22 +6,19 @@ edge. `photo` reads an upload store outside Relay. While an upload runs, it
 returns the suspense sentinel, so the wizard suspends.
 
 The wizard query stays mounted, so garbage collection must keep the records
-that it reads. But garbage collection does not yet keep the records behind a
-client edge to an abstract client type (see the TODO in
-`RelayReferenceMarker`). The sequence:
+that it reads. The edge's field in the normalization AST has no concrete
+type, so `RelayReferenceMarker` builds the ID of the step from the
+`__typename` in the resolver's value, as the reader does. The sequence:
 
 1. The user starts an upload, and the wizard suspends on `photo`.
 2. The user opens and closes the settings page. This releases the settings
-   query, and the collection that follows keeps `client:root:$r:currentStep`
-   but removes `client:MediaStep:media` and its resolver records. Removing
-   the `photo` record unsubscribes it from the upload store.
-3. The upload finishes. React renders the suspended wizard again. The wizard
-   still holds the ID of the removed `photo` record, so Relay throws
-   `Expected to find record for live resolver.` Nothing catches the error, so
-   React unmounts the app.
+   query. The collection that follows removes `settings` and keeps
+   `client:MediaStep:media` and its resolver records. `photo` stays
+   subscribed to the upload store.
+3. The upload finishes, and the wizard shows the uploaded photo.
 
-The last step waits for the uploaded photo, which is what the user sees when
-the bug is fixed.
+`abstract-client-edge-plural.md` covers a plural client edge to a client
+interface.
 
 The store keeps no released queries (`gcReleaseBufferSize: 0`), so each
 release starts a collection.
