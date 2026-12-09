@@ -367,9 +367,6 @@ trait ResolverIr: Sized {
     fn named_import(&self) -> Option<StringKey>;
     fn source_hash(&self) -> ResolverSourceHash;
     fn semantic_non_null(&self) -> Option<ConstantDirective>;
-    fn cell(&self) -> Option<ConstantDirective> {
-        None
-    }
     fn type_confirmed(&self) -> bool;
     fn property_lookup_name(&self) -> Option<WithLocation<StringKey>>;
     fn return_fragment(&self) -> Option<WithLocation<FragmentDefinitionName>>;
@@ -419,10 +416,6 @@ trait ResolverIr: Sized {
 
         if let Some(semantic_non_null) = self.semantic_non_null() {
             directives.push(semantic_non_null)
-        }
-
-        if let Some(cell) = self.cell() {
-            directives.push(cell)
         }
 
         directives
@@ -932,10 +925,6 @@ impl ResolverIr for TerseRelayResolverIr {
 
     fn semantic_non_null(&self) -> Option<ConstantDirective> {
         self.semantic_non_null.clone()
-    }
-
-    fn cell(&self) -> Option<ConstantDirective> {
-        self.field.directives.named("cell".intern()).cloned()
     }
 
     fn live(&self) -> Option<UnpopulatedIrField> {
