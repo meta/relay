@@ -141,6 +141,7 @@ hook useBlockingPaginationFragment<
   });
 
   const refetchPagination: RefetchFn<TVariables, TKey> = useCallback(
+    // $FlowFixMe[incompatible-type]
     (variables: TVariables, options: void | Options) => {
       disposeFetchNext();
       disposeFetchPrevious();
