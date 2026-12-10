@@ -9,7 +9,7 @@ repository = "https://github.com/facebook/relay"
 license = "MIT"
 
 [dependencies]
-bytes = { version = "1.12.1", features = ["serde"] }
+bytes = { version = "1.12.2", features = ["serde"] }
 http = "1.6.0"
 http-body-util = "0.1.5"
 hyper = { version = "=1.11.0", features = ["client", "http1", "http2"] }

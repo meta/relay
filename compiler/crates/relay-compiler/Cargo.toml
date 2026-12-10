@@ -84,7 +84,7 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full", "test-util", "tracing"] }
 walkdir = "2.3"
 watchman_client = "0.9"
-zstd = { version = "0.14.3", features = ["experimental", "zstdmt"] }
+zstd = { version = "0.14.5", features = ["experimental", "zstdmt"] }
 
 [dev-dependencies]
 fixture-tests = { path = "../fixture-tests" }

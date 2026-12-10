@@ -13,7 +13,7 @@ name = "graphql_ir_diff_test"
 path = "tests/ir_diff_test.rs"
 
 [dependencies]
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 common = { path = "../common" }
 glob = "0.3.4"
 graphql-cli = { path = "../graphql-cli" }
