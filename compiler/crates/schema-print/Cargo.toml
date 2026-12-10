@@ -24,7 +24,7 @@ path = "tests/print_schema_test.rs"
 fnv = "1.0"
 intern = { path = "../intern" }
 itertools = "0.15.0"
-rayon = "1.11.0"
+rayon = "1.12.0"
 schema = { path = "../schema" }
 
 [dev-dependencies]

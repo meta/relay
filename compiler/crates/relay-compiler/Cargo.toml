@@ -59,8 +59,8 @@ md-5 = "0.11.0"
 persist-query = { path = "../persist-query", features = ["exclude-http-diagnostics-tests"] }
 petgraph = { version = "0.8", features = ["serde-1"] }
 program-with-dependencies = { path = "../program-with-dependencies" }
-rayon = "1.11.0"
-regex = "1.13.1"
+rayon = "1.12.0"
+regex = "1.13.2"
 relay-codegen = { path = "../relay-codegen" }
 relay-config = { path = "../relay-config" }
 relay-docblock = { path = "../relay-docblock" }
@@ -95,4 +95,4 @@ tempfile = "3.27.0"
 url = "2.5.8"
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2.186"
+libc = "0.2.191"

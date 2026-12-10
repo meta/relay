@@ -138,7 +138,7 @@ indexmap = { version = "2.14.2", features = ["arbitrary", "rayon", "serde"] }
 intern = { path = "../intern" }
 itertools = "0.15.0"
 parking_lot = { version = "0.13.0", features = ["arc_lock", "send_guard", "serde"] }
-regex = "1.13.1"
+regex = "1.13.2"
 relay-config = { path = "../relay-config" }
 relay-schema = { path = "../relay-schema" }
 rustc-hash = "2.1.3"

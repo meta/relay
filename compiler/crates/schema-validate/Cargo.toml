@@ -22,7 +22,7 @@ common = { path = "../common" }
 fnv = "1.0"
 graphql-cli = { path = "../graphql-cli" }
 intern = { path = "../intern" }
-rayon = "1.11.0"
+rayon = "1.12.0"
 schema = { path = "../schema" }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 thiserror = "2.0.21"
