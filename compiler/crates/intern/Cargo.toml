@@ -23,7 +23,7 @@ smallvec = { version = "1.16.5", features = ["serde", "union"] }
 [dev-dependencies]
 bincode = { version = "2", features = ["serde"] }
 rand = "0.10.3"
-serde_json = { version = "1.0.154", features = ["alloc", "float_roundtrip", "raw_value", "unbounded_depth"] }
+serde_json = { version = "1.0.157", features = ["alloc", "float_roundtrip", "raw_value", "unbounded_depth"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(memory_consistency_assertions)"]}

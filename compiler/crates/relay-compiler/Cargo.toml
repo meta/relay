@@ -76,7 +76,7 @@ schema-validate-lib = { path = "../schema-validate" }
 schemars = { version = "1.2.3", features = ["indexmap2"] }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_bser = "0.4"
-serde_json = { version = "1.0.154", features = ["alloc", "float_roundtrip", "raw_value", "unbounded_depth"] }
+serde_json = { version = "1.0.157", features = ["alloc", "float_roundtrip", "raw_value", "unbounded_depth"] }
 sha1 = "0.11.0"
 sha2 = "0.11.0"
 signedsource = { path = "../signedsource" }
