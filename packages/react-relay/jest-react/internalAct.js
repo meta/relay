@@ -24,19 +24,9 @@
 const enqueueTask = require('./enqueueTask');
 const Scheduler = require('scheduler/unstable_mock');
 
-// The subset of a Promise that React APIs rely on. This resolves a value.
-// This doesn't require a return value neither from the handler nor the
-// then function.
-interface Thenable<out R> {
-  then<U>(
-    onFulfill: (value: R) => void | Thenable<U> | U,
-    onReject: (error: unknown) => void | Thenable<U> | U,
-  ): void | Thenable<U>;
-}
-
 let actingUpdatesScopeDepth = 0;
 
-function act<T>(scope: () => Thenable<T> | T): Thenable<T> {
+function act(scope) {
   if (Scheduler.unstable_flushAllWithoutAsserting === undefined) {
     throw Error(
       'This version of `act` requires a special mock build of Scheduler.',
@@ -86,7 +76,7 @@ function act<T>(scope: () => Thenable<T> | T): Thenable<T> {
       result !== null &&
       typeof result.then === 'function'
     ) {
-      const thenableResult: Thenable<T> = (result: any);
+      const thenableResult = result;
       return {
         then(resolve, reject) {
           thenableResult.then(
@@ -110,7 +100,7 @@ function act<T>(scope: () => Thenable<T> | T): Thenable<T> {
         },
       };
     } else {
-      const returnValue: T = (result: any);
+      const returnValue = result;
       try {
         // TODO: Let's not support non-async scopes at all in our tests. Need to
         // migrate existing tests.

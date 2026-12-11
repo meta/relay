@@ -15,7 +15,7 @@
 let didWarnAboutMessageChannel = false;
 let enqueueTaskImpl = null;
 
-function enqueueTask(task: () => void) {
+function enqueueTask(task) {
   if (enqueueTaskImpl === null) {
     try {
       // read require off the module object to get around the bundlers.
@@ -29,7 +29,7 @@ function enqueueTask(task: () => void) {
       // we're in a browser
       // we can't use regular timers because they may still be faked
       // so we try MessageChannel+postMessage instead
-      enqueueTaskImpl = function (callback: () => void) {
+      enqueueTaskImpl = function (callback) {
         if (__DEV__) {
           if (didWarnAboutMessageChannel === false) {
             didWarnAboutMessageChannel = true;
