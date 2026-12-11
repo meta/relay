@@ -3704,26 +3704,26 @@ flow-bin@^0.346.0:
   resolved "https://registry.yarnpkg.com/flow-bin/-/flow-bin-0.346.0.tgz#d824a96791f4e0e897e080c21ef073265bd66398"
   integrity sha512-mywlFpKg7/piahf0TS8vWZPDNNMbVY7ZXMIuicqJ0lTiD+jJgib1dFZ1Ka2ULd58lCHXSmWtCmrfAtLeg+TJzA==
 
-flow-eslint@0.340.0:
-  version "0.340.0"
-  resolved "https://registry.yarnpkg.com/flow-eslint/-/flow-eslint-0.340.0.tgz#dbca65729dd9d671ae06ff935b6a0897f22f8d9f"
-  integrity sha512-Ms9ViJJtdv5dMH3M4i6jD3j+YTg0DyNN8rzLQrBKHLcsxH0zFbv4uajpJK9SgLmw2RKaBuuwRXKdDgfsfanWKQ==
+flow-eslint@0.346.0:
+  version "0.346.0"
+  resolved "https://registry.yarnpkg.com/flow-eslint/-/flow-eslint-0.346.0.tgz#9982c1c7021b9b92f3b779ff7de58cff1de3c352"
+  integrity sha512-aN+32v1U9cogMZMiMRvMEAUzTb6YVhNU4/QXPf4nJ4SIbQF7lxXQXksd8R9K/hhfyI82ScMrl50jvp/UQ7vhPQ==
   dependencies:
     esrecurse "^4.3.0"
-    flow-estree "0.340.0"
-    flow-parser "0.340.0"
+    flow-estree "0.346.0"
+    flow-parser "0.346.0"
 
-flow-estree@0.340.0:
-  version "0.340.0"
-  resolved "https://registry.yarnpkg.com/flow-estree/-/flow-estree-0.340.0.tgz#e86e368f5f33f4f5cc8871a18d3f79122569ebc2"
-  integrity sha512-LpYdzPWHsfDAc5nNmVrUPLo8UedFkJqogIxNyVO19tG7qBhvNwjs+Oo4TfWB+2Qa4arFevu3vdbxR5tfWps53g==
+flow-estree@0.346.0:
+  version "0.346.0"
+  resolved "https://registry.yarnpkg.com/flow-estree/-/flow-estree-0.346.0.tgz#5c3c3f67cb5e6163fe8a48d91104cb9fd814d433"
+  integrity sha512-N8JA91oKiEYz73t+kHtDHMYvHjHJXQDrl6PEItAmc1ejujzEGiWSV8KE4QDFt/HVp6aehCdngR7Ctmx5OhKp6g==
 
-flow-parser@0.340.0:
-  version "0.340.0"
-  resolved "https://registry.yarnpkg.com/flow-parser/-/flow-parser-0.340.0.tgz#7e1790634772a462612cc3d3347e2979ca4261af"
-  integrity sha512-zB1DgZcBVes/hHj/upWKLhukHAIkj+6g2o0yVnxCxS1Wyi/YLX513w8XpFLJ7/LUrbSE7CIHJAEZ94smHujt9Q==
+flow-parser@0.346.0:
+  version "0.346.0"
+  resolved "https://registry.yarnpkg.com/flow-parser/-/flow-parser-0.346.0.tgz#ea306b0351384afddaf5995b5b5c3207cd46922c"
+  integrity sha512-rKC1hda4ovqMg0Fcw8eEd3W69eZVnZdOMeJooJekxgiC8Bf7S99nkESzaLXjLk8sjDnIRWTdVqZ0dGVnlC9+UA==
   dependencies:
-    flow-estree "0.340.0"
+    flow-estree "0.346.0"
 
 flush-write-stream@^1.0.2:
   version "1.1.1"
