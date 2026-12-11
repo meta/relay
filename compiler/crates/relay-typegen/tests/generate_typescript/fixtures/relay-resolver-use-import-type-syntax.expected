@@ -1,0 +1,37 @@
+==================================== INPUT ====================================
+# typegen_config.use_import_type_syntax = true
+
+fragment ResolverImportTypeSyntax on User {
+  displayName
+  greeting(name: "Relay")
+}
+
+%extensions%
+
+extend type User {
+  displayName: String @relay_resolver(import_path: "displayName", import_name: "displayName")
+  greeting(name: String!): String @relay_resolver(import_path: "greeting")
+}
+==================================== OUTPUT ===================================
+import type { FragmentRefs } from "relay-runtime";
+import type { displayName as userDisplayNameResolverType } from "displayName";
+// Type assertion validating that `userDisplayNameResolverType` resolver is correctly implemented.
+// A type error here indicates that the type signature of the resolver module is incorrect.
+declare function userDisplayNameResolverType$check<$Resolver extends () => unknown | null | undefined = typeof userDisplayNameResolverType>(): $Resolver;
+import type userGreetingResolverType from "greeting";
+// Type assertion validating that `userGreetingResolverType` resolver is correctly implemented.
+// A type error here indicates that the type signature of the resolver module is incorrect.
+declare function userGreetingResolverType$check<$Resolver extends (
+  args: {
+    name: string;
+  },
+) => unknown | null | undefined = typeof userGreetingResolverType>(): $Resolver;
+export type ResolverImportTypeSyntax$data = {
+  readonly displayName: ReturnType<typeof userDisplayNameResolverType> | null | undefined;
+  readonly greeting: ReturnType<typeof userGreetingResolverType> | null | undefined;
+  readonly " $fragmentType": "ResolverImportTypeSyntax";
+};
+export type ResolverImportTypeSyntax$key = {
+  readonly " $data"?: ResolverImportTypeSyntax$data;
+  readonly " $fragmentSpreads": FragmentRefs<"ResolverImportTypeSyntax">;
+};

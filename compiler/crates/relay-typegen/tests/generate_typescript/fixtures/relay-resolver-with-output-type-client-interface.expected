@@ -65,12 +65,12 @@ export type User__pop_star_name$normalization = {
 -------------------------------------------------------------------------------
 import type { User__pop_star_name$normalization } from "User__pop_star_name$normalization.graphql";
 import type { FragmentRefs } from "relay-runtime";
-import userPopStarNameResolverType from "PopStarNameResolver";
+import type userPopStarNameResolverType from "PopStarNameResolver";
 // Type assertion validating that `userPopStarNameResolverType` resolver is correctly implemented.
 // A type error here indicates that the type signature of the resolver module is incorrect.
-(userPopStarNameResolverType satisfies (
+declare function userPopStarNameResolverType$check<$Resolver extends (
   rootKey: PopStarNameResolverFragment_name$key,
-) => User__pop_star_name$normalization | null | undefined);
+) => User__pop_star_name$normalization | null | undefined = typeof userPopStarNameResolverType>(): $Resolver;
 export type Foo_user$data = {
   readonly poppy: {
     readonly name: string | null | undefined;
