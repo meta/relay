@@ -627,9 +627,9 @@ dependencies = [
 
 [[package]]
 name = "flatbuffers"
-version = "25.12.19"
+version = "26.12.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35f6839d7b3b98adde531effaf34f0c2badc6f4735d26fe74709d8e513a96ef3"
+checksum = "2b0b29c95a6f9bbe80ede8bc6954f7d58185a9efa2b6de5d37f5fc4234c52a60"
 dependencies = [
  "bitflags 2.13.2",
  "rustc_version",

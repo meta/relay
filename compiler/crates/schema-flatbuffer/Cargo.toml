@@ -9,4 +9,4 @@ repository = "https://github.com/facebook/relay"
 license = "MIT"
 
 [dependencies]
-flatbuffers = "25.12.19"
+flatbuffers = "26.12.11"
