@@ -7,7 +7,6 @@
 
 'use strict';
 
-import type {CodeBlock} from './parseMarkdown';
 
 import {resolveRelayPackage} from '../repoRoot';
 import {cp, mkdir, mkdtemp, readFile, symlink, writeFile} from 'fs/promises';
@@ -30,8 +29,8 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
  * first. tsc prefers the more specific pattern, so the bare `*` entry only
  * catches paths that are already flat.
  */
-function relayPackagePaths(): {[key: string]: Array<string>} {
-  const paths: {[key: string]: Array<string>} = {};
+function relayPackagePaths() {
+  const paths = {};
   for (const name of ['relay-runtime', 'react-relay']) {
     const root = resolveRelayPackage(name);
     paths[name] = [path.join(root, 'index.d.ts')];
@@ -45,13 +44,9 @@ function relayPackagePaths(): {[key: string]: Array<string>} {
 }
 
 export async function setupTempDir(
-  codeBlocks: Array<CodeBlock>,
-  options: {
-    // Overrides `relayRsc.mode` in relay.config.json, so a Server Component
-    // fixture compiles for each RSC host it runs under.
-    relayRscMode?: ?string,
-  } = {},
-): Promise<string> {
+  codeBlocks,
+  options = {},
+) {
   const tempDir = await mkdtemp(path.join(tmpdir(), 'relay-e2e-'));
 
   // Create template/ subdirectory

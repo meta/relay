@@ -10,26 +10,8 @@
 import {act, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-type Step = {
-  action: 'click' | 'type' | 'wait',
-  role?: string,
-  name: string,
-  value?: string,
-};
 
 /** What a Server Component fixture's session provides (src/rsc/rscClient.js). */
-export type RscSteps = {
-  countFlightRows: () => Promise<{rows: number, outlined: number}>,
-  countRequests: (request: string) => number,
-  evaluate: (expression: string) => Promise<void>,
-  back: () => void,
-  navigate: (search: string) => void,
-  readWire: () => Promise<string>,
-  releaseGate: (name: string) => Promise<void>,
-  settleRefresh: () => Promise<void>,
-  waitForHydration: () => Promise<void>,
-  waitForServerLog: (text: string) => Promise<void>,
-};
 
 const USAGE = `Expected step syntax:
   click "Name"             — click element with text "Name"
@@ -60,8 +42,8 @@ const USAGE = `Expected step syntax:
   role = button | link | textbox | checkbox | etc. (any ARIA role)
   "Name" = accessible name or visible text (must be quoted)`;
 
-function tokenize(line: string): Array<string> {
-  const tokens: Array<string> = [];
+function tokenize(line) {
+  const tokens = [];
   const tokenRegex = /("(?:[^"\\]|\\.)*"|\S+)/g;
   let match;
   while ((match = tokenRegex.exec(line)) !== null) {
@@ -71,10 +53,10 @@ function tokenize(line: string): Array<string> {
 }
 
 function expectQuoted(
-  token: string | void,
-  label: string,
-  line: string,
-): string {
+  token,
+  label,
+  line,
+) {
   if (token == null) {
     throw new Error(`Missing ${label} in step: ${line}\n\n${USAGE}`);
   }
@@ -95,7 +77,7 @@ function expectQuoted(
  *   type "Name" "value"       -> getByText("Name") + type
  *   type role "Name" "value"  -> getByRole("role", { name: "Name" }) + type
  */
-function parseStep(line: string): Step {
+function parseStep(line) {
   const tokens = tokenize(line);
 
   if (tokens.length === 0) {
@@ -180,7 +162,7 @@ function parseStep(line: string): Step {
   return {action, role, name, value};
 }
 
-function expectCount(token: string | void, line: string): number {
+function expectCount(token, line) {
   if (token == null || !/^\d+$/.test(token)) {
     throw new Error(`Expected a count in step: ${line}\n\n${USAGE}`);
   }
@@ -202,7 +184,7 @@ const RSC_ACTIONS = [
 ];
 
 /** Runs `line` if it is a Server Component step; returns whether it was. */
-async function runRscStep(line: string, rsc: ?RscSteps): Promise<boolean> {
+async function runRscStep(line, rsc) {
   const [action, argument, count, ...extra] = tokenize(line);
   if (!RSC_ACTIONS.includes(action)) {
     return false;
@@ -307,7 +289,7 @@ async function runRscStep(line: string, rsc: ?RscSteps): Promise<boolean> {
   return true;
 }
 
-function getElement(step: Step): HTMLElement {
+function getElement(step) {
   if (step.role) {
     return screen.getByRole(step.role, {name: step.name});
   }
@@ -315,9 +297,9 @@ function getElement(step: Step): HTMLElement {
 }
 
 export async function runInteractions(
-  steps: Array<string>,
-  rsc?: ?RscSteps,
-): Promise<void> {
+  steps,
+  rsc,
+) {
   const user = userEvent.setup();
   for (const line of steps) {
     // Other fixtures run their steps exactly as before, with no extra await.

@@ -7,22 +7,12 @@
 
 'use strict';
 
-export type CodeBlock = {
-  filename: string,
-  content: string,
-};
 
-export type ParsedFixture = {
-  codeBlocks: Array<CodeBlock>,
-  // The RSC hosts a Server Component fixture runs under, from a `hosts` block.
-  hosts: Array<string>,
-  steps: Array<string>,
-};
 
 /**
  * The trimmed, non-empty lines of the fixture's one ```<info> block, if any.
  */
-function parseLines(markdown: string, info: string): Array<string> {
+function parseLines(markdown, info) {
   const matches = [
     ...markdown.matchAll(new RegExp('^```' + info + '\\s*\\n([\\s\\S]*?)^```$', 'gm')),
   ];
@@ -41,8 +31,8 @@ function parseLines(markdown: string, info: string): Array<string> {
  * Extracts code fences with `title="filename"`, and the `steps` and `hosts`
  * blocks, from markdown.
  */
-export function parseMarkdown(markdown: string): ParsedFixture {
-  const codeBlocks: Array<CodeBlock> = [];
+export function parseMarkdown(markdown) {
+  const codeBlocks = [];
   const fileRegex = /^```\w+\s+title="([^"]+)"\s*\n([\s\S]*?)^```$/gm;
   let match;
   while ((match = fileRegex.exec(markdown)) !== null) {

@@ -27,7 +27,7 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
  * repo, so under CI it is an error rather than a silent downgrade: a run that
  * quietly tests last release's compiler is worse than no run at all.
  */
-function getRelayCompilerBinary(): string {
+function getRelayCompilerBinary() {
   if (process.env.RELAY_COMPILER_BINARY) {
     return process.env.RELAY_COMPILER_BINARY;
   }
@@ -76,15 +76,10 @@ function getRelayCompilerBinary(): string {
 }
 
 function runAllowingFailure(
-  command: string,
-  args: Array<string>,
-  options?: {env?: {[key: string]: string}, cwd?: string},
-): Promise<{
-  code: number | null,
-  signal: string | null,
-  stdout: string,
-  stderr: string,
-}> {
+  command,
+  args,
+  options,
+) {
   return new Promise(resolve => {
     const proc = execFile(command, args, {
       env: {...process.env, ...options?.env},
@@ -108,10 +103,10 @@ function runAllowingFailure(
 }
 
 async function run(
-  command: string,
-  args: Array<string>,
-  options?: {env?: {[key: string]: string}, cwd?: string},
-): Promise<string> {
+  command,
+  args,
+  options,
+) {
   const {code, signal, stdout, stderr} = await runAllowingFailure(
     command,
     args,
@@ -143,12 +138,12 @@ async function run(
  * agree. Internally the packages sit at `oss/<name>`, on GitHub at
  * `packages/<name>`, and these snapshots are shared between the two.
  */
-const PATH_PLACEHOLDERS: Array<[string, string]> = [
+const PATH_PLACEHOLDERS = [
   'relay-runtime',
   'react-relay',
 ].map(name => [resolveRelayPackage(name), `<${name}>`]);
 
-function scrubAbsolutePaths(line: string, tempDir: string): string {
+function scrubAbsolutePaths(line, tempDir) {
   let scrubbed = line.split(tempDir + '/').join('');
   for (const [absolute, placeholder] of PATH_PLACEHOLDERS) {
     scrubbed = scrubbed.split(absolute).join(placeholder);
@@ -169,7 +164,7 @@ function scrubAbsolutePaths(line: string, tempDir: string): string {
  * snapshot, which keeps a type bug visible and reviewable without blocking a
  * fixture that exists to characterise one.
  */
-async function typecheck(tempDir: string): Promise<Array<string>> {
+async function typecheck(tempDir) {
   const tscBin = path.join(PROJECT_ROOT, 'node_modules', '.bin', 'tsc');
 
   // `--pretty false` gives one diagnostic per line with no colour codes; both
@@ -206,7 +201,7 @@ async function typecheck(tempDir: string): Promise<Array<string>> {
   return output.split('\n').map(line => scrubAbsolutePaths(line, tempDir));
 }
 
-export async function runFixture(tempDir: string): Promise<Array<string>> {
+export async function runFixture(tempDir) {
   const tsconfigPath = path.join(tempDir, 'tsconfig.json');
   const relayConfigPath = path.join(tempDir, 'template', 'relay.config.json');
   const gratsBin = path.join(PROJECT_ROOT, 'node_modules', '.bin', 'grats');

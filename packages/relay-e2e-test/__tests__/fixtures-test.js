@@ -24,9 +24,9 @@ const fixtureFiles = readdirSync(fixturesDir, {recursive: true})
   .filter(f => f.endsWith('.md') && !f.endsWith('.snap.md'));
 
 function formatConsoleArgs(
-  args: Array<mixed>,
-  serverComponents: boolean = false,
-): string {
+  args,
+  serverComponents = false,
+) {
   if (args.length === 0) {return '';}
   const first = args[0];
   if (typeof first === 'string' && args.length > 1) {
@@ -53,9 +53,9 @@ function formatConsoleArgs(
  * host's `relayRsc.mode`; without one it runs once, under its config's mode.
  */
 function getRscHosts(
-  codeBlocks: Array<{filename: string, content: string}>,
-  hosts: Array<string>,
-): Array<?string> {
+  codeBlocks,
+  hosts,
+) {
   if (!codeBlocks.some(block => block.filename === 'Page.tsx')) {
     return [null];
   }
@@ -71,14 +71,14 @@ function getRscHosts(
 // Every host must render a fixture exactly as its first host did, whatever
 // the snapshot update mode: under `-u`, hosts that disagree would otherwise
 // each rewrite the one snapshot, and the last would win.
-const firstHostOutputs: Map<string, string> = new Map();
+const firstHostOutputs = new Map();
 
 // One test per fixture, as before; a Server Component fixture with a `hosts`
 // block gets one per host. The hosts are found when tests are collected; a
 // fixture that cannot be parsed then gets one test, which reports the error.
-function getRuns(file: string) {
+function getRuns(file) {
   const name = file.slice(0, -'.md'.length);
-  let rscHosts: Array<?string> = [null];
+  let rscHosts = [null];
   try {
     const {codeBlocks, hosts} = parseMarkdown(
       readFileSync(path.join(fixturesDir, file), 'utf-8'),
@@ -107,8 +107,8 @@ for (const run of fixtureFiles.flatMap(getRuns)) {
     // listens and snapshots the error instead.
     const expectsRuntimeError =
       markdown.split('\n', 1)[0].trim() === '// expected-to-throw';
-    const runtimeErrors: Array<string> = [];
-    const onRuntimeError = (event: ErrorEvent) => {
+    const runtimeErrors = [];
+    const onRuntimeError = (event) => {
       event.preventDefault();
       runtimeErrors.push(String(event.error ?? event.message));
     };
@@ -117,20 +117,20 @@ for (const run of fixtureFiles.flatMap(getRuns)) {
       relayRscMode: hosts.length > 0 ? rscHost : null,
     });
 
-    const logs: Array<string> = [];
+    const logs = [];
     const logSpy = jest
       .spyOn(console, 'log')
-      .mockImplementation((...args: Array<mixed>) => {
+      .mockImplementation((...args) => {
         logs.push(formatConsoleArgs(args, rscHost != null));
       });
     const warnSpy = jest
       .spyOn(console, 'warn')
-      .mockImplementation((...args: Array<mixed>) => {
+      .mockImplementation((...args) => {
         logs.push(`warn: ${formatConsoleArgs(args, rscHost != null)}`);
       });
     const errorSpy = jest
       .spyOn(console, 'error')
-      .mockImplementation((...args: Array<mixed>) => {
+      .mockImplementation((...args) => {
         logs.push(`error: ${formatConsoleArgs(args, rscHost != null)}`);
       });
     if (expectsRuntimeError) {
@@ -187,7 +187,7 @@ for (const run of fixtureFiles.flatMap(getRuns)) {
       }
 
       // Build snapshot string
-      const sections: Array<string> = [];
+      const sections = [];
 
       // First, because it reflects the compile step that precedes the render.
       // Omitted entirely when clean, so a fixture that typechecks keeps a
@@ -233,7 +233,7 @@ for (const run of fixtureFiles.flatMap(getRuns)) {
       }
 
       // File-based snapshot comparison
-      let expected: string | null = null;
+      let expected = null;
       try {
         expected = readFileSync(snapPath, 'utf-8');
       } catch {
