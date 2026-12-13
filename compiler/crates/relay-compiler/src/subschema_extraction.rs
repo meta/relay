@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common::ConsoleLogger;
+use common::DirectiveName;
 use graphql_ir::FragmentDefinition;
 use graphql_ir::FragmentSpread;
 use graphql_ir::InlineFragment;
@@ -188,6 +189,51 @@ pub async fn compile_and_extract_subschema(
     })
 }
 
+/// The collector records a directive definition with only the arguments an
+/// operation passes, so a directive that a used schema definition applies, as in
+/// `type User @fb_owner(oncall: "x")`, prints with none. That SDL is invalid, and
+/// the first operation that passes the argument fails until the next extraction.
+/// An argument's own directives can add new definitions, so this repeats until
+/// none appears.
+fn complete_directive_arguments(
+    used_schema: &mut SchemaSet,
+    schema: &SDLSchema,
+    options: &UsedSchemaCollectionOptions,
+) {
+    let mut completed: HashSet<StringKey> = HashSet::new();
+    loop {
+        let pending: Vec<StringKey> = used_schema
+            .directives
+            .keys()
+            .copied()
+            .filter(|name| !completed.contains(name))
+            .collect();
+        if pending.is_empty() {
+            return;
+        }
+        for name in pending {
+            completed.insert(name);
+            if let Some(directive) = schema.get_directive(DirectiveName(name)) {
+                for argument in directive.arguments.iter() {
+                    used_schema.touch_directive_argument(
+                        schema,
+                        directive,
+                        argument.name.item.0,
+                        options,
+                    );
+                    // `touch_variable_type` panics on a composite type. A
+                    // schema that gives a directive argument one is invalid,
+                    // and the compile that follows reports it.
+                    let argument_type = argument.type_.inner();
+                    if argument_type.is_input_type() {
+                        used_schema.touch_variable_type(schema, &argument_type, options);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Extract the used subschema from compiled programs.
 ///
 /// This takes the compiled programs and extracts only the schema types
@@ -256,6 +302,11 @@ pub(crate) fn extract_subschema(
     }
 
     hydrate_output_types(
+        &mut used_schema,
+        &programs.source.schema,
+        &operation_options,
+    );
+    complete_directive_arguments(
         &mut used_schema,
         &programs.source.schema,
         &operation_options,

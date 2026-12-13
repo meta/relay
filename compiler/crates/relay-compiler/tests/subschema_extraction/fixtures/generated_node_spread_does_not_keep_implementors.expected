@@ -53,9 +53,9 @@ type SecondEntity implements Entity & Node @fetchable(field_name: "id") @strong(
   url: String
 }
 ==================================== OUTPUT ===================================
-directive @fetchable on OBJECT
+directive @fetchable(field_name: String!) on OBJECT
 
-directive @strong on OBJECT
+directive @strong(field_name: String!) on OBJECT
 
 type FirstEntity implements Entity & Node @fetchable(field_name: "id") @strong(field_name: "id") {
   id: ID

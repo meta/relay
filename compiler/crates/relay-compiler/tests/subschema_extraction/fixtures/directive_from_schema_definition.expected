@@ -1,0 +1,70 @@
+==================================== INPUT ====================================
+# validate-extracted-schema
+//- src/UserQuery.js
+graphql`
+  query UserQuery {
+    me {
+      name
+    }
+  }
+`;
+
+//- relay.config.json
+{
+   "language": "typescript",
+   "schema": "./schema.graphql",
+   "src": "./src"
+}
+
+//- schema.graphql
+type Query { _: ID }
+
+//- full_schema.graphql
+directive @owner(
+  oncall: String!
+  team: String @tag(label: "org")
+  level: Level
+  scope: Scope
+) on OBJECT | QUERY
+
+directive @tag(label: String, note: String) on ARGUMENT_DEFINITION
+
+enum Level {
+  LOW
+  HIGH
+}
+
+input Scope {
+  region: String
+  tier: Level
+}
+
+type Query {
+  me: User
+}
+
+type User @owner(oncall: "people") {
+  name: String
+}
+==================================== OUTPUT ===================================
+directive @owner(level: Level, oncall: String!, scope: Scope, team: String @tag(label: "org")) on QUERY | OBJECT
+
+directive @tag(label: String, note: String) on ARGUMENT_DEFINITION
+
+enum Level {
+  HIGH
+  LOW
+}
+
+input Scope {
+  region: String
+  tier: Level
+}
+
+type Query {
+  me: User
+}
+
+type User @owner(oncall: "people") {
+  name: String
+}
