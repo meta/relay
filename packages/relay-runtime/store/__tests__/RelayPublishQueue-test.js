@@ -10,13 +10,6 @@
 
 'use strict';
 
-import type {PayloadData, PayloadError} from '../network/RelayNetworkTypes';
-import type {NormalizationOptions} from './RelayResponseNormalizer';
-import type {
-  NormalizationSelector,
-  RelayResponsePayload,
-} from './RelayStoreTypes';
-
 const {graphql} = require('../../query/GraphQLTag');
 const getRelayHandleKey = require('../../util/getRelayHandleKey');
 const RelayFeatureFlags = require('../../util/RelayFeatureFlags');
@@ -1800,7 +1793,7 @@ describe('RelayPublishQueue', () => {
     // Uppercases the name in place, so a rebase is observable: applied against
     // 'mark' it yields 'MARK', against the payload's 'zuck' it yields 'ZUCK'.
     const uppercaseName = {
-      storeUpdater: (storeProxy: $FlowFixMe) => {
+      storeUpdater: storeProxy => {
         const zuck = storeProxy.get('4');
         zuck.setValue(zuck.getValue('name').toUpperCase(), 'name');
       },
@@ -1820,7 +1813,7 @@ describe('RelayPublishQueue', () => {
         publishWithDeferredNotify,
       };
       const NameHandler = {
-        update(storeProxy: $FlowFixMe, payload: $FlowFixMe) {
+        update(storeProxy, payload) {
           const record = storeProxy.get(payload.dataID);
           const name = record.getValue(payload.fieldKey);
           record.setValue(name.toUpperCase(), payload.handleKey);
@@ -2139,7 +2132,7 @@ describe('RelayPublishQueue', () => {
       const executed = createOperationDescriptor(NameQuery, {});
       const published = createOperationDescriptor(NameQuery, {});
 
-      let inner: ?() => void = null;
+      let inner = null;
       const flush = queue.runWithDeferredNotify(() => {
         // What an executor commits and runs inside the scope.
         queue.commitPayload(executed, namePayload());
@@ -2421,12 +2414,7 @@ describe('RelayPublishQueue', () => {
   });
 });
 
-function normalizeRelayPayload(
-  selector: NormalizationSelector,
-  payload: PayloadData,
-  errors: ?Array<PayloadError>,
-  options: NormalizationOptions,
-): RelayResponsePayload {
+function normalizeRelayPayload(selector, payload, errors, options) {
   const source = RelayRecordSource.create();
   source.set(
     selector.dataID,

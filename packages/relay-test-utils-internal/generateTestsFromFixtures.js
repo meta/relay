@@ -38,10 +38,7 @@ expect.addSnapshotSerializer({
  * The fixture should have '# expected-to-throw' on its first line
  * if it is expected to fail
  */
-function generateTestsFromFixtures(
-  fixturesPath: string,
-  operation: (input: string) => Promise<string>,
-): void {
+function generateTestsFromFixtures(fixturesPath, operation) {
   let fixtures = fs.readdirSync(fixturesPath);
 
   test(`has fixtures in ${fixturesPath}`, () => {
