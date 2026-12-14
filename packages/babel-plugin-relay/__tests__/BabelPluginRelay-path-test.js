@@ -11,7 +11,7 @@
 'use strict';
 
 describe('`development` option', () => {
-  async function transformOnPlatform(platform: string) {
+  async function transformOnPlatform(platform) {
     jest.resetModules();
 
     Object.defineProperty(process, 'platform', {

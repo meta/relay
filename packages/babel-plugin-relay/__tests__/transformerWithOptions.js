@@ -17,10 +17,10 @@ const checkDuplicatedNodes =
 const prettier = require('prettier');
 
 function transformerWithOptions(
-  options: RelayPluginOptions,
-  environment: 'development' | 'production' = 'production',
-  filename?: string = '',
-): (v: string) => Promise<string> {
+  options,
+  environment = 'production',
+  filename = '',
+) {
   return (text, providedFileName) => {
     const previousEnv = process.env.BABEL_ENV;
     try {
