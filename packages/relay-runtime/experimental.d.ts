@@ -7,6 +7,8 @@
 
 import { DataID } from './util/RelayRuntimeTypes';
 
+export { createGCReadAuditor } from './store/createGCReadAuditor_EXPERIMENTAL';
+export type { GCReadAuditorCollection, GCReadAuditorCounts, GCReadFinding } from './store/createGCReadAuditor_EXPERIMENTAL';
 export { resolverDataInjector } from './store/live-resolvers/resolverDataInjector';
 export { observeFragment } from './store/observeFragmentExperimental';
 export { observeQuery } from './store/observeQueryExperimental';

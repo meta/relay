@@ -33,6 +33,7 @@ import type {
 } from '../util/ReaderNode';
 import type {ConcreteRequest} from '../util/RelayConcreteNode';
 import type {DataID, Variables} from '../util/RelayRuntimeTypes';
+import type {GCObserver} from './RelayModernStore';
 import type {
   ClientEdgeTraversalInfo,
   DataIDSet,
@@ -89,6 +90,8 @@ function read(
   log: ?LogFunction,
   resolverCache?: ResolverCache,
   resolverContext?: ResolverContext,
+  onRead?: ?GCObserver['onRead'],
+  readKind: 'lookup' | 'subscription' = 'lookup',
 ): Snapshot {
   if (RelayFeatureFlags.ENABLE_PERF_READER) {
     return readPerf(
@@ -97,6 +100,8 @@ function read(
       log,
       resolverCache,
       resolverContext,
+      onRead,
+      readKind,
     );
   }
   const reader = new RelayReader(
@@ -105,6 +110,8 @@ function read(
     log,
     resolverCache ?? new NoopResolverCache(),
     resolverContext,
+    onRead,
+    readKind,
   );
   return reader.read();
 }
@@ -139,6 +146,8 @@ class RelayReader {
   // fragments detection, so it is not passed in from all callsites. If we decide to
   // extend the logging, this needs to be updated.
   _log: ?LogFunction;
+  _onRead: ?GCObserver['onRead'];
+  _readKind: 'lookup' | 'subscription';
 
   constructor(
     recordSource: RecordSource,
@@ -146,6 +155,8 @@ class RelayReader {
     log: ?LogFunction,
     resolverCache: ResolverCache,
     resolverContext: ?ResolverContext,
+    onRead?: ?GCObserver['onRead'],
+    readKind: 'lookup' | 'subscription' = 'lookup',
   ) {
     this._parentClientEdge = selector.parentClientEdge;
     this._missingClientEdges = [];
@@ -169,6 +180,8 @@ class RelayReader {
     this._updatedDataIDs = new Set();
     this._resolverContext = resolverContext;
     this._log = log;
+    this._onRead = onRead;
+    this._readKind = readKind;
   }
 
   read(): Snapshot {
@@ -233,7 +246,7 @@ class RelayReader {
       });
     }
 
-    return {
+    const snapshot: Snapshot = {
       data,
       fieldErrors: this._fieldErrors,
       isMissingData: this._isMissingData && isDataExpectedToBePresent,
@@ -244,6 +257,8 @@ class RelayReader {
       seenRecords: this._seenRecords,
       selector: this._selector,
     };
+    this._onRead?.(snapshot, this._readKind, this._recordSource);
+    return snapshot;
   }
 
   _maybeAddFieldErrors(record: Record, storageKey: string): void {
@@ -864,6 +879,8 @@ class RelayReader {
         null,
         this._resolverCache,
         undefined,
+        this._onRead,
+        this._readKind,
       );
 
       return {
@@ -2060,6 +2077,8 @@ class RelayReaderOptimized {
   // fragments detection, so it is not passed in from all callsites. If we decide to
   // extend the logging, this needs to be updated.
   _log: ?LogFunction;
+  _onRead: ?GCObserver['onRead'];
+  _readKind: 'lookup' | 'subscription';
 
   constructor(
     recordSource: RecordSource,
@@ -2067,6 +2086,8 @@ class RelayReaderOptimized {
     log: ?LogFunction,
     resolverCache: ResolverCache,
     resolverContext: ?ResolverContext,
+    onRead?: ?GCObserver['onRead'],
+    readKind: 'lookup' | 'subscription' = 'lookup',
   ) {
     this._parentClientEdge = selector.parentClientEdge;
     this._missingClientEdges = null;
@@ -2090,6 +2111,8 @@ class RelayReaderOptimized {
     this._updatedDataIDs = null;
     this._resolverContext = resolverContext;
     this._log = log;
+    this._onRead = onRead;
+    this._readKind = readKind;
   }
 
   read(): Snapshot {
@@ -2155,7 +2178,7 @@ class RelayReaderOptimized {
       });
     }
 
-    return {
+    const snapshot: Snapshot = {
       data,
       fieldErrors: this._fieldErrors,
       isMissingData: this._isMissingData && isDataExpectedToBePresent,
@@ -2168,6 +2191,8 @@ class RelayReaderOptimized {
       seenRecords: this._seenRecords,
       selector: this._selector,
     };
+    this._onRead?.(snapshot, this._readKind, this._recordSource);
+    return snapshot;
   }
 
   _maybeAddFieldErrors(record: Record, storageKey: string): void {
@@ -2796,6 +2821,8 @@ class RelayReaderOptimized {
         null,
         this._resolverCache,
         undefined,
+        this._onRead,
+        this._readKind,
       );
 
       return {
@@ -3914,6 +3941,8 @@ function readPerf(
   log: ?LogFunction,
   resolverCache?: ResolverCache,
   resolverContext?: ResolverContext,
+  onRead?: ?GCObserver['onRead'],
+  readKind: 'lookup' | 'subscription' = 'lookup',
 ): Snapshot {
   const reader = new RelayReaderOptimized(
     recordSource,
@@ -3921,6 +3950,8 @@ function readPerf(
     log,
     resolverCache ?? new NoopResolverCache(),
     resolverContext,
+    onRead,
+    readKind,
   );
   return reader.read();
 }

@@ -11,9 +11,15 @@
 
 'use strict';
 
+export type {
+  GCReadAuditorCollection,
+  GCReadAuditorCounts,
+  GCReadFinding,
+} from './store/createGCReadAuditor_EXPERIMENTAL';
 export type {FragmentState} from './store/observeFragmentExperimental';
 import type {DataID} from './util/RelayRuntimeTypes';
 
+const createGCReadAuditor = require('./store/createGCReadAuditor_EXPERIMENTAL');
 const resolverDataInjector = require('./store/live-resolvers/resolverDataInjector');
 const {observeFragment} = require('./store/observeFragmentExperimental');
 const {observeQuery} = require('./store/observeQueryExperimental');
@@ -68,6 +74,7 @@ function isErrorResult<T = unknown>(
 }
 
 module.exports = {
+  createGCReadAuditor,
   isErrorResult,
   isValueResult,
   observeFragment,

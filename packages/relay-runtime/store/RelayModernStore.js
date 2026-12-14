@@ -68,6 +68,38 @@ export opaque type InvalidationState = {
   invalidations: Map<DataID, ?number>,
 };
 
+/**
+ * EXPERIMENTAL, for diagnostics. With `gcDryRun_EXPERIMENTAL`, an eligible
+ * collection uses the normal scheduling and marking, but reports the records
+ * it would remove instead of removing them. Dry diagnostics ignore holds;
+ * optimistic snapshots still block marking. Findings while held are hypothetical.
+ */
+export type GCObserver = {
+  // `roots` are the roots that the completed marking pass marked from, with
+  // their reference counts.
+  readonly onDryCollection: (result: {
+    readonly source: RecordSource,
+    readonly unreferencedIDs: ReadonlySet<DataID>,
+    readonly roots: ReadonlyMap<string, number>,
+    // Supplied by the Store; optional for existing manually supplied observations.
+    readonly totalRecords?: number,
+    readonly wouldCollectRecords?: number,
+  }) => void,
+  // Called once per fresh Reader traversal, including resolver root fragments.
+  // A cached result or reused subscription backup is not a traversal.
+  readonly onRead: (
+    snapshot: Snapshot,
+    kind: 'lookup' | 'subscription',
+    source: RecordSource,
+  ) => void,
+  // Called when a suspended render waits on a Live Resolver's record, which
+  // can come from a cached snapshot without a new read.
+  readonly onLiveResolverPromise?: (
+    liveStateID: DataID,
+    source: RecordSource,
+  ) => void,
+};
+
 type InvalidationSubscription = {
   callback: () => void,
   invalidationState: InvalidationState,
@@ -97,6 +129,8 @@ class RelayModernStore implements Store {
   _gcHoldCounter: number;
   _gcReleaseBufferSize: number;
   _gcRun: ?Generator<void, void, void>;
+  _gcDry: boolean;
+  _gcObserver: ?GCObserver;
   _gcScheduler: Scheduler;
   _getDataID: GetDataID;
   _globalInvalidationEpoch: ?number;
@@ -141,6 +175,8 @@ class RelayModernStore implements Store {
       operationLoader?: ?OperationLoader,
       getDataID?: ?GetDataID,
       gcReleaseBufferSize?: ?number,
+      gcObserver_EXPERIMENTAL?: ?GCObserver,
+      gcDryRun_EXPERIMENTAL?: boolean,
       queryCacheExpirationTime?: ?number,
       resolverContext?: ResolverContext,
 
@@ -174,6 +210,8 @@ class RelayModernStore implements Store {
     this._shouldRetainWithinTTL_EXPERIMENTAL =
       options?.shouldRetainWithinTTL_EXPERIMENTAL ?? false;
     this._gcRun = null;
+    this._gcDry = options?.gcDryRun_EXPERIMENTAL === true;
+    this._gcObserver = options?.gcObserver_EXPERIMENTAL ?? null;
     this._gcScheduler = options?.gcScheduler ?? resolveImmediate;
     this._getDataID = options?.getDataID ?? defaultGetDataID;
     this._globalInvalidationEpoch = null;
@@ -199,6 +237,7 @@ class RelayModernStore implements Store {
       options?.log,
       this._resolverCache,
       this._resolverContext,
+      this._gcObserver?.onRead,
     );
     this._updatedRecordIDs = new Set();
     this._updatedRecordIDsObservers = new Set();
@@ -230,6 +269,7 @@ class RelayModernStore implements Store {
   }
 
   getLiveResolverPromise(recordID: DataID): Promise<void> {
+    this._gcObserver?.onLiveResolverPromise?.(recordID, this.getSource());
     return this._resolverCache.getLiveResolverPromise(recordID);
   }
 
@@ -447,6 +487,7 @@ class RelayModernStore implements Store {
       log,
       this._resolverCache,
       this._resolverContext,
+      this._gcObserver?.onRead,
     );
     if (__DEV__) {
       deepFreeze(snapshot);
@@ -715,7 +756,7 @@ class RelayModernStore implements Store {
   }
 
   holdGC(): Disposable {
-    if (this._gcRun) {
+    if (!this._gcDry && this._gcRun) {
       this._gcRun = null;
       this._shouldScheduleGC = true;
     }
@@ -724,8 +765,8 @@ class RelayModernStore implements Store {
       if (this._gcHoldCounter > 0) {
         this._gcHoldCounter--;
         if (this._gcHoldCounter === 0 && this._shouldScheduleGC) {
-          this.scheduleGC();
           this._shouldScheduleGC = false;
+          this.scheduleGC();
         }
       }
     };
@@ -881,7 +922,10 @@ class RelayModernStore implements Store {
   }
 
   scheduleGC() {
-    if (this._gcHoldCounter > 0) {
+    if (
+      (!this._gcDry && this._gcHoldCounter > 0) ||
+      (this._gcDry && this._optimisticSource != null)
+    ) {
       this._shouldScheduleGC = true;
       return;
     }
@@ -893,7 +937,7 @@ class RelayModernStore implements Store {
   }
 
   /**
-   * Run a full GC synchronously.
+   * Run a full GC synchronously, ignoring holds but not optimistic snapshots.
    */
   __gc(): void {
     // Don't run GC while there are optimistic updates applied
@@ -935,7 +979,8 @@ class RelayModernStore implements Store {
       return;
     }
     /* eslint-disable no-labels */
-    const log = this.__log;
+    const dry = this._gcDry;
+    const log = dry ? null : this.__log;
     top: while (true) {
       if (log != null) {
         log({
@@ -944,6 +989,7 @@ class RelayModernStore implements Store {
       }
       const startEpoch = this._currentWriteEpoch;
       const references = new Set<DataID>();
+      const markedRoots = dry ? new Map<string, number>() : null;
 
       for (const [
         dataID,
@@ -969,6 +1015,7 @@ class RelayModernStore implements Store {
         }
 
         // Mark all records that are traversable from a root that is still valid
+        markedRoots?.set(dataID, refCount);
         const selector = operation.root;
         const useExecTimeResolvers =
           operation.request.node.operation.use_exec_time_resolvers ??
@@ -1003,6 +1050,33 @@ class RelayModernStore implements Store {
 
       // Evict any unreferenced nodes
       const storeIDs = this._recordSource.getRecordIDs();
+      const gcObserver = this._gcObserver;
+      if (markedRoots != null) {
+        if (gcObserver != null) {
+          let totalRecords = 0;
+          let wouldCollectRecords = 0;
+          const unreferencedIDs = new Set(
+            storeIDs.filter(id => {
+              const unreferenced = !references.has(id);
+              if (this._recordSource.get(id) != null) {
+                totalRecords++;
+                if (unreferenced) {
+                  wouldCollectRecords++;
+                }
+              }
+              return unreferenced;
+            }),
+          );
+          gcObserver.onDryCollection({
+            roots: markedRoots,
+            source: this._recordSource,
+            unreferencedIDs,
+            totalRecords,
+            wouldCollectRecords,
+          });
+        }
+        return;
+      }
       for (let ii = 0; ii < storeIDs.length; ii++) {
         const dataID = storeIDs[ii];
         if (!references.has(dataID)) {

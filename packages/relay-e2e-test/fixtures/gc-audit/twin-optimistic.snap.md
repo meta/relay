@@ -1,0 +1,19 @@
+## Console
+
+```
+network: AppHomeQuery
+navigate: Settings
+network: AppSettingsQuery
+navigate: Home
+gc: removed settings
+preview: apply
+navigate: Settings
+preview: revert
+report
+```
+
+## HTML
+
+```html
+<main>Hello, Alice</main><nav><button>Home</button><button>Settings</button></nav><aside>Theme: , size </aside><footer>Garbage collections: 1</footer><button>Preview</button><button>Revert</button><button>Report</button>
+```

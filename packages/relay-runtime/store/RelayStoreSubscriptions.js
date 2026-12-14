@@ -12,6 +12,7 @@
 'use strict';
 
 import type {Disposable} from '../util/RelayRuntimeTypes';
+import type {GCObserver} from './RelayModernStore';
 import type {
   DataIDSet,
   LogFunction,
@@ -44,6 +45,7 @@ class RelayStoreSubscriptions implements StoreSubscriptions {
   __log: ?LogFunction;
   _resolverCache: ResolverCache;
   _resolverContext: ?ResolverContext;
+  _onRead: ?GCObserver['onRead'];
   // Stores `subscriptions` with stale snapshots, used for reducing the traversal
   // that has to happen on `notify`
   _staleSubscriptions: Set<Subscription>;
@@ -57,7 +59,9 @@ class RelayStoreSubscriptions implements StoreSubscriptions {
     log?: ?LogFunction,
     resolverCache: ResolverCache,
     resolverContext?: ResolverContext,
+    onRead?: ?GCObserver['onRead'],
   ) {
+    this._onRead = onRead;
     this._subscriptions = new Set();
     this._staleSubscriptions = new Set();
     this.__log = log;
@@ -113,6 +117,8 @@ class RelayStoreSubscriptions implements StoreSubscriptions {
         this.__log,
         this._resolverCache,
         this._resolverContext,
+        this._onRead,
+        'subscription',
       );
       const nextData = recycleNodesInto(snapshot.data, backup.data);
       (backup as $FlowFixMe).data = nextData; // backup owns the snapshot and can safely mutate
@@ -225,6 +231,8 @@ class RelayStoreSubscriptions implements StoreSubscriptions {
             this.__log,
             this._resolverCache,
             this._resolverContext,
+            this._onRead,
+            'subscription',
           )
         : backup;
     const nextData = recycleNodesInto(snapshot.data, nextSnapshot.data);

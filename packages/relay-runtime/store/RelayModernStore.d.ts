@@ -27,6 +27,23 @@ export interface InvalidationState {
     invalidations: Map<DataID, number | undefined | null>;
 }
 
+/**
+ * EXPERIMENTAL, for diagnostics. With `gcDryRun_EXPERIMENTAL`, an eligible
+ * collection reports the records it would remove instead of removing them.
+ * Dry diagnostics ignore holds; optimistic snapshots prevent collection.
+ */
+export interface GCObserver {
+    readonly onDryCollection: (result: {
+        readonly source: RecordSource;
+        readonly unreferencedIDs: ReadonlySet<DataID>;
+        readonly roots: ReadonlyMap<string, number>;
+        readonly totalRecords?: number;
+        readonly wouldCollectRecords?: number;
+    }) => void;
+    readonly onRead: (snapshot: Snapshot, kind: 'lookup' | 'subscription', source: RecordSource) => void;
+    readonly onLiveResolverPromise?: (liveStateID: DataID, source: RecordSource) => void;
+}
+
 export default class RelayModernStore implements Store {
     constructor(
         source: MutableRecordSource,
@@ -35,6 +52,8 @@ export default class RelayModernStore implements Store {
             log?: LogFunction | null | undefined;
             operationLoader?: OperationLoader | null | undefined;
             gcReleaseBufferSize?: number | null | undefined;
+            gcObserver_EXPERIMENTAL?: GCObserver | null | undefined;
+            gcDryRun_EXPERIMENTAL?: boolean;
             queryCacheExpirationTime?: number | null | undefined;
             resolverContext?: ResolverContext;
         },
