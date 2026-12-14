@@ -1930,6 +1930,14 @@ mod tests {
 
     use super::*;
 
+    /// `bytes` as one frame from a streaming encoder, which doesn't record
+    /// its decompressed size.
+    fn compress_streamed(bytes: &[u8]) -> Vec<u8> {
+        let mut encoder = ZstdEncoder::new(Vec::new(), 3).unwrap();
+        encoder.write_all(bytes).unwrap();
+        encoder.finish().unwrap()
+    }
+
     #[test]
     fn frames_decompress_in_parallel_and_as_one_stream() {
         let bytes: Vec<u8> = (0..1_000_000u32).map(|i| (i % 251) as u8).collect();
@@ -1948,7 +1956,7 @@ mod tests {
     fn single_or_streamed_frame_is_not_decompressed_in_parallel() {
         let bytes = vec![7u8; 1000];
         let single = compress_in_frames(&bytes, bytes.len(), 3).unwrap().concat();
-        let streamed = zstd::encode_all(bytes.as_slice(), 3).unwrap();
+        let streamed = compress_streamed(&bytes);
 
         assert!(sized_frames(&single).unwrap().is_none());
         assert!(
@@ -1986,7 +1994,7 @@ mod tests {
         let bytes = vec![7u8; 1000];
         let cases = [
             (compress_in_frames(&bytes, 100, 3).unwrap().concat(), true),
-            (zstd::encode_all(bytes.as_slice(), 3).unwrap(), false),
+            (compress_streamed(&bytes), false),
         ];
         for (i, (compressed, records_size)) in cases.into_iter().enumerate() {
             let path = dir.path().join(i.to_string());
