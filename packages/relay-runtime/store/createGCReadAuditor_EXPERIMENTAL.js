@@ -88,15 +88,8 @@ export type GCReadAuditorCounts = {
   tombstones: number,
 };
 
-type Tombstone = {
-  pass: number,
-  isResolver: boolean,
-  // For a resolver record: its root fragment snapshot at the collection. Only
-  // a new one shows that the resolver was evaluated again; a read does not.
-  resolverSnapshot: unknown,
-  // Created by the first write that restores a field.
-  restoredFields: Set<string> | null,
-};
+// The pass that removed the record.
+type Tombstone = number;
 
 type Restoration = 'none' | 'partial' | 'full';
 
@@ -144,34 +137,34 @@ function createGCReadAuditor(options: {
     tombstones: 0,
   };
   const tombstones = new Map<DataID, Tombstone>();
+  const restoredFieldsByID = new Map<DataID, Set<string>>();
+  const resolverSnapshots = new Map<DataID, unknown>();
   let passCount = 0;
   // The Store's base record source, as the dry collections report it.
   let baseSource: ?RecordSource = null;
   const optimisticFields = new Map<DataID, Set<string>>();
 
-  function deleteTombstone(dataID: DataID, tombstone: Tombstone): void {
+  function deleteTombstone(dataID: DataID): void {
     tombstones.delete(dataID);
+    restoredFieldsByID.delete(dataID);
+    resolverSnapshots.delete(dataID);
     optimisticFields.delete(dataID);
   }
 
-  function getRestoration(
-    dataID: DataID,
-    tombstone: Tombstone,
-    source: RecordSource,
-  ): Restoration {
+  function getRestoration(dataID: DataID, source: RecordSource): Restoration {
     const record = source.get(dataID);
     if (record == null) {
       // Deleted by a write: missing with or without the collection.
       return 'full';
     }
-    if (tombstone.isResolver) {
+    if (dataID.includes(RESOLVER_ID_MARKER)) {
       const snapshot = getResolverSnapshot(record);
-      return snapshot != null && snapshot !== tombstone.resolverSnapshot
+      return snapshot != null && snapshot !== resolverSnapshots.get(dataID)
         ? 'full'
         : 'none';
     }
     const optimistic = optimisticFields.get(dataID);
-    const restoredFields = tombstone.restoredFields;
+    const restoredFields = restoredFieldsByID.get(dataID);
     if (restoredFields == null && optimistic == null) {
       return 'none';
     }
@@ -206,21 +199,19 @@ function createGCReadAuditor(options: {
         counts.collectedRecords++;
         const previous = tombstones.get(dataID);
         if (previous != null) {
-          if (getRestoration(dataID, previous, source) === 'none') {
+          if (getRestoration(dataID, source) === 'none') {
             // Still removed since the earlier pass.
             continue;
           }
-          deleteTombstone(dataID, previous);
+          deleteTombstone(dataID);
         }
-        const isResolver = dataID.includes(RESOLVER_ID_MARKER);
-        tombstones.set(dataID, {
-          isResolver,
-          pass,
-          resolverSnapshot: isResolver
-            ? getResolverSnapshot(source.get(dataID))
-            : undefined,
-          restoredFields: null,
-        });
+        tombstones.set(dataID, pass);
+        if (dataID.includes(RESOLVER_ID_MARKER)) {
+          resolverSnapshots.set(
+            dataID,
+            getResolverSnapshot(source.get(dataID)),
+          );
+        }
       }
       const onCollection = options.onCollection;
       if (onCollection != null) {
@@ -234,10 +225,7 @@ function createGCReadAuditor(options: {
     onLiveResolverPromise(liveStateID: DataID, source: RecordSource) {
       counts.reads++;
       const tombstone = tombstones.get(liveStateID);
-      if (
-        tombstone == null ||
-        getRestoration(liveStateID, tombstone, source) !== 'none'
-      ) {
+      if (tombstone == null || getRestoration(liveStateID, source) !== 'none') {
         return;
       }
       counts.readsTouchingCollected++;
@@ -246,7 +234,7 @@ function createGCReadAuditor(options: {
         kind: 'live_resolver_promise_candidate',
         liveResolverSuspended: true,
         operation: '',
-        pass: tombstone.pass,
+        pass: tombstone,
         readKind: 'liveResolverPromise',
         typename: RELAY_RESOLVER_RECORD_TYPENAME,
       });
@@ -294,7 +282,7 @@ function createGCReadAuditor(options: {
       const owner = snapshot.selector.owner;
       for (let ii = 0; ii < touched.length; ii++) {
         const [dataID, tombstone] = touched[ii];
-        const restoration = getRestoration(dataID, tombstone, source);
+        const restoration = getRestoration(dataID, source);
         if (restoration === 'full') {
           counts.restoredBeforeRead++;
           continue;
@@ -309,7 +297,7 @@ function createGCReadAuditor(options: {
           liveResolverSuspended:
             snapshot.missingLiveResolverFields?.includes(dataID) === true,
           operation: owner.node.params.name,
-          pass: tombstone.pass,
+          pass: tombstone,
           readKind,
           typename: record != null ? RelayModernRecord.getType(record) : '',
         });
@@ -332,7 +320,7 @@ function createGCReadAuditor(options: {
           if (record === null && !optimistic) {
             // Deleted by a write: missing with or without the collection.
             counts.restoredByWrites++;
-            deleteTombstone(dataID, tombstone);
+            deleteTombstone(dataID);
             continue;
           }
           if (record == null) {
@@ -343,8 +331,8 @@ function createGCReadAuditor(options: {
             fields = optimisticFields.get(dataID) ?? new Set();
             optimisticFields.set(dataID, fields);
           } else {
-            fields = tombstone.restoredFields ?? new Set();
-            tombstone.restoredFields = fields;
+            fields = restoredFieldsByID.get(dataID) ?? new Set();
+            restoredFieldsByID.set(dataID, fields);
           }
           const dataFields = getDataFields(record);
           for (let jj = 0; jj < dataFields.length; jj++) {
@@ -356,12 +344,12 @@ function createGCReadAuditor(options: {
           const baseRecord = baseSource?.get(dataID);
           if (
             !optimistic &&
-            !tombstone.isResolver &&
+            !dataID.includes(RESOLVER_ID_MARKER) &&
             baseRecord != null &&
             getDataFields(baseRecord).every(field => fields.has(field))
           ) {
             counts.restoredByWrites++;
-            deleteTombstone(dataID, tombstone);
+            deleteTombstone(dataID);
           }
         }
         break;
