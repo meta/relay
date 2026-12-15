@@ -211,6 +211,19 @@ const GreetingFragment = graphql`
   }
 `;
 
+declare var global: {
+  IS_REACT_ACT_ENVIRONMENT?: boolean,
+  document: {
+    createElement: (tagName: string) => {
+      innerHTML: string,
+      textContent: ?string,
+      ...
+    },
+    ...
+  },
+  ...
+};
+
 // OSS Flow (`builtin_lib=core-only`) has no DOM globals.
 const {document} = global;
 

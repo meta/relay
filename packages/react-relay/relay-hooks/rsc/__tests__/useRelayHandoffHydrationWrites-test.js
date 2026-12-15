@@ -40,6 +40,18 @@ const ReactDOMClient = jest.requireActual<any>(
   ['react-dom', 'client'].join('/'),
 );
 
+declare var global: {
+  IS_REACT_ACT_ENVIRONMENT?: boolean,
+  document: {
+    createElement: (tagName: string) => {
+      innerHTML: string,
+      ...
+    },
+    ...
+  },
+  ...
+};
+
 const {document} = global;
 
 class Environment extends RelayEnvironment {

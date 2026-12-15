@@ -13,6 +13,14 @@
 
 import type {IEnvironment} from '../store/RelayStoreTypes';
 
+declare var global: {
+  __RELAY_DEVTOOLS_HOOK__?: {
+    registerEnvironment: (environment: IEnvironment) => void,
+    ...
+  },
+  ...
+};
+
 function registerEnvironmentWithDevTools(environment: IEnvironment): void {
   // Register this Relay Environment with Relay DevTools if it exists.
   // Note: this must always be the last step in the constructor.

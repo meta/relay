@@ -65,6 +65,11 @@ const ThingsRootFragment: ReaderFragment = require('./resolvers/__generated__/Ex
 const nullthrows = require('nullthrows');
 const {disallowWarnings} = require('relay-test-utils-internal');
 
+declare var global: {
+  WeakMap?: typeof WeakMap,
+  ...
+};
+
 disallowWarnings();
 const ScalarQuery = graphql`
   query DataCheckerExecTimeS2CTestScalarQuery @exec_time_resolvers {

@@ -21,6 +21,14 @@ const RelayModernStore = require('../RelayModernStore');
 const RelayRecordSource = require('../RelayRecordSource');
 const {disallowWarnings} = require('relay-test-utils-internal');
 
+declare var global: {
+  __RELAY_DEVTOOLS_HOOK__?: {
+    registerEnvironment: (...args: ReadonlyArray<unknown>) => unknown,
+    ...
+  },
+  ...
+};
+
 disallowWarnings();
 
 describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
