@@ -27,7 +27,7 @@ graphql-syntax = { path = "../graphql-syntax" }
 intern = { path = "../intern" }
 rayon = "1.12.0"
 relay-transforms = { path = "../relay-transforms" }
-rustc-hash = "2.1.3"
+rustc-hash = "2.1.4"
 schema = { path = "../schema" }
 schema-diff = { path = "../schema-diff" }
 serde = { version = "1.0.229", features = ["derive", "rc"] }

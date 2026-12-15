@@ -12,6 +12,6 @@ license = "MIT"
 common = { path = "../common" }
 flow_parser = { git = "https://github.com/facebook/flow.git" }
 intern = { path = "../intern" }
-rustc-hash = "2.1.3"
+rustc-hash = "2.1.4"
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 thiserror = "2.0.21"
