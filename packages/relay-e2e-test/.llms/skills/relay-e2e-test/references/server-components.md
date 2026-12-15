@@ -90,6 +90,7 @@ On top of `click`, `type`, and `wait` (which polls for 5 seconds here, rather th
 | Action | Description |
 |---|---|
 | `navigate "?id=2"` | Render the page for new search params, in a transition |
+| `back` | Render the previous page again from its cached Flight response, in a transition |
 | `release "name"` | Open a gate |
 | `server-log "text"` | Wait until a server process has logged a line containing `text`: server output arrives over a pipe, apart from the responses, so a line logged after a `release` can otherwise reach the snapshot late |
 | `wire-excludes "text"` | Assert the browser has not received `text`, also JSON- or HTML-escaped: use it only for server-only data (fields, arguments, and variables), which can reach the browser without showing in the page |
