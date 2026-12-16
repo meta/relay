@@ -209,10 +209,7 @@ impl<'a> DocblockParser<'a> {
             self.next();
         }
 
-        if self.chars.peek().is_none() {
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(!self.chars.peek().is_none())
     }
 
     fn parse_field(&mut self) -> ParseResult<()> {
