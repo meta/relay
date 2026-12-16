@@ -21,7 +21,7 @@ lsp-types = "0.97"
 md-5 = "0.11.0"
 rayon = "1.12.0"
 schemars = { version = "1.2.3", features = ["indexmap2"] }
-serde = { version = "1.0.229", features = ["derive", "rc"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["alloc", "float_roundtrip", "raw_value", "unbounded_depth"] }
 thiserror = "2.0.21"
 typetag = "0.2.23"

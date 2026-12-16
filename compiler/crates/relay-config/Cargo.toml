@@ -17,6 +17,6 @@ intern = { path = "../intern" }
 pathdiff = "0.2"
 regex = "1.13.2"
 schemars = { version = "1.2.3", features = ["indexmap2"] }
-serde = { version = "1.0.229", features = ["derive", "rc"] }
+serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["alloc", "float_roundtrip", "raw_value", "unbounded_depth"] }
 strum = { version = "0.28.0", features = ["derive"] }
