@@ -183,6 +183,7 @@ Strong(
                             },
                         ),
                     ],
+                    separator: None,
                     comments: None,
                 },
             },
