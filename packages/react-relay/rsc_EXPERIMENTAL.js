@@ -101,7 +101,6 @@ function createServerEnvironment(
     | ServerEnvironmentOptions
     | ((config: ServerEnvironmentConfig) => IEnvironment),
 ): ServerEnvironment {
-  // $FlowFixMe[missing-export] React.cache is available in React 19+
   const cache = React.cache;
   invariant(typeof cache === 'function', 'Relay RSC APIs require React 19+');
   const getEnvironment = cache(() => {

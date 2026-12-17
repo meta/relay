@@ -90,7 +90,6 @@ beforeEach(() => {
     return observable;
   });
 
-  // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
   environment = createMockEnvironment({network: Network.create(fetch)});
 
   const originalExecuteWithSource =

@@ -722,7 +722,6 @@ test('with `getEnvironment` function', () => {
     $FlowFixMe,
     _,
   >(
-    // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
     {
       getEnvironment,
     },

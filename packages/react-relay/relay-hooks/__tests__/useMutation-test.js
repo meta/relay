@@ -605,7 +605,6 @@ describe('<Activity> compatibility', () => {
       setMode = setModeFn;
       return (
         <RelayEnvironmentProvider environment={env}>
-          {/* $FlowFixMe[incompatible-type] */}
           {/* $FlowFixMe[not-a-component] */}
           <Activity mode={mode}>
             <Renderer />

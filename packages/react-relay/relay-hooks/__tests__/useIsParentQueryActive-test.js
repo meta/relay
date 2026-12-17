@@ -441,7 +441,6 @@ it('should only update if the latest owner completes the query', async () => {
   let setRef = (ref: $FlowFixMe) => {};
   const mockFn = jest.fn(() => {});
   const Renderer = (props: {pending: boolean}) => {
-    // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
     // $FlowFixMe[extra-arg]
     mockFn(props.pending);
     return props.pending;

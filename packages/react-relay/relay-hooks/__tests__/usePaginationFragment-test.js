@@ -241,7 +241,6 @@ function createMockEnvironment() {
     handlerProvider: _name => {
       return ConnectionHandler;
     },
-    // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
     // $FlowFixMe[incompatible-type] error found when enabling Flow LTI mode
     network: Network.create(fetchFn),
     store,

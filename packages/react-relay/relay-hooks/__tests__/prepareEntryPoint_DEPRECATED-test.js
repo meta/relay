@@ -249,7 +249,6 @@ test('with `getEnvironment` function', () => {
   };
   const getEnvironment = jest.fn(() => env);
   prepareEntryPoint_DEPRECATED(
-    // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
     {
       getEnvironment,
     },

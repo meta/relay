@@ -75,7 +75,6 @@ describe.each([[true], [false]])(
     beforeEach(() => {
       RelayFeatureFlags.CHECK_ALL_FRAGMENTS_FOR_MISSING_CLIENT_EDGES = false;
       fetchFn = jest.fn(() =>
-        // $FlowFixMe[missing-local-annot] Error found while enabling LTI on this file
         RelayObservable.create(sink => {
           networkSink = sink;
         }),
@@ -96,7 +95,6 @@ describe.each([[true], [false]])(
             },
           }),
         ),
-        // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
         network: Network.create(fetchFn),
       });
     });
@@ -515,7 +513,6 @@ describe.each([[true], [false]])(
             },
           }),
         ),
-        // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
         network: Network.create(fetchFn),
         log: logger,
       });

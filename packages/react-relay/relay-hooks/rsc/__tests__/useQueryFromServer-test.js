@@ -164,7 +164,6 @@ describe('useQueryFromServer with a @connection', () => {
     // the query it was handed.
     const fetch = jest.fn(() => Observable.create<GraphQLResponse>(() => {}));
     const environment = new Environment({
-      // $FlowFixMe[invalid-tuple-arity]
       network: Network.create(fetch),
       store: new Store(new RecordSource()),
     });

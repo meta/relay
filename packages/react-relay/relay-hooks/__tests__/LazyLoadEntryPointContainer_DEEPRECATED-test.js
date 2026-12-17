@@ -124,7 +124,6 @@ beforeEach(() => {
     }),
   );
   environment = new Environment({
-    // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
     network: Network.create(fetch),
     store: new Store(new RecordSource()),
   });
@@ -585,7 +584,6 @@ it('should use environment from `getEnvironment` prop to fetch a query', async (
             entryPoint={entryPoint}
             props={{version: 0}}
             entryPointParams={{id: '4'}}
-            // $FlowFixMe[invalid-tuple-arity]
             environmentProvider={{
               getEnvironment,
             }}
