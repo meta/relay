@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<0053e7ac14256c562161ed5c7960c981>>
+ * @generated SignedSource<<3fd1ae4391c8530eabb916c2a57ea7fa>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -19,7 +19,7 @@
 import type { ReaderFragment, RefetchableFragment } from 'relay-runtime';
 import type { FragmentType } from "relay-runtime";
 declare export opaque type useBlockingPaginationFragmentTest2Fragment$fragmentType: FragmentType;
-type useBlockingPaginationFragmentTest2FragmentPaginationQuery$variables = any;
+import type { useBlockingPaginationFragmentTest2FragmentPaginationQuery$variables } from "./useBlockingPaginationFragmentTest2FragmentPaginationQuery.graphql";
 export type useBlockingPaginationFragmentTest2Fragment$data = {
   readonly friends: ?{
     readonly edges: ?ReadonlyArray<?{

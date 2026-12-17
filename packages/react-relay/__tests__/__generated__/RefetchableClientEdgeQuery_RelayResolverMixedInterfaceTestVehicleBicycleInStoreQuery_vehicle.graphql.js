@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<265d5ae55a0b50af40d935726664786c>>
+ * @generated SignedSource<<5100793024d76071c640ab304c165040>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -20,7 +20,7 @@ import type { ReaderFragment, RefetchableFragment } from 'relay-runtime';
 import type { RelayResolverMixedInterfaceTestWheelsFragment$fragmentType } from "./RelayResolverMixedInterfaceTestWheelsFragment.graphql";
 import type { FragmentType } from "relay-runtime";
 declare export opaque type RefetchableClientEdgeQuery_RelayResolverMixedInterfaceTestVehicleBicycleInStoreQuery_vehicle$fragmentType: FragmentType;
-type ClientEdgeQuery_RelayResolverMixedInterfaceTestVehicleBicycleInStoreQuery_vehicle$variables = any;
+import type { ClientEdgeQuery_RelayResolverMixedInterfaceTestVehicleBicycleInStoreQuery_vehicle$variables } from "./ClientEdgeQuery_RelayResolverMixedInterfaceTestVehicleBicycleInStoreQuery_vehicle.graphql";
 export type RefetchableClientEdgeQuery_RelayResolverMixedInterfaceTestVehicleBicycleInStoreQuery_vehicle$data = {
   readonly id: string,
   readonly $fragmentSpreads: RelayResolverMixedInterfaceTestWheelsFragment$fragmentType,

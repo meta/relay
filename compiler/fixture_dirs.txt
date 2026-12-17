@@ -103,6 +103,7 @@ crates/relay-transforms/tests/validate_unused_variables
 crates/relay-transforms/tests/updatable_directive
 crates/relay-transforms/tests/updatable_fragment_spread
 crates/relay-typegen/tests/generate_flow
+crates/relay-typegen/tests/generate_flow_commonjs
 crates/relay-typegen/tests/generate_flow_with_custom_id
 crates/relay-typegen/tests/generate_typescript
 crates/schema-print/tests/print_schema

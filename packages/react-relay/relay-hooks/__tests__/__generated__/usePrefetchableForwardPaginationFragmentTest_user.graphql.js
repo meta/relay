@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<9ed951d89e98616dfdd26d467c0ae12c>>
+ * @generated SignedSource<<69ba5d38a82470baa81e3eac81815fe2>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -20,7 +20,7 @@ import type { ReaderFragment, PrefetchableRefetchableFragment } from 'relay-runt
 import type { usePrefetchableForwardPaginationFragmentTest_user__edges$fragmentType } from "./usePrefetchableForwardPaginationFragmentTest_user__edges.graphql";
 import type { FragmentType } from "relay-runtime";
 declare export opaque type usePrefetchableForwardPaginationFragmentTest_user$fragmentType: FragmentType;
-type usePrefetchableForwardPaginationFragmentRefetchQuery$variables = any;
+import type { usePrefetchableForwardPaginationFragmentRefetchQuery$variables } from "./usePrefetchableForwardPaginationFragmentRefetchQuery.graphql";
 type usePrefetchableForwardPaginationFragmentTest_user__edges$data = any;
 export type usePrefetchableForwardPaginationFragmentTest_user$data = {
   readonly friends: ?{

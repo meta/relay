@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<3be1ae598aafa2ec7814ab4ec04924c7>>
+ * @generated SignedSource<<d87813aa246c076a74f86e3d31e005ce>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -19,7 +19,7 @@
 import type { ReaderFragment, RefetchableFragment } from 'relay-runtime';
 import type { FragmentType } from "relay-runtime";
 declare export opaque type RefetchableClientEdgeQuery_ClientOnlyQueriesTest3Query_hello_user$fragmentType: FragmentType;
-type ClientEdgeQuery_ClientOnlyQueriesTest3Query_hello_user$variables = any;
+import type { ClientEdgeQuery_ClientOnlyQueriesTest3Query_hello_user$variables } from "./ClientEdgeQuery_ClientOnlyQueriesTest3Query_hello_user.graphql";
 export type RefetchableClientEdgeQuery_ClientOnlyQueriesTest3Query_hello_user$data = {
   readonly id: string,
   readonly name: ?string,

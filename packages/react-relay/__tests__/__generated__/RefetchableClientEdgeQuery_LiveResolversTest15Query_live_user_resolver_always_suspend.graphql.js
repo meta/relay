@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<2b7b7abdb1b9d8646288442b870bc3d7>>
+ * @generated SignedSource<<c0b3e8e67576c448f54c6241b48adb96>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -19,7 +19,7 @@
 import type { ReaderFragment, RefetchableFragment } from 'relay-runtime';
 import type { FragmentType } from "relay-runtime";
 declare export opaque type RefetchableClientEdgeQuery_LiveResolversTest15Query_live_user_resolver_always_suspend$fragmentType: FragmentType;
-type ClientEdgeQuery_LiveResolversTest15Query_live_user_resolver_always_suspend$variables = any;
+import type { ClientEdgeQuery_LiveResolversTest15Query_live_user_resolver_always_suspend$variables } from "./ClientEdgeQuery_LiveResolversTest15Query_live_user_resolver_always_suspend.graphql";
 export type RefetchableClientEdgeQuery_LiveResolversTest15Query_live_user_resolver_always_suspend$data = {
   readonly id: string,
   readonly name: ?string,
