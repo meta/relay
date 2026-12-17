@@ -42,6 +42,6 @@ type Query {
   me: User
 }
 
-type User @owner(oncall: "people") {
+type User @owner(oncall: "people", team: "core") {
   name: String
 }

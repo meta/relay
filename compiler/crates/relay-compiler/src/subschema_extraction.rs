@@ -20,17 +20,22 @@ use graphql_ir::FragmentSpread;
 use graphql_ir::InlineFragment;
 use graphql_ir::LinkedField;
 use graphql_ir::OperationDefinition;
+use graphql_ir::Transformed;
 use graphql_ir::Visitor;
 use intern::Lookup;
 use intern::string_key::StringKey;
 use program_with_dependencies::ProgramWithDependencies;
 use relay_config::ConnectionInterface;
 use relay_transforms::Programs;
+use schema::Argument;
+use schema::Directive;
 use schema::SDLSchema;
 use schema::Schema;
 use schema::Type;
 use schema_set::SchemaSet;
+use schema_set::SetDirectiveValue;
 use schema_set::SetType;
+use schema_set::Transformer;
 use schema_set::UsedSchemaCollectionOptions;
 use schema_set::overlapping_types;
 use thiserror::Error;
@@ -191,46 +196,78 @@ pub async fn compile_and_extract_subschema(
 
 /// The collector records a directive definition with only the arguments an
 /// operation passes, so a directive that a used schema definition applies, as in
-/// `type User @fb_owner(oncall: "x")`, prints with none. That SDL is invalid, and
-/// the first operation that passes the argument fails until the next extraction.
-/// An argument's own directives can add new definitions, so this repeats until
-/// none appears.
+/// `type User @fb_owner(oncall: "x")`, prints with none. That SDL is invalid.
+/// This adds each argument that is required or that an application in the set
+/// passes. An optional argument nothing passes stays out, so its type cannot
+/// pull a whole enum into the subschema. An argument's own directives can add
+/// new definitions and applications, so this repeats until nothing is added.
 fn complete_directive_arguments(
     used_schema: &mut SchemaSet,
     schema: &SDLSchema,
     options: &UsedSchemaCollectionOptions,
 ) {
-    let mut completed: HashSet<StringKey> = HashSet::new();
     loop {
-        let pending: Vec<StringKey> = used_schema
+        let mut applied = AppliedDirectiveArguments::default();
+        applied.transform_schema_set(used_schema);
+        let applied = applied.0;
+
+        let missing: Vec<(&Directive, &Argument)> = used_schema
             .directives
-            .keys()
-            .copied()
-            .filter(|name| !completed.contains(name))
+            .iter()
+            .filter_map(|(name, used_directive)| {
+                schema
+                    .get_directive(DirectiveName(*name))
+                    .map(|directive| (directive, used_directive))
+            })
+            .flat_map(|(directive, used_directive)| {
+                directive
+                    .arguments
+                    .iter()
+                    .filter(|argument| {
+                        let argument_name = argument.name.item.0;
+                        !used_directive.arguments.contains_key(&argument_name)
+                            && ((argument.type_.is_non_null() && argument.default_value.is_none())
+                                || applied.contains(&(directive.name.item.0, argument_name)))
+                    })
+                    .map(move |argument| (directive, argument))
+            })
             .collect();
-        if pending.is_empty() {
+        if missing.is_empty() {
             return;
         }
-        for name in pending {
-            completed.insert(name);
-            if let Some(directive) = schema.get_directive(DirectiveName(name)) {
-                for argument in directive.arguments.iter() {
-                    used_schema.touch_directive_argument(
-                        schema,
-                        directive,
-                        argument.name.item.0,
-                        options,
-                    );
-                    // `touch_variable_type` panics on a composite type. A
-                    // schema that gives a directive argument one is invalid,
-                    // and the compile that follows reports it.
-                    let argument_type = argument.type_.inner();
-                    if argument_type.is_input_type() {
-                        used_schema.touch_variable_type(schema, &argument_type, options);
-                    }
-                }
+
+        for (directive, argument) in missing {
+            used_schema.touch_directive_argument(schema, directive, argument.name.item.0, options);
+            // `touch_variable_type` panics on a composite type. A schema that
+            // gives a directive argument one is invalid, and the compile that
+            // follows reports it.
+            let argument_type = argument.type_.inner();
+            if argument_type.is_input_type() {
+                used_schema.touch_variable_type(schema, &argument_type, options);
             }
         }
+    }
+}
+
+/// Records the `(directive, argument)` pair of every argument passed by a
+/// directive application in the set.
+#[derive(Default)]
+struct AppliedDirectiveArguments(HashSet<(StringKey, StringKey)>);
+
+impl Transformer for AppliedDirectiveArguments {
+    const NAME: &'static str = "AppliedDirectiveArguments";
+
+    fn transform_directive(
+        &mut self,
+        directive: &SetDirectiveValue,
+    ) -> Transformed<SetDirectiveValue> {
+        self.0.extend(
+            directive
+                .arguments
+                .iter()
+                .map(|argument| (directive.name.0, argument.name.0)),
+        );
+        Transformed::Keep
     }
 }
 

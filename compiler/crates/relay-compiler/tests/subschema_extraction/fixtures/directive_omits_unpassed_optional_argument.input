@@ -1,0 +1,29 @@
+# validate-extracted-schema
+# `tool` is optional and nothing passes it, so neither it nor its enum is extracted.
+//- src/MeQuery.js
+graphql`
+  query MeQuery @perm(tools: ["admin"]) {
+    me
+  }
+`;
+
+//- relay.config.json
+{
+   "language": "typescript",
+   "schema": "./schema.graphql",
+   "src": "./src"
+}
+
+//- schema.graphql
+type Query { _: ID }
+
+//- full_schema.graphql
+directive @perm(tool: Tool, tools: [String!]) on QUERY
+
+enum Tool {
+  ADMIN
+}
+
+type Query {
+  me: String
+}

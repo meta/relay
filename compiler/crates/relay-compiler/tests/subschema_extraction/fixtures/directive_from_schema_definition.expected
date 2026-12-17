@@ -43,28 +43,18 @@ type Query {
   me: User
 }
 
-type User @owner(oncall: "people") {
+type User @owner(oncall: "people", team: "core") {
   name: String
 }
 ==================================== OUTPUT ===================================
-directive @owner(level: Level, oncall: String!, scope: Scope, team: String @tag(label: "org")) on QUERY | OBJECT
+directive @owner(oncall: String!, team: String @tag(label: "org")) on QUERY | OBJECT
 
-directive @tag(label: String, note: String) on ARGUMENT_DEFINITION
-
-enum Level {
-  HIGH
-  LOW
-}
-
-input Scope {
-  region: String
-  tier: Level
-}
+directive @tag(label: String) on ARGUMENT_DEFINITION
 
 type Query {
   me: User
 }
 
-type User @owner(oncall: "people") {
+type User @owner(oncall: "people", team: "core") {
   name: String
 }
