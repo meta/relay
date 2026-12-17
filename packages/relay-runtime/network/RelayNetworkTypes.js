@@ -18,7 +18,8 @@ import type {
 } from '../store/RelayStoreTypes';
 import type {RequestParameters} from '../util/RelayConcreteNode';
 import type {CacheConfig, Variables} from '../util/RelayRuntimeTypes';
-import type RelayObservable, {ObservableFromValue} from './RelayObservable';
+import type RelayObservable from './RelayObservable';
+import type {ObservableFromValue} from './RelayObservable';
 
 /**
  * An interface for fetching the data for one or more (possibly interdependent)
