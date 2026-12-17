@@ -1263,17 +1263,14 @@ describe('readUpdatableQuery', () => {
       >();
       environment = new RelayModernEnvironment({
         missingFieldHandlers: [
-          // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
           {
             handle: handleLinkedField,
             kind: 'linked',
           },
-          // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
           {
             handle: handlePluralLinkedField,
             kind: 'pluralLinked',
           },
-          // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
           {
             handle: handleScalarField,
             kind: 'scalar',

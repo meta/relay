@@ -64,7 +64,6 @@ describe('experimental_batchUpdates()', () => {
     const source = RelayRecordSource.create();
     const store = new RelayModernStore(source, {log});
     const environment = new RelayModernEnvironment({
-      // $FlowFixMe[invalid-tuple-arity]
       network: RelayNetwork.create(fetch),
       store,
       log,
@@ -162,7 +161,6 @@ describe('experimental_batchUpdates()', () => {
     const source = RelayRecordSource.create();
     const store = new RelayModernStore(source);
     const environment = new RelayModernEnvironment({
-      // $FlowFixMe[invalid-tuple-arity]
       network: RelayNetwork.create(fetch),
       store,
     });
@@ -224,7 +222,6 @@ describe('experimental_batchUpdates()', () => {
     const source = RelayRecordSource.create();
     const store = new RelayModernStore(source);
     const environment = new RelayModernEnvironment({
-      // $FlowFixMe[invalid-tuple-arity]
       network: RelayNetwork.create(fetch),
       store,
     });

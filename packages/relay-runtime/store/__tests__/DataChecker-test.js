@@ -1970,7 +1970,6 @@ describe('check()', () => {
           INTERNAL_ACTOR_IDENTIFIER_DO_NOT_USE,
           createNormalizationSelector(UserFragment as $FlowFixMe, 'user1', {}),
           [
-            // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
             {
               handle,
               kind: 'linked',
@@ -2129,7 +2128,6 @@ describe('check()', () => {
           INTERNAL_ACTOR_IDENTIFIER_DO_NOT_USE,
           createNormalizationSelector(UserFragment as $FlowFixMe, 'user1', {}),
           [
-            // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
             {
               handle,
               kind: 'pluralLinked',

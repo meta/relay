@@ -209,7 +209,6 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
         store = new RelayModernStore(source);
         const multiActorEnvironment = new MultiActorEnvironment({
           createNetworkForActor: _actorID =>
-            // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
             RelayNetwork.create(fetchFn, subscribeFn),
           createStoreForActor: _actorID => store,
           handlerProvider: name => {
@@ -231,7 +230,6 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
                       return MarkupHandler;
                   }
                 },
-                // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
                 network: RelayNetwork.create(fetchFn, subscribeFn),
                 operationLoader,
                 store,
@@ -746,7 +744,6 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
                   return {update: () => {}};
               }
             },
-            // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
             network: RelayNetwork.create(fetchFn, subscribeFn),
             operationLoader,
             scheduler,
