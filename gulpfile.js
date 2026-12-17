@@ -88,6 +88,7 @@ const builds = [
       ReactRelayContext: 'ReactRelayContext.js',
       rsc_EXPERIMENTAL: 'rsc_EXPERIMENTAL.js',
       'rsc-client_EXPERIMENTAL': 'rsc-client_EXPERIMENTAL.js',
+      'rsc-graphql-server_EXPERIMENTAL': 'rsc-graphql-server_EXPERIMENTAL.js',
     },
   },
   {

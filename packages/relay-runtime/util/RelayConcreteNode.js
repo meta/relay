@@ -76,6 +76,8 @@ export type RscFieldDescriptor = {
   readonly componentModuleProvider: () => unknown,
   readonly definitionID: string,
   readonly fragmentPropName: string,
+  // The normalization of the root fragment selection the field's seam reads.
+  readonly normalizationFragment: NormalizationSplitOperation,
   readonly readerFragment: ReaderFragment,
   readonly renderID: string,
   ...

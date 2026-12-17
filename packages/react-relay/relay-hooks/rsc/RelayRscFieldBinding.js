@@ -126,17 +126,19 @@ function prepareRscFields(
 
 // The variables of a root fragment's split operation, which names the
 // fragment's own variables with the fragment's name as a prefix (so they
-// cannot shadow an operation variable read by a fragment it spreads).
+// cannot shadow an operation variable read by a fragment it spreads). Their
+// values come from `args` when given, otherwise from `variables`.
 function rootNormalizationVariables(
   normalization: NormalizationSplitOperation,
   fragmentName: string,
   variables: Variables,
+  args?: Variables,
 ): Variables {
   const prefix = `${fragmentName}$`;
   const result: {[name: string]: unknown} = {...variables};
   (normalization.argumentDefinitions ?? []).forEach(({name}) => {
     if (name.startsWith(prefix)) {
-      result[name] = variables[name.slice(prefix.length)];
+      result[name] = (args ?? variables)[name.slice(prefix.length)];
     }
   });
   return result;
