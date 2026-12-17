@@ -54,9 +54,7 @@ declare var invalidVariables: {foo: string};
 
 export hook usePaginationFragmentFlowtest() {
   // Nullability of returned data type is correct
-  // $FlowFixMe[prop-missing]
   // $FlowFixMe[incompatible-type]
-  // $FlowFixMe[incompatible-exact]
   usePaginationFragment(
     refetchableFragmentInput,
     keyNonNullable,
@@ -77,8 +75,6 @@ export hook usePaginationFragmentFlowtest() {
     keyNullable,
   ) as ExpectedReturnType<QueryVariables, QueryVariables, NonNullableData>;
 
-  // $FlowFixMe[incompatible-exact]
-  // $FlowFixMe[prop-missing]
   // $FlowFixMe[incompatible-type] actual type of returned data is correct
   usePaginationFragment(
     refetchableFragmentInput,
@@ -125,12 +121,10 @@ export hook usePaginationFragmentFlowtest() {
   );
   // Accepts extraVariables
   loadNext(10, {
-    // $FlowFixMe[prop-missing]
     // $FlowFixMe[incompatible-type]
     UNSTABLE_extraVariables: extraVariables,
   });
 
-  // $FlowFixMe[prop-missing]
   loadNext(10, {
     // $FlowExpectedError[incompatible-type] : doesn't accept variables not available in the Flow type
     UNSTABLE_extraVariables: invalidVariables,

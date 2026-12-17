@@ -34,7 +34,6 @@ declare var environment: IEnvironment;
 
 export hook useRefetchableFragmentFlowtest() {
   // Nullability of returned data type is correct
-  // $FlowFixMe[prop-missing]
   // $FlowFixMe[incompatible-type]
   // $FlowFixMe[incompatible-exact]
   useRefetchableFragment(refetchableFragmentInput, keyNonNullable) as [
@@ -62,7 +61,6 @@ export hook useRefetchableFragmentFlowtest() {
 
   // $FlowFixMe[incompatible-type]
   // $FlowFixMe[incompatible-exact]
-  // $FlowFixMe[prop-missing]
   // $FlowFixMe[incompatible-type] actual type of returned data is correct
   useRefetchableFragment(refetchableFragmentInput, keyAnotherNonNullable) as [
     NonNullableData,

@@ -76,7 +76,6 @@ const Foo = createPaginationContainer<$FlowFixMe, _>(
   {
     direction: 'forward',
     getConnectionFromProps: props => props.viewer.account_user.friends,
-    // $FlowFixMe[cannot-spread-interface]
     getFragmentVariables: (vars, totalCount) => ({
       ...vars,
       count: totalCount,
