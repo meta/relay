@@ -338,6 +338,7 @@ export interface ReturnTypeNode<
 
 export interface RefetchableOptions {
     fetchPolicy?: FetchPolicy | undefined;
+    metadata?: CacheConfig['metadata'];
     onComplete?: ((arg: Error | null) => void) | undefined;
     UNSTABLE_renderPolicy?: RenderPolicy | undefined;
 }

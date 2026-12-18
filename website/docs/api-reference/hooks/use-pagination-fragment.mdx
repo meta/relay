@@ -111,6 +111,7 @@ Object containing the following properties:
     * Arguments:
         * `count`*:* Number that indicates how many items to query for in the pagination request.
         * `options`: *_[Optional]_* options object
+            * `metadata`: *_[Optional]_* Object passed to the network layer as `cacheConfig.metadata`, for request-specific information such as custom headers or tracing ids. Not part of the request identity: if an identical request is already in flight, it is reused and keeps its original metadata.
             * `onComplete`: Function that will be called whenever the refetch request has completed, including any incremental data payloads. If an error occurs during the request, `onComplete` will be called with an `Error` object as the first parameter.
     * Return Value:
         * `disposable`: Object containing a `dispose` function. Calling `disposable.dispose()` will cancel the pagination request.
@@ -121,6 +122,7 @@ Object containing the following properties:
     * Arguments:
         * `count`*:* Number that indicates how many items to query for in the pagination request.
         * `options`: *_[Optional]_* options object
+            * `metadata`: *_[Optional]_* Object passed to the network layer as `cacheConfig.metadata`, for request-specific information such as custom headers or tracing ids. Not part of the request identity: if an identical request is already in flight, it is reused and keeps its original metadata.
             * `onComplete`: Function that will be called whenever the refetch request has completed, including any incremental data payloads. If an error occurs during the request, `onComplete` will be called with an `Error` object as the first parameter.
     * Return Value:
         * `disposable`: Object containing a `dispose` function. Calling `disposable.dispose()` will cancel the pagination request.
@@ -135,6 +137,7 @@ Object containing the following properties:
             * Similarly, passing an `id` value for the `$id` variable is _*optional*_, unless the fragment wants to be refetched with a different `id`. When refetching a `@refetchable` fragment, Relay will already know the id of the rendered object.
         * `options`: *_[Optional]_* options object
             * `fetchPolicy`: Determines if cached data should be used, and when to send a network request based on cached data that is available. See the [Fetch Policies](../../guided-tour/reusing-cached-data/fetch-policies/) section for full specification.
+            * `metadata`: *_[Optional]_* Object passed to the network layer as `cacheConfig.metadata`, for request-specific information such as custom headers or tracing ids. Not part of the request identity: if an identical request is already in flight, it is reused and keeps its original metadata.
             * `onComplete`: Function that will be called whenever the refetch request has completed, including any incremental data payloads.
     * Return value:
         * `disposable`: Object containing a `dispose` function. Calling `disposable.dispose()` will cancel the refetch request.
