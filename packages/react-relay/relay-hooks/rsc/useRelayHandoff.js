@@ -41,6 +41,19 @@ const {
   Observable,
 } = require('relay-runtime');
 
+// Runs `callback` on a microtask, as relay-runtime's `resolveImmediate` does,
+// without `queueMicrotask`, which browsers before Chrome 71 lack. An error it
+// throws is reported as uncaught.
+function scheduleMicrotask(callback: () => void): void {
+  Promise.resolve()
+    .then(callback)
+    .catch((error: unknown) => {
+      setTimeout(() => {
+        throw error;
+      }, 0);
+    });
+}
+
 // Versions of React without insertion effects have no Activity either, so a
 // layout effect's cleanup runs only on unmount.
 const useInsertionEffect: typeof useLayoutEffect =
@@ -407,7 +420,7 @@ function waitForRefresh(
   if (root.refresh == null) {
     const state: HandoffRefresh = {
       // Without a promise, it is done once it replaced the reader.
-      promise: new Promise<void>(resolve => queueMicrotask(resolve))
+      promise: new Promise<void>(resolve => scheduleMicrotask(resolve))
         .then(() => refresh() ?? never)
         .then(
           () => {
@@ -512,7 +525,7 @@ hook useRelayHandoff(environment: IEnvironment, fragmentRef: unknown): unknown {
   useEffect(() => {
     if (read != null) {
       const roots = read.map(handoff => getRoot(environment, handoff));
-      queueMicrotask(() =>
+      scheduleMicrotask(() =>
         roots.forEach(root => {
           const release = root.release;
           root.release = null;
