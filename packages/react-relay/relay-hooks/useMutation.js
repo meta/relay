@@ -12,6 +12,7 @@
 'use strict';
 
 import type {
+  CacheConfig,
   CommitMutationConfig,
   DeclarativeMutationConfig,
   Disposable,
@@ -31,6 +32,7 @@ const {commitMutation: defaultCommitMutation} = require('relay-runtime');
 const {useState, useEffect, useRef, useCallback} = React;
 
 export type UseMutationConfig<TMutation extends MutationParameters> = {
+  cacheConfig?: CacheConfig,
   configs?: Array<DeclarativeMutationConfig>,
   onError?: ?(error: Error) => void,
   onCompleted?: ?(
@@ -51,6 +53,7 @@ export type UseMutationConfig<TMutation extends MutationParameters> = {
 };
 
 type UseMutationConfigInternal<TVariables, TData, TRawResponse> = {
+  cacheConfig?: CacheConfig,
   configs?: Array<DeclarativeMutationConfig>,
   onError?: ?(error: Error) => void,
   onCompleted?: ?(response: TData, errors: ?Array<PayloadError>) => void,
