@@ -422,6 +422,23 @@ it('calls onComplete when mutation successfully resolved', async () => {
   expect(isInFlightFn).toBeCalledWith(false);
 });
 
+it('passes cacheConfig through to the network layer', async () => {
+  const cacheConfig = {
+    metadata: {headers: {'X-Custom-Header': 'value'}},
+  };
+  const networkExecute = jest.spyOn(environment.getNetwork(), 'execute');
+  await render(environment, CommentCreateMutation);
+  await commit({cacheConfig, variables});
+
+  const operation = environment.executeMutation.mock.calls[0][0].operation;
+  expect(operation.request.cacheConfig).toEqual(cacheConfig);
+  expect(networkExecute).toHaveBeenCalledTimes(1);
+  expect(networkExecute.mock.calls[0][2]).toEqual({
+    ...cacheConfig,
+    force: true,
+  });
+});
+
 describe('change useMutation input', () => {
   let newEnv;
   let CommentCreateMutation2;
