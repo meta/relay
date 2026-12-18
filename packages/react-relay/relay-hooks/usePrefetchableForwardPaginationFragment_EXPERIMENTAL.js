@@ -302,7 +302,7 @@ hook usePrefetchableForwardPaginationFragment_EXPERIMENTAL<
                       hasNext,
                       // $FlowFixMe[incompatible-type]
                       data: fragmentData,
-                      getServerEdges: () => {
+                      getServerEdges: (): TEdgeData => {
                         const selector = getSelector(
                           // $FlowFixMe[incompatible-type]
                           edgesFragment,
@@ -387,7 +387,7 @@ hook usePrefetchableForwardPaginationFragment_EXPERIMENTAL<
                   hasNext,
                   // $FlowFixMe[incompatible-type]
                   data: fragmentData,
-                  getServerEdges: () => {
+                  getServerEdges: (): TEdgeData => {
                     const selector = getSelector(edgesFragment, edgeKeys);
                     if (selector == null) {
                       // $FlowFixMe[incompatible-type]
