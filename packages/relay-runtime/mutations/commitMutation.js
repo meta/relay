@@ -128,6 +128,7 @@ function commitMutation<
     }
   }
   if (configs) {
+    // $FlowFixMe[incompatible-type] experimental.no_reposition
     ({optimisticUpdater, updater} = RelayDeclarativeMutationConfig.convert<{
       variables: TVariables,
       /* $FlowFixMe[incompatible-type] error exposed when improving flow typing
@@ -137,6 +138,7 @@ function commitMutation<
   }
   const errors: Array<PayloadError> = [];
   const subscription = environment
+    // $FlowFixMe[incompatible-type] experimental.no_reposition
     .executeMutation<{
       variables: TVariables,
       /* $FlowFixMe[incompatible-type] error exposed when improving flow typing
