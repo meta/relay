@@ -245,36 +245,40 @@ function executeHandoff(
             first = false;
             step(() => sink.next(payload));
           };
+          const fail = (error: unknown) => {
+            if (active) {
+              const failure =
+                error instanceof Error
+                  ? error
+                  : new Error('Relay: The server query failed.');
+              root.error = failure;
+              step(() => {
+                root.status = 'idle';
+                sink.error(failure);
+              });
+            }
+          };
+          // `next` may be a Flight chunk, whose `then` returns nothing.
           const follow = (next: Promise<?RelayHandoffChunk>) => {
-            next.then(
-              chunk => {
-                if (!active) {
-                  return;
-                }
-                if (chunk == null) {
-                  step(() => {
-                    root.status = 'idle';
-                    sink.complete();
-                  });
-                  return;
-                }
+            next.then(chunk => {
+              if (!active) {
+                return;
+              }
+              if (chunk == null) {
+                step(() => {
+                  root.status = 'idle';
+                  sink.complete();
+                });
+                return;
+              }
+              try {
                 deliver(chunk.payload);
-                follow(chunk.next);
-              },
-              error => {
-                if (active) {
-                  const failure =
-                    error instanceof Error
-                      ? error
-                      : new Error('Relay: The server query failed.');
-                  root.error = failure;
-                  step(() => {
-                    root.status = 'idle';
-                    sink.error(failure);
-                  });
-                }
-              },
-            );
+              } catch (error: unknown) {
+                fail(error);
+                return;
+              }
+              follow(chunk.next);
+            }, fail);
           };
           root.status = 'running';
           if (firstPayload != null) {
