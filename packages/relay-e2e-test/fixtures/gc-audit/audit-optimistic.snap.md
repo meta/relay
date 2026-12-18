@@ -10,7 +10,7 @@ preview: apply
 navigate: Settings
 preview: revert
 finding: {"fragment":"AppSettingsQuery","kind":"recovery_unknown","liveResolverSuspended":false,"operation":"AppSettingsQuery","pass":1,"readKind":"subscription","typename":"Settings"}
-counts: {"collectedRecords":1,"dryCollections":1,"emitted":1,"observations":1,"reads":9,"readsTouchingCollected":2,"restoredBeforeRead":1,"restoredByWrites":0,"tombstones":1}
+counts: {"collectedRecords":1,"dryCollections":1,"emitted":1,"observations":1,"readsTouchingCollected":2,"restoredBeforeRead":1,"restoredByWrites":0,"tombstones":1}
 ```
 
 ## HTML

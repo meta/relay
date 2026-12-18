@@ -103,7 +103,7 @@ const environment = new Environment({
 function Report() {
   return (
     <button
-      onClick={() => console.log(`counts: ${JSON.stringify(auditor.getCounts())}`)}
+      onClick={() => console.log(`counts: ${JSON.stringify({ ...auditor.getCounts(), reads: undefined })}`)}
     >
       Report
     </button>

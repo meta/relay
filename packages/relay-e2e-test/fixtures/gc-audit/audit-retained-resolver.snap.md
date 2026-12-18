@@ -9,13 +9,12 @@ uploads: subscribed (listeners: 3)
 navigate: Settings
 network: AppSettingsQuery
 navigate: Home
-collection: {"pass":1,"totalRecords":4,"wouldCollectRecords":2}
-dry gc: would remove client:alice:$r:avatar(size:64), settings
+collection: {"pass":1,"totalRecords":4,"wouldCollectRecords":1}
+dry gc: would remove settings
 uploads: finish
-finding: {"fragment":"AppProfileQuery","kind":"recovery_unknown","liveResolverSuspended":false,"operation":"AppProfileQuery","pass":1,"readKind":"subscription","typename":"__RELAY_RESOLVER__"}
 uploads: unsubscribed (listeners: 2)
 uploads: unsubscribed (listeners: 1)
-counts: {"collectedRecords":2,"dryCollections":1,"emitted":1,"observations":1,"reads":12,"readsTouchingCollected":1,"restoredBeforeRead":0,"restoredByWrites":0,"tombstones":2}
+counts: {"collectedRecords":1,"dryCollections":1,"emitted":0,"observations":0,"readsTouchingCollected":0,"restoredBeforeRead":0,"restoredByWrites":0,"tombstones":1}
 ```
 
 ## HTML

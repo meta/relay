@@ -1,9 +1,3 @@
-## Runtime Error
-
-```
-Invariant Violation: Expected to find record for live resolver.
-```
-
 ## Console
 
 ```
@@ -13,18 +7,19 @@ uploads: subscribed (listeners: 2)
 uploads: subscribed (listeners: 3)
 navigate: Settings
 navigate: Home
-uploads: unsubscribed (listeners: 2)
-gc: removed client:alice:$r:avatar(size:64), settings; kept alice, client:root
+gc: removed settings; kept alice, client:alice:$r:avatar(size:64), client:root
 rerender
-warn: An error occurred in the <Profile> component.
-
-Consider adding an error boundary to your tree to customize error handling behavior.
-Visit https://react.dev/link/error-boundaries to learn more about error boundaries.
-
+uploads: subscribed (listeners: 4)
+uploads: subscribed (listeners: 5)
+uploads: finish
+uploads: unsubscribed (listeners: 4)
+uploads: unsubscribed (listeners: 3)
+uploads: unsubscribed (listeners: 2)
+uploads: unsubscribed (listeners: 1)
 ```
 
 ## HTML
 
 ```html
-
+<button>Upload photo</button><button>Finish upload</button><button>Rerender</button><main style="">Alice: photo.jpg (render 1)</main><nav><button>Home</button><button>Settings</button></nav><footer>Garbage collections: 1</footer>
 ```

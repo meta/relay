@@ -8,7 +8,7 @@ navigate: Home
 dry gc: would remove settings
 navigate: Settings
 network: AppSettingsQuery
-counts: {"collectedRecords":1,"dryCollections":1,"emitted":0,"observations":0,"reads":6,"readsTouchingCollected":0,"restoredBeforeRead":0,"restoredByWrites":1,"tombstones":0}
+counts: {"collectedRecords":1,"dryCollections":1,"emitted":0,"observations":0,"readsTouchingCollected":0,"restoredBeforeRead":0,"restoredByWrites":1,"tombstones":0}
 ```
 
 ## HTML

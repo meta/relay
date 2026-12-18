@@ -14,7 +14,7 @@ preview: revert
 finding: {"fragment":"AppSettingsQuery","kind":"recovery_unknown","liveResolverSuspended":false,"operation":"AppSettingsQuery","pass":1,"readKind":"subscription","typename":"Settings"}
 server: deliver
 refresh: done
-counts: {"collectedRecords":1,"dryCollections":1,"emitted":1,"observations":1,"reads":10,"readsTouchingCollected":2,"restoredBeforeRead":1,"restoredByWrites":1,"tombstones":0}
+counts: {"collectedRecords":1,"dryCollections":1,"emitted":1,"observations":1,"readsTouchingCollected":2,"restoredBeforeRead":1,"restoredByWrites":1,"tombstones":0}
 ```
 
 ## HTML

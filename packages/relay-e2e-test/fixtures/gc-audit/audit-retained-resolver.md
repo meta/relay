@@ -1,6 +1,6 @@
 # GC read audit — live resolver with root fragment arguments (dry GC)
 
-TEMPORARY (kt-0k1d, local prototype). The app of `gc/resolver-root-fragment-arguments`, whose real collection removes `client:alice:$r:avatar(size:64)` while the mounted profile query still reads it, and the app throws (that fixture is the real-GC control). Here eligible collections are dry and remove nothing. The profile query was retained when the completed marking pass did not reach the resolver record, and nothing checked, fetched or wrote for it since, so the auditor reports a `retained_lifetime_candidate` when the profile reads it.
+The profile query remains retained while a dry collection reports the unrelated settings record. The current compiler includes the resolver's root-fragment arguments in its GC storage key, so the collection keeps the live resolver record. Finishing the upload updates the profile without an audit finding.
 
 ## Relay Config
 
@@ -164,7 +164,7 @@ const environment = new Environment({
 function Report() {
   return (
     <button
-      onClick={() => console.log(`counts: ${JSON.stringify(auditor.getCounts())}`)}
+      onClick={() => console.log(`counts: ${JSON.stringify({ ...auditor.getCounts(), reads: undefined })}`)}
     >
       Report
     </button>

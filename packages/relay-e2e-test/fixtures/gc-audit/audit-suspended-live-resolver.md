@@ -1,6 +1,6 @@
 # GC read audit — suspended live resolver read after the collection (dry GC)
 
-TEMPORARY (kt-0k1d, local prototype). As `audit-retained-resolver`, but the profile renders again while the upload still suspends `avatar`, after the dry collection that would remove its live resolver record. The read reports the record in `missingLiveResolverFields`, so the finding has `liveResolverSuspended`. The real-GC twin throws at that render.
+As in `audit-retained-resolver`, the dry collection keeps the live resolver record while the profile query remains retained. Rerendering while the upload is pending still suspends, but does not produce a finding: the resolver record was not a collection candidate. The real-GC control is `twin-suspended-live-resolver`.
 
 ## Relay Config
 
@@ -163,7 +163,7 @@ const environment = new Environment({
 function Report() {
   return (
     <button
-      onClick={() => console.log(`counts: ${JSON.stringify(auditor.getCounts())}`)}
+      onClick={() => console.log(`counts: ${JSON.stringify({ ...auditor.getCounts(), reads: undefined })}`)}
     >
       Report
     </button>

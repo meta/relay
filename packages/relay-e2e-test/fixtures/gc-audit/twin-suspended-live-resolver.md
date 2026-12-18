@@ -1,7 +1,6 @@
-// expected-to-throw
 # GC read audit twin — suspended live resolver read after the collection (real GC)
 
-TEMPORARY (kt-0k1d). The real-GC control for `audit-suspended-live-resolver`: the app of `gc/resolver-root-fragment-arguments` with a render while the upload still suspends `avatar`.
+The real-GC control for `audit-suspended-live-resolver`. The retained profile query keeps its live resolver record, including its root-fragment arguments, while the collection removes settings. Rerendering during the upload suspends without throwing, and finishing the upload renders the photo.
 
 ## Relay Config
 
