@@ -92,7 +92,8 @@ function deliverClientOperation(
         }
         const received = chunk.payload;
         const payload: ClientOperationPayload = Array.isArray(received)
-          ? received.map(wrapPayload)
+          ? // $FlowFixMe[incompatible-type]
+            received.map(wrapPayload)
           : wrapPayload(received);
         React.startTransition(() => sink.next(payload));
         follow(chunk.next);
