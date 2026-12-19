@@ -22,4 +22,57 @@ If you need more advanced options of the Relay Compiler Config, the exhaustive f
 Install the [Relay VSCode extension](../editor-support.mdx) to get autocomplete, hover tips, and type checking for the options in your Relay config.
 :::
 
+## Multi-project configuration
+
+Use a multi-project config when one compiler invocation should build several projects that have different schemas, source directories, languages, output locations, or persistence settings.
+
+In a multi-project config, `sources` maps each source directory to a project name, and `projects` contains the settings for each named project. Relative paths are resolved from `root`:
+
+```json
+{
+  "root": ".",
+  "sources": {
+    "apps/storefront/src": "storefront",
+    "apps/admin/src": "admin"
+  },
+  "projects": {
+    "storefront": {
+      "language": "typescript",
+      "schema": "apps/storefront/schema.graphql",
+      "output": "apps/storefront/src/__generated__"
+    },
+    "admin": {
+      "language": "typescript",
+      "schema": "apps/admin/schema.graphql",
+      "output": "apps/admin/src/__generated__"
+    }
+  }
+}
+```
+
+A project can reference documents from another project when it sets `base` to that project's name. The base project's documents are available to the referencing project without producing output artifacts. Its schema extensions are also included, and its schema should be a subset of the referencing project's schema.
+
+```json
+{
+  "sources": {
+    "packages/shared/src": "shared",
+    "apps/storefront/src": "storefront"
+  },
+  "projects": {
+    "shared": {
+      "language": "typescript",
+      "schema": "packages/shared/schema.graphql"
+    },
+    "storefront": {
+      "base": "shared",
+      "language": "typescript",
+      "schema": "apps/storefront/schema.graphql",
+      "output": "apps/storefront/src/__generated__"
+    }
+  }
+}
+```
+
+The exhaustive schema below includes the remaining project-specific and shared options.
+
 <CompilerConfig schema={schema} definitions={schema.$defs} />
