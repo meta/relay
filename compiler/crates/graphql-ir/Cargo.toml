@@ -25,7 +25,7 @@ common = { path = "../common" }
 errors = { path = "../errors" }
 fnv = "1.0"
 graphql-syntax = { path = "../graphql-syntax" }
-indexmap = { version = "2.14.2", features = ["arbitrary", "rayon", "serde"] }
+indexmap = { version = "2.15.0", features = ["arbitrary", "rayon", "serde"] }
 intern = { path = "../intern" }
 schema = { path = "../schema" }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
