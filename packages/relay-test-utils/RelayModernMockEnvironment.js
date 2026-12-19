@@ -551,26 +551,26 @@ function createMockEnvironment(
 
   // $FlowExpectedError[cannot-write]
   environment.mockClear = () => {
-    environment.applyUpdate.mockClear();
-    environment.commitPayload.mockClear();
-    environment.getStore.mockClear();
-    environment.lookup.mockClear();
-    environment.check.mockClear();
-    environment.subscribe.mockClear();
-    environment.retain.mockClear();
-    environment.execute.mockClear();
-    environment.executeMutation.mockClear();
-    environment.executeSubscription.mockClear();
+    jest.mocked(environment.applyUpdate).mockClear();
+    jest.mocked(environment.commitPayload).mockClear();
+    jest.mocked(environment.getStore).mockClear();
+    jest.mocked(environment.lookup).mockClear();
+    jest.mocked(environment.check).mockClear();
+    jest.mocked(environment.subscribe).mockClear();
+    jest.mocked(environment.retain).mockClear();
+    jest.mocked(environment.execute).mockClear();
+    jest.mocked(environment.executeMutation).mockClear();
+    jest.mocked(environment.executeSubscription).mockClear();
 
     // $FlowExpectedError[prop-missing]
     store.getSource().clear?.();
 
-    store.getSource.mockClear();
-    store.lookup.mockClear();
-    store.notify.mockClear();
-    store.publish.mockClear();
-    store.retain.mockClear();
-    store.subscribe.mockClear();
+    jest.mocked(store.getSource).mockClear();
+    jest.mocked(store.lookup).mockClear();
+    jest.mocked(store.notify).mockClear();
+    jest.mocked(store.publish).mockClear();
+    jest.mocked(store.retain).mockClear();
+    jest.mocked(store.subscribe).mockClear();
 
     cache.clear();
     pendingOperations = [];

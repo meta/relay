@@ -71,6 +71,10 @@ type JestMockFn<TArguments extends ReadonlyArray<any>, TReturn> = {
    */
   mockRestore(): void,
   /**
+   * Returns the current implementation, or undefined for an unimplemented mock.
+   */
+  getMockImplementation(): undefined | ((...args: TArguments) => TReturn),
+  /**
    * Accepts a function that should be used as the implementation of the mock.
    * The mock itself will still record all calls that go into and instances
    * that come from itself -- the only difference is that the implementation
@@ -882,6 +886,11 @@ type JestObjectType = {
    * Determines if the given function is a mocked function.
    */
   isMockFunction(fn: any): boolean,
+  /**
+   * Returns `source`, typed as a mock function. Use it for a function that
+   * jest.mock() or jest.spyOn() already replaced with a mock.
+   */
+  mocked(source: any): JestMockFn<ReadonlyArray<any>, any>,
   /**
    * Alias of `createMockFromModule`.
    */

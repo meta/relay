@@ -160,7 +160,8 @@ describe('Configs: NODE_DELETE', () => {
     expect(callback.mock.calls.length).toBe(1);
     expect(optimisticUpdater).toBeCalled();
     callback.mockClear();
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, {
       data: {
         commentDelete: {
@@ -306,7 +307,8 @@ describe('Configs: RANGE_DELETE', () => {
     expect(callback.mock.calls.length).toBe(1);
     expect(optimisticUpdater).toBeCalled();
     callback.mockClear();
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, {
       data: {
         commentDelete: {
@@ -432,7 +434,8 @@ describe('Configs: RANGE_DELETE', () => {
     expect(callback.mock.calls.length).toBe(1);
     expect(optimisticUpdater).toBeCalled();
     callback.mockClear();
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, {
       data: {
         unfriend: {
@@ -611,7 +614,8 @@ describe('Configs: RANGE_ADD', () => {
     expect(callback.mock.calls.length).toBe(1);
     expect(optimisticUpdater).toBeCalled();
     callback.mockClear();
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, data);
     jest.runAllTimers();
     // Does not need to fire again since server data should be the same
@@ -680,7 +684,8 @@ describe('Configs: RANGE_ADD', () => {
         },
       },
     };
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, serverResponse);
     jest.runAllTimers();
 
@@ -836,7 +841,8 @@ describe('Configs: RANGE_ADD', () => {
     expect(callback.mock.calls.length).toBe(1);
     expect(optimisticUpdater).toBeCalled();
     callback.mockClear();
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, data);
     jest.runAllTimers();
     // Does not need to fire again since server data should be the same
@@ -902,7 +908,8 @@ describe('Configs: RANGE_ADD', () => {
     expect(callback.mock.calls.length).toBe(1);
     expect(optimisticUpdater).toBeCalled();
     callback.mockClear();
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, data);
     jest.runAllTimers();
     // Does not need to fire again since server data should be the same
@@ -982,7 +989,8 @@ describe('Configs: RANGE_ADD', () => {
 
     environment.subscribe(snapshot, callback);
 
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, serverResponse);
     jest.runAllTimers();
 

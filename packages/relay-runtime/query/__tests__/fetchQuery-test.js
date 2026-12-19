@@ -51,7 +51,7 @@ describe('fetchQuery', () => {
   beforeEach(() => {
     retained = [];
     environment = createMockEnvironment();
-    environment.retain.mockImplementation(obj => {
+    jest.mocked(environment.retain).mockImplementation(obj => {
       const idx = retained.push(obj);
       return {
         dispose: () => {
