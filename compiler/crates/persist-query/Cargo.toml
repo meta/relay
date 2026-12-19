@@ -12,7 +12,7 @@ license = "MIT"
 bytes = { version = "1.12.2", features = ["serde"] }
 http = "1.6.0"
 http-body-util = "0.1.5"
-hyper = { version = "=1.11.0", features = ["client", "http1", "http2"] }
+hyper = { version = "1.13.1", features = ["client", "http1", "http2"] }
 hyper-tls = "0.6"
 hyper-util = { version = "0.1.22", features = ["client-legacy", "http1", "http2", "server-auto", "service", "tokio"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
