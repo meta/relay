@@ -592,7 +592,7 @@ describe('useRefetchableFragmentInternal (%s)', () => {
       // Assert query is retained by loadQuery and
       // temporarily retained while component is suspended
       expect(env.retain).toBeCalledTimes(2);
-      expect(env.retain.mock.calls[0][0]).toEqual(
+      expect(jest.mocked(env.retain).mock.calls[0][0]).toEqual(
         expected.refetchQuery ?? refetchQuery,
       );
     }
@@ -1402,8 +1402,8 @@ describe('useRefetchableFragmentInternal (%s)', () => {
       );
 
       commitSpy.mockClear();
-      environment.executeWithSource.mockClear();
-      environment.retain.mockClear();
+      jest.mocked(environment.executeWithSource).mockClear();
+      jest.mocked(environment.retain).mockClear();
       release.mockClear();
 
       TestRenderer.act(() => {
@@ -1473,8 +1473,8 @@ describe('useRefetchableFragmentInternal (%s)', () => {
       );
 
       commitSpy.mockClear();
-      environment.executeWithSource.mockClear();
-      environment.retain.mockClear();
+      jest.mocked(environment.executeWithSource).mockClear();
+      jest.mocked(environment.retain).mockClear();
       release.mockClear();
 
       TestRenderer.act(() => {
@@ -1527,8 +1527,8 @@ describe('useRefetchableFragmentInternal (%s)', () => {
       );
 
       commitSpy.mockClear();
-      environment.executeWithSource.mockClear();
-      environment.retain.mockClear();
+      jest.mocked(environment.executeWithSource).mockClear();
+      jest.mocked(environment.retain).mockClear();
       release.mockClear();
 
       TestRenderer.act(() => {
@@ -1596,8 +1596,8 @@ describe('useRefetchableFragmentInternal (%s)', () => {
       );
 
       commitSpy.mockClear();
-      environment.executeWithSource.mockClear();
-      environment.retain.mockClear();
+      jest.mocked(environment.executeWithSource).mockClear();
+      jest.mocked(environment.retain).mockClear();
       release.mockClear();
 
       TestRenderer.act(() => {
@@ -1686,8 +1686,8 @@ describe('useRefetchableFragmentInternal (%s)', () => {
 
         const doAndAssertRefetch = (fragmentResults: Array<{data: any}>) => {
           commitSpy.mockClear();
-          environment.executeWithSource.mockClear();
-          environment.retain.mockClear();
+          jest.mocked(environment.executeWithSource).mockClear();
+          jest.mocked(environment.retain).mockClear();
 
           TestRenderer.act(() => {
             // We use fetchPolicy network-only to ensure the call to refetch
@@ -1761,8 +1761,8 @@ describe('useRefetchableFragmentInternal (%s)', () => {
         });
 
         // Call refetch a second time
-        environment.executeWithSource.mockClear();
-        environment.retain.mockClear();
+        jest.mocked(environment.executeWithSource).mockClear();
+        jest.mocked(environment.retain).mockClear();
         const refetchVariables2 = {id: '4', scale: 16};
         const refetchQuery2 = createOperationDescriptor(
           gqlRefetchQuery,
@@ -1867,8 +1867,8 @@ describe('useRefetchableFragmentInternal (%s)', () => {
         });
 
         // Call refetch a second time
-        environment.executeWithSource.mockClear();
-        environment.retain.mockClear();
+        jest.mocked(environment.executeWithSource).mockClear();
+        jest.mocked(environment.retain).mockClear();
         const refetchVariables2 = {id: '4', scale: 16};
         const refetchQuery2 = createOperationDescriptor(
           gqlRefetchQuery,
@@ -1992,8 +1992,8 @@ describe('useRefetchableFragmentInternal (%s)', () => {
         });
 
         // Call refetch a second time
-        environment.executeWithSource.mockClear();
-        environment.retain.mockClear();
+        jest.mocked(environment.executeWithSource).mockClear();
+        jest.mocked(environment.retain).mockClear();
         const refetchVariables2 = {id: '4', scale: 16};
         const refetchQuery2 = createOperationDescriptor(
           gqlRefetchQuery,
@@ -2017,7 +2017,7 @@ describe('useRefetchableFragmentInternal (%s)', () => {
         });
 
         // Switch back to initial refetch
-        environment.retain.mockClear();
+        jest.mocked(environment.retain).mockClear();
         TestRenderer.act(() => {
           refetch(
             {id: '1'},
@@ -2120,7 +2120,7 @@ describe('useRefetchableFragmentInternal (%s)', () => {
         expectFragmentResults([{data: refetchingUser}]);
 
         // Call refetch a second time
-        environment.executeWithSource.mockClear();
+        jest.mocked(environment.executeWithSource).mockClear();
         const refetchVariables2 = {id: '4', scale: 16};
         TestRenderer.act(() => {
           refetch(
@@ -3067,7 +3067,7 @@ describe('useRefetchableFragmentInternal (%s)', () => {
             refetchQuery,
             refetchVariables,
           });
-          environment.executeWithSource.mockClear();
+          jest.mocked(environment.executeWithSource).mockClear();
 
           // Mock network response
           TestRenderer.act(() => {
@@ -3096,7 +3096,7 @@ describe('useRefetchableFragmentInternal (%s)', () => {
             ...createFragmentRef('4', refetchQuery),
           };
           expectFragmentResults([{data: refetchedUser}]);
-          environment.retain.mockClear();
+          jest.mocked(environment.retain).mockClear();
           release.mockClear();
 
           // Call refetch again with store-only policy
@@ -4039,7 +4039,7 @@ describe('useRefetchableFragmentInternal (%s)', () => {
 
         // Refetch on another enironment afterwards should work
         commitSpy.mockClear();
-        environment.executeWithSource.mockClear();
+        jest.mocked(environment.executeWithSource).mockClear();
         const anotherNewEnvironment = createMockEnvironment();
         TestRenderer.act(() => jest.runAllImmediates());
 

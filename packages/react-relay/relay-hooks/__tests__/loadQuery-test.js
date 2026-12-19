@@ -211,8 +211,9 @@ describe('loadQuery', () => {
         return {dispose: disposeOnloadCallback};
       });
 
-    const originalExecuteWithSource =
-      environment.executeWithSource.getMockImplementation();
+    const originalExecuteWithSource = nullthrows(
+      jest.mocked(environment.executeWithSource).getMockImplementation(),
+    );
     executeObservable = undefined;
     executeUnsubscribe = undefined;
 

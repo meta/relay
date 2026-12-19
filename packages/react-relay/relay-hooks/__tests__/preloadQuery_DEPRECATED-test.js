@@ -16,6 +16,7 @@ import type {
   INetwork,
   OperationAvailabilityConfig,
 } from 'relay-runtime/network/RelayNetworkTypes';
+import type {IEnvironment} from 'relay-runtime/store/RelayStoreTypes';
 
 const preloadQuery_DEPRECATED = require('../preloadQuery_DEPRECATED');
 const nullthrows = require('nullthrows');
@@ -124,12 +125,10 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
                   }),
                 });
 
-          const environmentCheck = environment.check;
-          check = jest.fn((...args) =>
-            /* $FlowFixMe[invalid-this-arg] Error exposed after fixing this
-             * typing unsoundness in flow */
-            environmentCheck.apply(environment, args),
-          );
+          const checkedEnvironment: IEnvironment = environment;
+          const environmentCheck =
+            checkedEnvironment.check.bind(checkedEnvironment);
+          check = jest.fn((...args) => environmentCheck(...args));
           (environment as $FlowFixMe).check = check;
           variables = {id: '4'};
           operation = createOperationDescriptor(query, variables);

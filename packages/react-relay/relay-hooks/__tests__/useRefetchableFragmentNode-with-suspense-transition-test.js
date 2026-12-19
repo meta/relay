@@ -170,7 +170,7 @@ describe('useRefetchableFragmentNode with useTransition', () => {
       // Assert query is retained by loadQuery and
       // tentatively retained while component is suspended
       expect(environment.retain).toBeCalledTimes(2);
-      expect(environment.retain.mock.calls[0][0]).toEqual(
+      expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
         expected.refetchQuery ?? refetchQuery,
       );
     }
@@ -397,7 +397,9 @@ describe('useRefetchableFragmentNode with useTransition', () => {
 
         // Assert refetch query was retained by loadQuery and the component
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(refetchQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          refetchQuery,
+        );
       });
 
       describe('multiple refetches', () => {
@@ -454,7 +456,7 @@ describe('useRefetchableFragmentNode with useTransition', () => {
           });
 
           // Call refetch a second time
-          environment.executeWithSource.mockClear();
+          jest.mocked(environment.executeWithSource).mockClear();
           const refetchVariables2 = {id: '4', scale: 16};
           const refetchQuery2 = createOperationDescriptor(
             gqlRefetchQuery,
@@ -584,7 +586,7 @@ describe('useRefetchableFragmentNode with useTransition', () => {
           });
 
           // Call refetch a second time
-          environment.executeWithSource.mockClear();
+          jest.mocked(environment.executeWithSource).mockClear();
           const refetchVariables2 = {id: '4', scale: 16};
           const refetchQuery2 = createOperationDescriptor(
             gqlRefetchQuery,
@@ -725,7 +727,7 @@ describe('useRefetchableFragmentNode with useTransition', () => {
           });
 
           // Call refetch a second time
-          environment.executeWithSource.mockClear();
+          jest.mocked(environment.executeWithSource).mockClear();
           const refetchVariables2 = {id: '4', scale: 16};
           const refetchQuery2 = createOperationDescriptor(
             gqlRefetchQuery,
@@ -760,7 +762,7 @@ describe('useRefetchableFragmentNode with useTransition', () => {
 
           // Switch back to initial refetch, assert network
           // request doesn't fire again
-          environment.executeWithSource.mockClear();
+          jest.mocked(environment.executeWithSource).mockClear();
           refetch(
             {id: '2'},
             {

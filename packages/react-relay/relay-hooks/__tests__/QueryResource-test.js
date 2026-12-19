@@ -115,7 +115,7 @@ describe('QueryResource', () => {
     );
 
     release = jest.fn<ReadonlyArray<unknown>, unknown>();
-    environment.retain.mockImplementation((...args) => {
+    jest.mocked(environment.retain).mockImplementation((...args) => {
       return {
         dispose: release,
       };
@@ -2213,7 +2213,9 @@ describe('QueryResource', () => {
       );
       expect(environment.execute).toBeCalledTimes(1);
       expect(environment.retain).toBeCalledTimes(1);
-      expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+      expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+        queryMissingData,
+      );
 
       // Data retention ownership is established permanently:
       // - Temporary retain is released
@@ -2221,7 +2223,9 @@ describe('QueryResource', () => {
       const disposable = QueryResource.retain(result);
       expect(release).toBeCalledTimes(0);
       expect(environment.retain).toBeCalledTimes(1);
-      expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+      expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+        queryMissingData,
+      );
 
       // Running timers won't release the query since it has been
       // permanently retained
@@ -2259,7 +2263,9 @@ describe('QueryResource', () => {
       expect(environment.execute).toBeCalledTimes(1);
       expect(release).toBeCalledTimes(0);
       expect(environment.retain).toBeCalledTimes(1);
-      expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+      expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+        queryMissingData,
+      );
 
       // Running timers before calling `retain` auto-releases the query
       // retained during `read`
@@ -2280,7 +2286,9 @@ describe('QueryResource', () => {
       const disposable = QueryResource.retain(result);
       expect(release).toBeCalledTimes(1);
       expect(environment.retain).toBeCalledTimes(2);
-      expect(environment.retain.mock.calls[1][0]).toEqual(queryMissingData);
+      expect(jest.mocked(environment.retain).mock.calls[1][0]).toEqual(
+        queryMissingData,
+      );
 
       // Assert that disposing releases the query
       disposable.dispose();
@@ -2305,7 +2313,7 @@ describe('QueryResource', () => {
       expect(environment.execute).toBeCalledTimes(0);
       expect(release).toBeCalledTimes(0);
       expect(environment.retain).toBeCalledTimes(1);
-      expect(environment.retain.mock.calls[0][0]).toEqual(query);
+      expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(query);
 
       // Running timers before calling `retain` auto-releases the query
       // retained during `read`
@@ -2316,7 +2324,7 @@ describe('QueryResource', () => {
       const disposable = QueryResource.retain(result);
       expect(release).toBeCalledTimes(1);
       expect(environment.retain).toBeCalledTimes(2);
-      expect(environment.retain.mock.calls[1][0]).toEqual(query);
+      expect(jest.mocked(environment.retain).mock.calls[1][0]).toEqual(query);
 
       // Assert that disposing releases the query
       disposable.dispose();
@@ -2334,7 +2342,9 @@ describe('QueryResource', () => {
       // Assert query is temporarily retained
       expect(release).toBeCalledTimes(0);
       expect(environment.retain).toBeCalledTimes(1);
-      expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+      expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+        queryMissingData,
+      );
 
       // Assert rerquest was started
       expect(environment.execute).toBeCalledTimes(1);
@@ -2369,7 +2379,9 @@ describe('QueryResource', () => {
       // Assert query is temporarily retained
       expect(release).toBeCalledTimes(0);
       expect(environment.retain).toBeCalledTimes(1);
-      expect(environment.retain.mock.calls[0][0]).toEqual(liveQueryMissingData);
+      expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+        liveQueryMissingData,
+      );
 
       // Assert rerquest was started
       expect(environment.execute).toBeCalledTimes(1);
@@ -2445,7 +2457,9 @@ describe('QueryResource', () => {
         // Assert query is temporarily retained
         expect(release).toBeCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         const result = QueryResource.prepare(
           queryMissingData,
@@ -2456,7 +2470,9 @@ describe('QueryResource', () => {
         // Assert query is still temporarily retained
         expect(release).toHaveBeenCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         // Assert network is only called once
         expect(environment.execute).toBeCalledTimes(1);
@@ -2485,7 +2501,9 @@ describe('QueryResource', () => {
         // Assert query is temporarily retained
         expect(release).toBeCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         const result = QueryResource.prepare(
           queryMissingData,
@@ -2496,7 +2514,9 @@ describe('QueryResource', () => {
         // Assert query is still temporarily retained
         expect(release).toHaveBeenCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         // Assert network is only called once
         expect(environment.execute).toBeCalledTimes(1);
@@ -2531,7 +2551,9 @@ describe('QueryResource', () => {
         // Assert query is temporarily retained
         expect(release).toBeCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         // Assert network is called once
         expect(environment.execute).toBeCalledTimes(1);
@@ -2561,7 +2583,9 @@ describe('QueryResource', () => {
         // Assert query is still retained
         expect(release).toHaveBeenCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         // Assert that disposing the first disposable doesn't release the
         // query since it's still temporarily retained
@@ -2599,7 +2623,9 @@ describe('QueryResource', () => {
         // Assert query is temporarily retained
         expect(release).toBeCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         const result2 = QueryResource.prepare(
           queryMissingData,
@@ -2610,7 +2636,9 @@ describe('QueryResource', () => {
         // Assert query is still temporarily retained
         expect(release).toHaveBeenCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         // Assert network is only called once
         expect(environment.execute).toBeCalledTimes(1);
@@ -2693,7 +2721,9 @@ describe('QueryResource', () => {
         // Assert query is temporarily retained
         expect(release).toBeCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         const result2 = QueryResource.prepare(
           queryMissingData,
@@ -2704,7 +2734,9 @@ describe('QueryResource', () => {
         // Assert query is still temporarily retained
         expect(release).toHaveBeenCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         // Assert network is only called once
         expect(environment.execute).toBeCalledTimes(1);
@@ -2782,7 +2814,9 @@ describe('QueryResource', () => {
         // Assert query is temporarily retained
         expect(release).toBeCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         // Assert network is called
         expect(environment.execute).toBeCalledTimes(1);
@@ -2803,7 +2837,9 @@ describe('QueryResource', () => {
         // Assert query is still retained
         expect(release).toHaveBeenCalledTimes(0);
         expect(environment.retain).toBeCalledTimes(1);
-        expect(environment.retain.mock.calls[0][0]).toEqual(queryMissingData);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          queryMissingData,
+        );
 
         // First disposable will be called when query component finally unmounts
         disposable1.dispose();
@@ -2871,7 +2907,7 @@ describe('QueryResource, with an environment meant for SSR', () => {
     fetchObservable = fetchQuery(environment, query);
 
     release = jest.fn<ReadonlyArray<unknown>, unknown>();
-    environment.retain.mockImplementation((...args) => {
+    jest.mocked(environment.retain).mockImplementation((...args) => {
       return {
         dispose: release,
       };

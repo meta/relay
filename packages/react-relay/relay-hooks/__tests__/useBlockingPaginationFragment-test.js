@@ -16,6 +16,7 @@ import type {
   Direction,
   OperationDescriptor,
   RelayContext,
+  Subscription,
   Variables,
 } from 'relay-runtime';
 
@@ -142,6 +143,11 @@ describe('useBlockingPaginationFragment', () => {
       },
       [ID_KEY]: id,
     };
+  }
+
+  function executeSubscriptions(): Array<Subscription> {
+    // $FlowFixMe[prop-missing] the mock environment records them on the mock
+    return jest.mocked(environment.execute).mock.subscriptions;
   }
 
   beforeEach(() => {
@@ -732,7 +738,7 @@ describe('useBlockingPaginationFragment', () => {
 
     beforeEach(() => {
       release = jest.fn<ReadonlyArray<unknown>, unknown>();
-      environment.retain.mockImplementation((...args) => {
+      jest.mocked(environment.retain).mockImplementation((...args) => {
         return {
           dispose: release,
         };
@@ -872,7 +878,7 @@ describe('useBlockingPaginationFragment', () => {
         fetchQuery(environment, query).subscribe({});
 
         const callback = jest.fn<[Error | null], void>();
-        environment.execute.mockClear();
+        jest.mocked(environment.execute).mockClear();
         await renderFragment();
 
         await expectFragmentResults([
@@ -902,13 +908,13 @@ describe('useBlockingPaginationFragment', () => {
               hasPrevious: false,
             },
           ]);
-          expect(environment.execute.mock.subscriptions.length).toBe(0);
+          expect(executeSubscriptions().length).toBe(0);
           await act(async () => {
             loadNext(1, {onComplete: callback});
           });
-          expect(environment.execute.mock.subscriptions.length).toBe(1);
+          expect(executeSubscriptions().length).toBe(1);
           const unsubscribe = jest.spyOn(
-            environment.execute.mock.subscriptions[0],
+            executeSubscriptions()[0],
             'unsubscribe',
           );
 
@@ -951,13 +957,13 @@ describe('useBlockingPaginationFragment', () => {
               hasPrevious: false,
             },
           ]);
-          expect(environment.execute.mock.subscriptions.length).toBe(0);
+          expect(executeSubscriptions().length).toBe(0);
           await act(async () => {
             loadNext(1, {onComplete: callback});
           });
-          expect(environment.execute.mock.subscriptions.length).toBe(1);
+          expect(executeSubscriptions().length).toBe(1);
           const unsubscribe = jest.spyOn(
-            environment.execute.mock.subscriptions[0],
+            executeSubscriptions()[0],
             'unsubscribe',
           );
 
@@ -1424,7 +1430,7 @@ describe('useBlockingPaginationFragment', () => {
         // Paginate a second time
         renderSpy.mockClear();
         callback.mockClear();
-        environment.execute.mockClear();
+        jest.mocked(environment.execute).mockClear();
         await act(async () => {
           loadNext(1, {onComplete: callback});
         });
@@ -2852,13 +2858,13 @@ describe('useBlockingPaginationFragment', () => {
               hasPrevious: false,
             },
           ]);
-          expect(environment.execute.mock.subscriptions.length).toBe(0);
+          expect(executeSubscriptions().length).toBe(0);
           await act(async () => {
             loadNext(1, {onComplete: callback});
           });
-          expect(environment.execute.mock.subscriptions.length).toBe(1);
+          expect(executeSubscriptions().length).toBe(1);
           const unsubscribe = jest.spyOn(
-            environment.execute.mock.subscriptions[0],
+            executeSubscriptions()[0],
             'unsubscribe',
           );
 
@@ -2956,13 +2962,13 @@ describe('useBlockingPaginationFragment', () => {
               hasPrevious: false,
             },
           ]);
-          expect(environment.execute.mock.subscriptions.length).toBe(0);
+          expect(executeSubscriptions().length).toBe(0);
           await act(async () => {
             loadNext(1, {onComplete: callback});
           });
-          expect(environment.execute.mock.subscriptions.length).toBe(1);
+          expect(executeSubscriptions().length).toBe(1);
           const unsubscribe = jest.spyOn(
-            environment.execute.mock.subscriptions[0],
+            executeSubscriptions()[0],
             'unsubscribe',
           );
 
@@ -3071,13 +3077,13 @@ describe('useBlockingPaginationFragment', () => {
               hasPrevious: false,
             },
           ]);
-          expect(environment.execute.mock.subscriptions.length).toBe(0);
+          expect(executeSubscriptions().length).toBe(0);
           await act(async () => {
             loadNext(1, {onComplete: callback});
           });
-          expect(environment.execute.mock.subscriptions.length).toBe(1);
+          expect(executeSubscriptions().length).toBe(1);
           const unsubscribe = jest.spyOn(
-            environment.execute.mock.subscriptions[0],
+            executeSubscriptions()[0],
             'unsubscribe',
           );
 
@@ -3127,13 +3133,13 @@ describe('useBlockingPaginationFragment', () => {
           ]);
 
           let disposable;
-          expect(environment.execute.mock.subscriptions.length).toBe(0);
+          expect(executeSubscriptions().length).toBe(0);
           await act(async () => {
             disposable = loadNext(1, {onComplete: callback});
           });
-          expect(environment.execute.mock.subscriptions.length).toBe(1);
+          expect(executeSubscriptions().length).toBe(1);
           const unsubscribe = jest.spyOn(
-            environment.execute.mock.subscriptions[0],
+            executeSubscriptions()[0],
             'unsubscribe',
           );
 
@@ -3759,7 +3765,7 @@ describe('useBlockingPaginationFragment', () => {
         // Assert query is retained by loadQuery
         // and tentatively retained while component is suspended
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
           expected.refetchQuery ?? paginationQuery,
         );
       }
@@ -3873,7 +3879,9 @@ describe('useBlockingPaginationFragment', () => {
         // Assert refetch query was retained by loadQuery and the component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
       });
 
       it('refetches new variables correctly when refetching same id', async () => {
@@ -3985,7 +3993,9 @@ describe('useBlockingPaginationFragment', () => {
         // Assert refetch query was retained by loadQuery and the component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
       });
 
       it('refetches with correct id from refetchable fragment when using nested fragment', async () => {
@@ -4163,7 +4173,9 @@ describe('useBlockingPaginationFragment', () => {
         // Assert refetch query was retained by loadQuery and the component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
       });
 
       it('loads more items correctly after refetching', async () => {
@@ -4275,10 +4287,12 @@ describe('useBlockingPaginationFragment', () => {
         // Assert refetch query was retained by loadQuery and the component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
 
         // Paginate after refetching
-        environment.execute.mockClear();
+        jest.mocked(environment.execute).mockClear();
         await act(async () => {
           loadNext(1);
         });

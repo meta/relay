@@ -64,7 +64,9 @@ function expectToHaveFetched(
   query: OperationDescriptor,
 ) {
   expect(environment.execute).toBeCalledTimes(1);
-  expect(environment.execute.mock.calls[0][0].operation).toMatchObject({
+  expect(
+    jest.mocked(environment.execute).mock.calls[0][0].operation,
+  ).toMatchObject({
     fragment: expect.anything(),
     root: expect.anything(),
     request: {
@@ -261,7 +263,7 @@ it('does not dispose and GC the query when hiding within store TTL', async () =>
   expectToHaveFetched(environment, query);
   expect(renderFn).not.toBeCalled();
   expect(environment.retain).toHaveBeenCalledTimes(1);
-  environment.execute.mockClear();
+  jest.mocked(environment.execute).mockClear();
   renderFn.mockClear();
 
   await ReactTestingLibrary.act(() => {
@@ -350,7 +352,7 @@ it('disposes and GCs the query when hiding past query TTL in the store', async (
   expectToHaveFetched(environment, query);
   expect(renderFn).not.toBeCalled();
   expect(environment.retain).toHaveBeenCalledTimes(1);
-  environment.execute.mockClear();
+  jest.mocked(environment.execute).mockClear();
   renderFn.mockClear();
 
   await ReactTestingLibrary.act(() => {
@@ -402,7 +404,7 @@ it('does not dispose the temporary retain when hiding before committing', async 
   expectToHaveFetched(environment, query);
   expect(renderFn).not.toBeCalled();
   expect(environment.retain).toHaveBeenCalledTimes(1);
-  environment.execute.mockClear();
+  jest.mocked(environment.execute).mockClear();
   renderFn.mockClear();
 
   await ReactTestingLibrary.act(() => {

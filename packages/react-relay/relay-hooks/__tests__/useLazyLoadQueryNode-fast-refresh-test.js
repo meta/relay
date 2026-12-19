@@ -58,7 +58,9 @@ function expectToHaveFetched(
   },
 ) {
   expect(environment.execute).toBeCalledTimes(1);
-  expect(environment.execute.mock.calls[0][0].operation).toMatchObject({
+  expect(
+    jest.mocked(environment.execute).mock.calls[0][0].operation,
+  ).toMatchObject({
     fragment: expect.anything(),
     root: expect.anything(),
     request: {
@@ -163,7 +165,7 @@ describe('useLazyLoadQueryNode-fast-refresh', () => {
     // $FlowFixMe[invalid-tuple-arity] Error found while enabling LTI on this file
     await expectToBeRendered(renderFn, data);
 
-    environment.execute.mockClear();
+    jest.mocked(environment.execute).mockClear();
     renderFn.mockClear();
     function V2(props: any) {
       const _query = createOperationDescriptor(gqlQuery, props.variables);

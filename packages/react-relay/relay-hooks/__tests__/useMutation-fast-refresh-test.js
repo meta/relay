@@ -112,7 +112,8 @@ describe('useLazyLoadQueryNode', () => {
     expect(isInFlightFn).toBeCalledWith(true);
 
     isInFlightFn.mockClear();
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     await act(() => environment.mock.resolve(operation, data));
     expect(isInFlightFn).toBeCalledTimes(1);
     expect(isInFlightFn).toBeCalledWith(false);

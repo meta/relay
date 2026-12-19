@@ -19,6 +19,7 @@ const RelayEnvironmentProvider = require('../RelayEnvironmentProvider');
 const usePreloadedQuery = require('../usePreloadedQuery');
 const useQueryLoader = require('../useQueryLoader');
 const ReactTestingLibrary = require('@testing-library/react');
+const nullthrows = require('nullthrows');
 const React = require('react');
 const {act} = require('react');
 const {
@@ -92,8 +93,9 @@ beforeEach(() => {
 
   environment = createMockEnvironment({network: Network.create(fetch)});
 
-  const originalExecuteWithSource =
-    environment.executeWithSource.getMockImplementation();
+  const originalExecuteWithSource = nullthrows(
+    jest.mocked(environment.executeWithSource).getMockImplementation(),
+  );
   executeObservable = undefined;
 
   jest

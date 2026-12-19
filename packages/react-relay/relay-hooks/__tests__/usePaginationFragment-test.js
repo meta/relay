@@ -873,7 +873,7 @@ describe.each([
 
     beforeEach(() => {
       release = jest.fn<ReadonlyArray<unknown>, unknown>();
-      environment.retain.mockImplementation((...args) => {
+      jest.mocked(environment.retain).mockImplementation((...args) => {
         return {
           dispose: release,
         };
@@ -3708,7 +3708,7 @@ describe.each([
         // Assert query is retained by loadQuery and
         // tentatively retained while component is suspended
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
           expected.refetchQuery ?? paginationQuery,
         );
       }
@@ -3828,7 +3828,9 @@ describe.each([
         // Assert refetch query was retained by loadQuery and the component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
       });
 
       it('refetches new variables correctly when refetching same id', () => {
@@ -3946,7 +3948,9 @@ describe.each([
         // Assert refetch query was retained by loadQuery and the component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
       });
 
       it('refetches with correct id from refetchable fragment when using nested fragment', () => {
@@ -4130,7 +4134,9 @@ describe.each([
         // Assert refetch query was retained by loadQuery and the component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
       });
 
       it('loads more items correctly after refetching', () => {
@@ -4248,7 +4254,9 @@ describe.each([
         // Assert refetch query was retained by loadQuery and the component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
 
         // Paginate after refetching
         fetch.mockClear();

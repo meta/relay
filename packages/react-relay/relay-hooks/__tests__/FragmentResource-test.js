@@ -792,6 +792,12 @@ describe('FragmentResource', () => {
       callback = jest.fn<[], void>();
     });
 
+    // The `dispose` of the latest `environment.subscribe()` call.
+    function latestSubscribeDispose() {
+      return jest.mocked(environment.subscribe).mock.results.at(-1)?.value
+        .dispose;
+    }
+
     it('subscribes to the fragment that was `read`', () => {
       let result = FragmentResource.read(
         getFragment(UserFragment),
@@ -808,7 +814,7 @@ describe('FragmentResource', () => {
 
       const disposable = FragmentResource.subscribe(result, callback);
       expect(environment.subscribe).toBeCalledTimes(1);
-      expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+      expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
       // Update data
       environment.commitPayload(query, {
@@ -838,7 +844,7 @@ describe('FragmentResource', () => {
 
       disposable.dispose();
       expect(environment.subscribe).toBeCalledTimes(1);
-      expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+      expect(latestSubscribeDispose()).toBeCalledTimes(1);
     });
 
     it('immediately notifies of data updates that were missed between calling `read` and `subscribe`', () => {
@@ -866,7 +872,7 @@ describe('FragmentResource', () => {
 
       const disposable = FragmentResource.subscribe(result, callback);
       expect(environment.subscribe).toBeCalledTimes(1);
-      expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+      expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
       // Assert that callback was immediately called
       expect(callback).toBeCalledTimes(1);
@@ -913,7 +919,7 @@ describe('FragmentResource', () => {
 
       disposable.dispose();
       expect(environment.subscribe).toBeCalledTimes(1);
-      expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+      expect(latestSubscribeDispose()).toBeCalledTimes(1);
     });
 
     it('immediately notifies of data updates that were missed between calling `read` and `subscribe` (revert to original value)', () => {
@@ -941,7 +947,7 @@ describe('FragmentResource', () => {
 
       const disposable = FragmentResource.subscribe(result, callback);
       expect(environment.subscribe).toBeCalledTimes(1);
-      expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+      expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
       // Assert that callback was immediately called
       expect(callback).toBeCalledTimes(1);
@@ -988,7 +994,7 @@ describe('FragmentResource', () => {
 
       disposable.dispose();
       expect(environment.subscribe).toBeCalledTimes(1);
-      expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+      expect(latestSubscribeDispose()).toBeCalledTimes(1);
     });
 
     it("doesn't subscribe when result was null", () => {
@@ -1047,11 +1053,11 @@ describe('FragmentResource', () => {
 
         const disposable1 = FragmentResource.subscribe(result, callback1);
         expect(environment.subscribe).toBeCalledTimes(1);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+        expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
         const disposable2 = FragmentResource.subscribe(result, callback2);
         expect(environment.subscribe).toBeCalledTimes(2);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+        expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
         // Update data once
         environment.commitPayload(query, {
@@ -1077,7 +1083,7 @@ describe('FragmentResource', () => {
         // Unsubscribe the second listener
         disposable2.dispose();
         expect(environment.subscribe).toBeCalledTimes(2);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+        expect(latestSubscribeDispose()).toBeCalledTimes(1);
 
         // Update data again
         environment.commitPayload(query, {
@@ -1128,7 +1134,7 @@ describe('FragmentResource', () => {
 
         const disposable = FragmentResource.subscribe(result, callback);
         expect(environment.subscribe).toBeCalledTimes(1);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+        expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
         // Update data
         environment.commitPayload(query, {
@@ -1152,7 +1158,7 @@ describe('FragmentResource', () => {
 
         disposable.dispose();
         expect(environment.subscribe).toBeCalledTimes(1);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+        expect(latestSubscribeDispose()).toBeCalledTimes(1);
       });
 
       it('immediately notifies of data updates that were missed between calling `read` and `subscribe`', () => {
@@ -1184,7 +1190,7 @@ describe('FragmentResource', () => {
 
         const disposable = FragmentResource.subscribe(result, callback);
         expect(environment.subscribe).toBeCalledTimes(1);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+        expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
         // Assert that callback was immediately called
         expect(callback).toBeCalledTimes(1);
@@ -1219,7 +1225,7 @@ describe('FragmentResource', () => {
 
         disposable.dispose();
         expect(environment.subscribe).toBeCalledTimes(1);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+        expect(latestSubscribeDispose()).toBeCalledTimes(1);
       });
 
       it('correctly subscribes to a plural fragment with multiple records', () => {
@@ -1267,7 +1273,7 @@ describe('FragmentResource', () => {
 
         const disposable = FragmentResource.subscribe(result, callback);
         expect(environment.subscribe).toBeCalledTimes(2);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+        expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
         // Update data
         environment.commitPayload(query, {
@@ -1294,7 +1300,7 @@ describe('FragmentResource', () => {
 
         disposable.dispose();
         expect(environment.subscribe).toBeCalledTimes(2);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+        expect(latestSubscribeDispose()).toBeCalledTimes(1);
       });
 
       it('immediately notifies of data updates that were missed between calling `read` and `subscribe` when subscribing to multiple records', () => {
@@ -1370,7 +1376,7 @@ describe('FragmentResource', () => {
 
         const disposable = FragmentResource.subscribe(result, callback);
         expect(environment.subscribe).toBeCalledTimes(3);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+        expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
         // Assert that callback was immediately called
         expect(callback).toBeCalledTimes(1);
@@ -1413,7 +1419,7 @@ describe('FragmentResource', () => {
 
         disposable.dispose();
         expect(environment.subscribe).toBeCalledTimes(3);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+        expect(latestSubscribeDispose()).toBeCalledTimes(1);
       });
 
       it('immediately notifies of data updates that were missed between calling `read` and `subscribe` when subscribing to multiple records (revert to original)', () => {
@@ -1456,7 +1462,7 @@ describe('FragmentResource', () => {
 
         const disposable = FragmentResource.subscribe(result, callback);
         expect(environment.subscribe).toBeCalledTimes(1);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(0);
+        expect(latestSubscribeDispose()).toBeCalledTimes(0);
 
         // Assert that callback was immediately called
         expect(callback).toBeCalledTimes(1);
@@ -1491,7 +1497,7 @@ describe('FragmentResource', () => {
 
         disposable.dispose();
         expect(environment.subscribe).toBeCalledTimes(1);
-        expect(environment.subscribe.mock.dispose).toBeCalledTimes(1);
+        expect(latestSubscribeDispose()).toBeCalledTimes(1);
       });
     });
   });

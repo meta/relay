@@ -26,6 +26,7 @@ import type {
 import type {GraphQLResponse} from 'relay-runtime/network/RelayNetworkTypes';
 
 const {loadQuery} = require('../loadQuery');
+const nullthrows = require('nullthrows');
 const {
   Network,
   Observable,
@@ -132,8 +133,9 @@ beforeEach(() => {
   const store = environment.getStore();
   const operation = createOperationDescriptor(query, variables);
 
-  const originalExecuteWithSource =
-    environment.executeWithSource.getMockImplementation();
+  const originalExecuteWithSource = nullthrows(
+    jest.mocked(environment.executeWithSource).getMockImplementation(),
+  );
   executeObservable = undefined;
   executeUnsubscribe = undefined;
 

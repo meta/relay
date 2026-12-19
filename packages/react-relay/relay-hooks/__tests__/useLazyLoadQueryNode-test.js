@@ -75,7 +75,9 @@ function expectToHaveFetched(
   query: OperationDescriptor,
 ) {
   expect(environment.execute).toBeCalledTimes(1);
-  expect(environment.execute.mock.calls[0][0].operation).toMatchObject({
+  expect(
+    jest.mocked(environment.execute).mock.calls[0][0].operation,
+  ).toMatchObject({
     fragment: expect.anything(),
     request: {
       node: query.request.node,
@@ -362,8 +364,8 @@ it('fetches and renders correctly if component unmounts before it can commit', (
   });
 
   renderFn.mockClear();
-  environment.retain.mockClear();
-  environment.execute.mockClear();
+  jest.mocked(environment.retain).mockClear();
+  jest.mocked(environment.execute).mockClear();
 
   instance = render(environment, <Container variables={variables} />);
 
@@ -410,8 +412,8 @@ it('fetches and renders correctly when switching between queries', () => {
   expectToHaveFetched(environment, query);
   expect(renderFn).not.toBeCalled();
   renderFn.mockClear();
-  environment.retain.mockClear();
-  environment.execute.mockClear();
+  jest.mocked(environment.retain).mockClear();
+  jest.mocked(environment.execute).mockClear();
 
   // Switch to the second query
   const nextVariables = {id: '2'};
@@ -425,8 +427,8 @@ it('fetches and renders correctly when switching between queries', () => {
   expect(renderFn).not.toBeCalled();
   expect(environment.retain).toHaveBeenCalledTimes(1);
   renderFn.mockClear();
-  environment.retain.mockClear();
-  environment.execute.mockClear();
+  jest.mocked(environment.retain).mockClear();
+  jest.mocked(environment.execute).mockClear();
 
   // Switch back to the first query, it shouldn't request again
   ReactTestRenderer.act(() => {
@@ -475,7 +477,7 @@ it('fetches and renders correctly when re-mounting the same query (even if GC ru
   expectToHaveFetched(environment, query);
   expect(renderFn).not.toBeCalled();
   expect(environment.retain).toHaveBeenCalledTimes(1);
-  environment.execute.mockClear();
+  jest.mocked(environment.execute).mockClear();
   renderFn.mockClear();
 
   ReactTestRenderer.act(() => {
@@ -528,7 +530,7 @@ it('disposes the temporary retain when the component is re-rendered and switches
   expectToHaveFetched(environment, query);
   expect(renderFn).not.toBeCalled();
   expect(environment.retain).toHaveBeenCalledTimes(1);
-  environment.execute.mockClear();
+  jest.mocked(environment.execute).mockClear();
   renderFn.mockClear();
 
   ReactTestRenderer.act(() => {
@@ -600,7 +602,7 @@ it('does not cancel ongoing network request when component unmounts while suspen
 
   expect(instance?.toJSON()).toEqual('Bob');
   renderFn.mockClear();
-  environment.execute.mockClear();
+  jest.mocked(environment.execute).mockClear();
 
   // Suspend on the first query
   ReactTestRenderer.act(() => {
@@ -612,8 +614,8 @@ it('does not cancel ongoing network request when component unmounts while suspen
   expect(renderFn).not.toBeCalled();
   expect(environment.retain).toHaveBeenCalledTimes(2);
   renderFn.mockClear();
-  environment.retain.mockClear();
-  environment.execute.mockClear();
+  jest.mocked(environment.retain).mockClear();
+  jest.mocked(environment.execute).mockClear();
   expect(environment.mock.isLoading(query.request.node, variables, {})).toEqual(
     true,
   );

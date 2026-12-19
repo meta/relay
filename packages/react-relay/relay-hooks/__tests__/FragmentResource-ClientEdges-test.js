@@ -75,7 +75,7 @@ describe('FragmentResource Client Edges behavior', () => {
     };
 
     release = jest.fn<ReadonlyArray<unknown>, unknown>();
-    environment.retain.mockImplementation((...args) => {
+    jest.mocked(environment.retain).mockImplementation((...args) => {
       return {
         dispose: release,
       };

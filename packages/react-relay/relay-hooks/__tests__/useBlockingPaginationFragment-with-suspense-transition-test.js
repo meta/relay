@@ -227,7 +227,7 @@ describe('useBlockingPaginationFragment with useTransition', () => {
         handlerProvider: () => ConnectionHandler,
       });
       release = jest.fn<ReadonlyArray<unknown>, unknown>();
-      environment.retain.mockImplementation((...args) => {
+      jest.mocked(environment.retain).mockImplementation((...args) => {
         return {
           dispose: release,
         };
@@ -1092,7 +1092,7 @@ describe('useBlockingPaginationFragment with useTransition', () => {
         // Assert query is retained by loadQuery
         // and tentatively retained while component is suspended
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
           expected.refetchQuery,
         );
       }
@@ -1207,10 +1207,12 @@ describe('useBlockingPaginationFragment with useTransition', () => {
         // Assert refetch query was retained by loadQuery and component
         expect(release).not.toBeCalled();
         expect(environment.retain).toBeCalledTimes(2);
-        expect(environment.retain.mock.calls[0][0]).toEqual(paginationQuery);
+        expect(jest.mocked(environment.retain).mock.calls[0][0]).toEqual(
+          paginationQuery,
+        );
 
         // Paginate after refetching
-        environment.execute.mockClear();
+        jest.mocked(environment.execute).mockClear();
         loadNext(1);
 
         const paginationVariables = {

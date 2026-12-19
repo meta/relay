@@ -129,7 +129,8 @@ it('resolves with response data on success', async () => {
   await ReactTestingLibrary.act(async () => {
     // $FlowExpectedError[incompatible-type]
     const promise = commitAction(variables);
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, data);
     result = await promise;
   });
@@ -154,7 +155,8 @@ it('resolves with response when server returns field errors', async () => {
   await ReactTestingLibrary.act(async () => {
     // $FlowExpectedError[incompatible-type]
     const promise = commitAction(variables);
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, {
       data: data.data as PayloadData,
       errors: [{message: '<error0>'}, {message: '<error1>'}],
@@ -182,7 +184,8 @@ it('rejects when the network errors', async () => {
   await ReactTestingLibrary.act(async () => {
     // $FlowExpectedError[incompatible-type]
     const promise = commitAction(variables);
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.reject(operation, new Error('network failure'));
     try {
       await promise;
@@ -201,7 +204,8 @@ it('calls executeMutation on the environment', async () => {
     // $FlowExpectedError[incompatible-type]
     const promise = commitAction(variables);
     expect(environment.executeMutation).toBeCalledTimes(1);
-    const operation = environment.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
     environment.mock.resolve(operation, data);
     await promise;
   });
@@ -218,8 +222,10 @@ it('can commit multiple mutations concurrently', async () => {
     });
     expect(environment.executeMutation).toBeCalledTimes(2);
 
-    const operation1 = environment.executeMutation.mock.calls[0][0].operation;
-    const operation2 = environment.executeMutation.mock.calls[1][0].operation;
+    const operation1 = jest.mocked(environment.executeMutation).mock.calls[0][0]
+      .operation;
+    const operation2 = jest.mocked(environment.executeMutation).mock.calls[1][0]
+      .operation;
     environment.mock.resolve(operation1, data);
     environment.mock.resolve(operation2, {
       data: {
@@ -255,7 +261,8 @@ it('uses the current environment after environment change', async () => {
     const promise = commitAction(variables);
     expect(environment.executeMutation).toBeCalledTimes(0);
     expect(newEnv.executeMutation).toBeCalledTimes(1);
-    const operation = newEnv.executeMutation.mock.calls[0][0].operation;
+    const operation = jest.mocked(newEnv.executeMutation).mock.calls[0][0]
+      .operation;
     newEnv.mock.resolve(operation, data);
     await promise;
   });
@@ -269,7 +276,8 @@ describe('unmount', () => {
     await ReactTestingLibrary.act(async () => {
       // $FlowExpectedError[incompatible-type]
       const p = commitAction(variables);
-      const operation = environment.executeMutation.mock.calls[0][0].operation;
+      const operation = jest.mocked(environment.executeMutation).mock
+        .calls[0][0].operation;
       environment.mock.resolve(operation, data);
       result = await p;
     });
