@@ -6,8 +6,17 @@
  */
 
 import {KeyType, KeyTypeData, RefetchFnDynamic} from '../ReactRelayTypes';
-import {LoadMoreFn} from './useLoadMoreFunction';
-import {GraphQLTaggedNode, OperationType, VariablesOf} from 'relay-runtime';
+import {Disposable, GraphQLTaggedNode, OperationType, VariablesOf} from 'relay-runtime';
+
+// Unlike usePaginationFragment's loadNext, this does not accept `metadata`:
+// loadNext may be served from the prefetched buffer without a network request.
+type PrefetchableLoadMoreFn<TQuery extends OperationType> = (
+    count: number,
+    options?: {
+        onComplete?: ((arg: Error | null) => void) | undefined;
+        UNSTABLE_extraVariables?: Partial<VariablesOf<TQuery>> | undefined;
+    },
+) => Disposable;
 
 export interface usePrefetchableForwardPaginationFragmentHookType<
     TQuery extends OperationType,
@@ -16,7 +25,7 @@ export interface usePrefetchableForwardPaginationFragmentHookType<
     TEdgeData,
 > {
     data: TFragmentData;
-    loadNext: LoadMoreFn<TQuery>;
+    loadNext: PrefetchableLoadMoreFn<TQuery>;
     hasNext: boolean;
     isLoadingNext: boolean;
     refetch: RefetchFnDynamic<TQuery, TKey>;
