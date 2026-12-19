@@ -164,7 +164,7 @@ fn has_exec_time_resolver_context(definitions: &[IrExecutableDefinition]) -> boo
                             return false;
                         };
                         graphql_syntax::parse_directive(
-                            source.lookup(),
+                            &graphql_syntax::unescape_string_value(source.lookup()),
                             SourceLocationKey::generated(),
                             0,
                         )
