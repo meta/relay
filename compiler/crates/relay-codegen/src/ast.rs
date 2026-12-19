@@ -195,6 +195,7 @@ pub struct RequestParameters<'a> {
     /// client code reads is never listed. Empty when the text declares none.
     pub server_variables: Option<&'a [StringKey]>,
     pub text: Option<String>,
+    pub cache_id: Option<String>,
 }
 
 impl RequestParameters<'_> {
