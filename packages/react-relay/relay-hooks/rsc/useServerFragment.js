@@ -254,6 +254,7 @@ hook useServerFragment<TFragmentType extends FragmentType, TData>(
       'client fragment with `useFragment` in a client component.',
     fragmentNode.name,
   );
+  // $FlowFixMe[incompatible-type]
   return use(readServerFragment(environment, fragment, fragmentRef));
 }
 
