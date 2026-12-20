@@ -25,10 +25,8 @@ export opaque type Local3DPayload<
 > = Response;
 
 function createPayloadFor3DField<
-  // $FlowFixMe[unsupported-variance-annotation]
-  out DocumentName extends string,
-  // $FlowFixMe[unsupported-variance-annotation]
-  out Response extends {...},
+  DocumentName extends string,
+  Response extends {...},
 >(
   name: DocumentName,
   operation: JSResourceReference<NormalizationSplitOperation>,
