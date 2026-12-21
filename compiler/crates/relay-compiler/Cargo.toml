@@ -95,4 +95,4 @@ tempfile = "3.27.0"
 url = "2.5.8"
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2.191"
+libc = "0.2.192"
