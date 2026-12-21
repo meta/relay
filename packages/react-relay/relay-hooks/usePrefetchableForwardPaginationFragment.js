@@ -281,7 +281,11 @@ hook usePrefetchableForwardPaginationFragment<
 
         // If the product needs more items from network, load the amount needed to fullfil
         // the requirement and cache, capped at the current amount defined by product
-        if (!isLoadingMoreRef.current && availableSizeRef.current < 0) {
+        if (
+          !isLoadingMoreRef.current &&
+          availableSizeRef.current < 0 &&
+          hasNext
+        ) {
           loadMore(
             // Cap the request at `maxFetchSize` so we never generate a query
             // large enough to overwhelm the backend.
@@ -329,6 +333,7 @@ hook usePrefetchableForwardPaginationFragment<
     },
     [
       bufferSize,
+      hasNext,
       loadMore,
       minimalFetchSize,
       effectiveMaxFetchSize,
