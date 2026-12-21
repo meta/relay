@@ -141,7 +141,7 @@ parking_lot = { version = "0.13.0", features = ["arc_lock", "send_guard", "serde
 regex = "1.13.2"
 relay-config = { path = "../relay-config" }
 relay-schema = { path = "../relay-schema" }
-rustc-hash = "2.1.4"
+rustc-hash = "2.1.5"
 schema = { path = "../schema" }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 thiserror = "2.0.21"

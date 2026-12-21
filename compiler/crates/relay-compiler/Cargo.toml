@@ -68,7 +68,7 @@ relay-saved-state-loader = { path = "../relay-saved-state-loader" }
 relay-schema = { path = "../relay-schema" }
 relay-transforms = { path = "../relay-transforms" }
 relay-typegen = { path = "../relay-typegen" }
-rustc-hash = "2.1.4"
+rustc-hash = "2.1.5"
 schema = { path = "../schema" }
 schema-diff = { path = "../schema-diff" }
 schema-set = { path = "../schema-set" }

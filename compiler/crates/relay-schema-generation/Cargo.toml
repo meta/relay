@@ -30,7 +30,7 @@ indexmap = { version = "2.15.0", features = ["arbitrary", "rayon", "serde"] }
 intern = { path = "../intern" }
 relay-config = { path = "../relay-config" }
 relay-docblock = { path = "../relay-docblock" }
-rustc-hash = "2.1.4"
+rustc-hash = "2.1.5"
 schema-extractor = { path = "../schema-extractor" }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 thiserror = "2.0.21"
