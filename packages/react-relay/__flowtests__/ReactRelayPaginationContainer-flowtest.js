@@ -23,6 +23,7 @@ const {graphql} = require('relay-runtime');
  */
 
 class FooComponent extends React.Component<$FlowFixMe> {
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   props: {
     optionalProp?: {foo: number, ...},
     defaultProp: string,

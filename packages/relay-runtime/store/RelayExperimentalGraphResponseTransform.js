@@ -154,6 +154,7 @@ export class GraphModeNormalizer {
   _getDataID: GetDataID;
   _variables: Variables;
   _path: Array<string>;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _incrementalPlaceholders: Array<IncrementalDataPlaceholder>;
   _actorIdentifier: ?ActorIdentifier;
   duplicateFieldsAvoided: number;

@@ -92,6 +92,7 @@ let hostReportError:
  * ESObservable: https://github.com/tc39/proposal-observable
  */
 class RelayObservable<out T> implements Subscribable<T> {
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   readonly _source: Source<T>;
 
   static create<V>(source: Source<V>): RelayObservable<V> {

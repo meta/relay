@@ -8,6 +8,7 @@ packages/relay-e2e-test/**
 
 [options]
 builtin_lib=core-only
+experimental.strict_property_initialization=true
 
 module.system=haste
 

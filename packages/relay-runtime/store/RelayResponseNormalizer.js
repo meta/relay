@@ -128,6 +128,7 @@ class RelayResponseNormalizer {
   _recordSource: MutableRecordSource;
   _variables: Variables;
   _useExecTimeResolvers: boolean;
+  // $FlowFixMe[uninitialized-property] See https://fburl.com/flow-strict-property-init
   _errorTrie: RelayErrorTrie | null;
   _log: ?LogFunction;
   _s2cExecutions: Map<
