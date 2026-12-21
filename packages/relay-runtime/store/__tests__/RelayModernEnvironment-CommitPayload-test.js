@@ -97,6 +97,48 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
               });
       });
 
+      it('keeps omitted and null arguments distinct across literal and variable reads', () => {
+        const query = graphql`
+          query RelayModernEnvironmentCommitPayloadTestNullQuery(
+            $size: [Int] = [32]
+          ) {
+            me {
+              omitted: profilePicture {
+                uri
+              }
+              literal: profilePicture(size: null) {
+                uri
+              }
+              variable: profilePicture(size: $size) {
+                uri
+              }
+            }
+          }
+        `;
+        const withNull = createOperationDescriptor(query, {size: null});
+        const withDefault = createOperationDescriptor(query, {});
+        expect(withNull.request.variables).toEqual({size: null});
+        expect(withDefault.request.variables).toEqual({size: [32]});
+        const me = {
+          id: '4',
+          omitted: {uri: 'omitted'},
+          literal: {uri: 'null'},
+        };
+        environment.commitPayload(withNull, {
+          me: {...me, variable: {uri: 'null'}},
+        });
+        environment.commitPayload(withDefault, {
+          me: {...me, literal: {uri: 'updated'}, variable: {uri: 'default'}},
+        });
+        expect(environment.lookup(withNull.fragment).data).toEqual({
+          me: {
+            omitted: {uri: 'omitted'},
+            literal: {uri: 'updated'},
+            variable: {uri: 'updated'},
+          },
+        });
+      });
+
       it('applies server updates', () => {
         const callback = jest.fn<[Snapshot], void>();
         const snapshot = environment.lookup(operation.fragment);

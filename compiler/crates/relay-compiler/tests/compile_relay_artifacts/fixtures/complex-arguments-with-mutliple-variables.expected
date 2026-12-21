@@ -214,7 +214,7 @@ query complexArgumentsWithMutlipleVariables_TestQueryWithLiteralQuery(
   $latArg: String
   $lonArg: String
 ) {
-  route(waypoints: [{lat: $latArg, lon: $lonArg}, {lon: $latArg}, {lat: $lonArg, lon: "1234"}]) {
+  route(waypoints: [{lat: $latArg, lon: $lonArg}, {lat: null, lon: $latArg}, {lat: $lonArg, lon: "1234"}]) {
     __typename
   }
 }

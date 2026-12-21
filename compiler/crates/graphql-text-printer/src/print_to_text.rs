@@ -564,10 +564,7 @@ impl<'schema, 'writer, W: Write> Printer<'schema, 'writer, W> {
                     None
                 };
                 let maybe_sorted_object = sorted_object.as_ref().unwrap_or(object);
-                for arg in maybe_sorted_object
-                    .iter()
-                    .filter(|arg| !matches!(arg.value.item, Value::Constant(ConstantValue::Null())))
-                {
+                for arg in maybe_sorted_object {
                     if first {
                         first = false;
                     } else {
@@ -586,10 +583,7 @@ impl<'schema, 'writer, W: Write> Printer<'schema, 'writer, W> {
             Value::List(list) => {
                 write!(self.writer, "[")?;
                 let mut first = true;
-                for value in list
-                    .iter()
-                    .filter(|value| !matches!(value, Value::Constant(ConstantValue::Null())))
-                {
+                for value in list {
                     if first {
                         first = false;
                     } else {

@@ -853,7 +853,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -926,7 +926,7 @@ describe('useBlockingPaginationFragment', () => {
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -975,7 +975,7 @@ describe('useBlockingPaginationFragment', () => {
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -1055,7 +1055,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1117,7 +1117,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1239,7 +1239,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: true,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expect(paginationVariables.isViewerFriendLocal).not.toBe(
           variables.isViewerFriend,
@@ -1346,7 +1346,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1553,7 +1553,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1683,7 +1683,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1737,7 +1737,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1858,7 +1858,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -2039,7 +2039,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -2125,7 +2125,7 @@ describe('useBlockingPaginationFragment', () => {
 
         // now, let's publish payload with missing connection data
         expectWarningWillFire(
-          'RelayResponseNormalizer: Payload did not contain a value for field `friends: friends(first:1,isViewerFriend:false,orderby:["name"])`. Check that you are parsing with the same query that was used to fetch the payload.',
+          'RelayResponseNormalizer: Payload did not contain a value for field `friends: friends(after:null,before:null,first:1,isViewerFriend:false,last:null,orderby:["name"])`. Check that you are parsing with the same query that was used to fetch the payload.',
         );
 
         await act(async () => {
@@ -2198,7 +2198,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: expectedUser,
@@ -2369,7 +2369,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -2474,7 +2474,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -2523,7 +2523,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -2764,7 +2764,7 @@ describe('useBlockingPaginationFragment', () => {
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -2877,7 +2877,7 @@ describe('useBlockingPaginationFragment', () => {
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -2981,7 +2981,7 @@ describe('useBlockingPaginationFragment', () => {
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -3096,7 +3096,7 @@ describe('useBlockingPaginationFragment', () => {
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -3152,7 +3152,7 @@ describe('useBlockingPaginationFragment', () => {
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -3531,7 +3531,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -3637,7 +3637,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -3794,7 +3794,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,
@@ -3908,7 +3908,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: true,
           last: null,
           orderby: ['lastname'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,
@@ -4088,7 +4088,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: true,
           last: null,
           orderby: ['lastname'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,
@@ -4202,7 +4202,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: true,
           last: null,
           orderby: ['lastname'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,
@@ -4304,7 +4304,7 @@ describe('useBlockingPaginationFragment', () => {
           isViewerFriendLocal: true,
           last: null,
           orderby: ['lastname'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, 'forward', {
           data: expectedUser,

@@ -27,6 +27,14 @@ const RelayFeatureFlags = require('../util/RelayFeatureFlags');
 const {getArgumentValues} = require('./RelayStoreUtils');
 const invariant = require('invariant');
 
+function getLocalArgumentDefault(
+  definition: NormalizationLocalArgumentDefinition,
+): unknown {
+  return definition.hasExplicitNullDefault === true
+    ? null
+    : (definition.defaultValue ?? undefined);
+}
+
 /**
  * Determines the variables that are in scope for a fragment given the variables
  * in scope at the root query as well as any arguments applied at the fragment
@@ -53,7 +61,7 @@ function getFragmentVariables(
     variables = variables || {...argumentVariables};
     switch (definition.kind) {
       case 'LocalArgument':
-        variables[definition.name] = definition.defaultValue;
+        variables[definition.name] = getLocalArgumentDefault(definition);
         break;
       case 'RootArgument':
         if (!rootVariables.hasOwnProperty(definition.name)) {
@@ -100,11 +108,9 @@ function getOperationVariables(
 ): Variables {
   const operationVariables: {[key: string]: unknown} = {};
   operation.argumentDefinitions.forEach(def => {
-    let value = def.defaultValue;
-    if (variables[def.name] != null) {
-      value = variables[def.name];
-    }
-    operationVariables[def.name] = value;
+    const value = variables[def.name];
+    operationVariables[def.name] =
+      value === undefined ? getLocalArgumentDefault(def) : value;
   });
 
   if (providedVariables != null) {
@@ -132,17 +138,18 @@ function getLocalVariables(
     // $FlowFixMe[invalid-computed-prop]
     const value = nextArgs[def.name];
     nextVariables[def.name] =
-      value !== undefined &&
+      Object.hasOwn(nextArgs, def.name) &&
       (value !== null ||
         RelayFeatureFlags.ENABLE_EXPLICIT_NULL_FRAGMENT_ARGUMENTS)
         ? value
-        : def.defaultValue;
+        : getLocalArgumentDefault(def);
   });
   return nextVariables;
 }
 
 module.exports = {
   getFragmentVariables,
+  getLocalArgumentDefault,
   getLocalVariables,
   getOperationVariables,
 };

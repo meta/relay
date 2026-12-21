@@ -499,7 +499,7 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
               $isWithinUnmatchedTypeRefinement: true, // fragment type didn't match
               cond: true,
               fileExtension: 'JPG',
-              preset: null,
+              preset: undefined,
             },
           },
           __id: '1',

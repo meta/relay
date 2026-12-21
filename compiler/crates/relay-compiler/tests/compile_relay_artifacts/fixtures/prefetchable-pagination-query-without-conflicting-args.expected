@@ -756,7 +756,7 @@ fragment prefetchablePaginationQueryWithoutConflictingArgs_FirstFragment_QaI6y o
   name
   friends(first: 10) {
     edges {
-      ...prefetchablePaginationQueryWithoutConflictingArgs_FirstFragment__edges_2VKHkd
+      ...prefetchablePaginationQueryWithoutConflictingArgs_FirstFragment__edges_4FPemr
     }
     pageInfo {
       endCursor
@@ -766,7 +766,7 @@ fragment prefetchablePaginationQueryWithoutConflictingArgs_FirstFragment_QaI6y o
   id
 }
 
-fragment prefetchablePaginationQueryWithoutConflictingArgs_FirstFragment__edges_2VKHkd on FriendsEdge {
+fragment prefetchablePaginationQueryWithoutConflictingArgs_FirstFragment__edges_4FPemr on FriendsEdge {
   node {
     id
     url(site: $site)

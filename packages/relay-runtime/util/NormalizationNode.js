@@ -159,6 +159,7 @@ export type NormalizationLocalArgumentDefinition = {
   readonly kind: 'LocalArgument',
   readonly name: string,
   readonly defaultValue: unknown,
+  readonly hasExplicitNullDefault?: boolean,
 };
 
 export type NormalizationNode =

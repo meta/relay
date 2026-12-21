@@ -1,5 +1,7 @@
 query explicitNullArgument_TestQuery {
-  # The compiler currently strips this null which isn't right.
+  omitted: node {
+    __typename
+  }
   node(id: null) {
     __typename
   }
