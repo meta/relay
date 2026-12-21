@@ -17,6 +17,7 @@ import type {
   RelayHandoffPayload,
 } from './RelayHandoff';
 import type {RscReadSite} from './RelayRscFieldBinding';
+import type {JSResourceReference} from 'JSResourceReference';
 import type {
   DataID,
   IEnvironment,
@@ -642,10 +643,24 @@ class RelayServerHandoff {
   _addProviderReferences(selections: ReadonlyArray<NormalizationSelection>) {
     someModuleImport(selections, moduleImport => {
       const branch = `${moduleImport.documentName}$${moduleImport.fragmentName}`;
-      [
-        [moduleImport.componentModuleProvider, `component$${branch}`],
-        [moduleImport.operationModuleProvider, `operation$${branch}`],
-      ].forEach(([provider, key]) => {
+      (
+        [
+          [moduleImport.componentModuleProvider, `component$${branch}`],
+          [moduleImport.operationModuleProvider, `operation$${branch}`],
+        ] as Array<
+          [
+            (
+              | undefined
+              | (() => unknown)
+              | (() =>
+                  | NormalizationRootNode
+                  | Promise<NormalizationRootNode>
+                  | JSResourceReference<NormalizationRootNode>)
+            ),
+            string,
+          ],
+        >
+      ).forEach(([provider, key]) => {
         if (provider != null && this._providerExports.has(key)) {
           this._providerReferences.set(
             provider,

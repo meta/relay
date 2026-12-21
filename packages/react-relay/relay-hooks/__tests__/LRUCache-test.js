@@ -17,7 +17,9 @@ const invariant = require('invariant');
 test('LRUCache', () => {
   const testInstance = LRUCache.create<number>(3);
 
-  const testCases = [
+  const testCases: Array<
+    [string, null | number, string, undefined | boolean | number],
+  > = [
     ['', null, 'size', 0],
     ['', null, 'capacity', 3],
     ['a', 1, 'set', undefined],

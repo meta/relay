@@ -11,7 +11,7 @@
 
 'use strict';
 import type {Disposable} from '../../util/RelayRuntimeTypes';
-import type {Snapshot} from '../RelayStoreTypes';
+import type {MutableRecordSource, Snapshot} from '../RelayStoreTypes';
 import type {
   RelayModernStoreTest2Fragment$data,
   RelayModernStoreTest2Fragment$fragmentType,
@@ -94,22 +94,33 @@ function cloneEventWithSets(event: LogEvent) {
   return nextEvent;
 }
 
-[
-  [(data: $FlowFixMe) => new RelayRecordSource(data), 'Map', true],
-  [(data: $FlowFixMe) => new RelayRecordSource(data), 'Map', false],
+(
   [
-    (data: $FlowFixMe) =>
-      RelayOptimisticRecordSource.create(new RelayRecordSource(data)),
-    'Optimistic',
-    true,
-  ],
-  [
-    (data: $FlowFixMe) =>
-      RelayOptimisticRecordSource.create(new RelayRecordSource(data)),
-    'Optimistic',
-    false,
-  ],
-].forEach(
+    [(data: $FlowFixMe) => new RelayRecordSource(data), 'Map', true],
+    [(data: $FlowFixMe) => new RelayRecordSource(data), 'Map', false],
+    [
+      (data: $FlowFixMe) =>
+        RelayOptimisticRecordSource.create(new RelayRecordSource(data)),
+      'Optimistic',
+      true,
+    ],
+    [
+      (data: $FlowFixMe) =>
+        RelayOptimisticRecordSource.create(new RelayRecordSource(data)),
+      'Optimistic',
+      false,
+    ],
+  ] as Array<
+    [
+      (
+        | ((data: $FlowFixMe) => MutableRecordSource)
+        | ((data: $FlowFixMe) => RelayRecordSource)
+      ),
+      string,
+      boolean,
+    ],
+  >
+).forEach(
   ([getRecordSourceImplementation, ImplementationName, optimizeNotify]) => {
     const defaultOptimizeNotify = RelayFeatureFlags.OPTIMIZE_NOTIFY;
     beforeEach(() => {

@@ -41,15 +41,17 @@ it('does not add extra prefix to a client id', () => {
 it('prefixes keys exactly when the full key does not start with the prefix', () => {
   const prefixed = (key: string) =>
     key.indexOf('client:') === 0 ? key : 'client:' + key;
-  [
-    ['Story:1', 'feedback', undefined],
-    ['client:Story:1:feedback', 'comments', 2],
-    ['client', 'x', undefined],
-    ['clien', 't:x', undefined],
-    ['', 'client:x', undefined],
-    ['c', 'lient:x', 0],
-    ['12345', 'name', 3],
-  ].forEach(([id, storageKey, index]) => {
+  (
+    [
+      ['Story:1', 'feedback', undefined],
+      ['client:Story:1:feedback', 'comments', 2],
+      ['client', 'x', undefined],
+      ['clien', 't:x', undefined],
+      ['', 'client:x', undefined],
+      ['c', 'lient:x', 0],
+      ['12345', 'name', 3],
+    ] as Array<[string, string, undefined | number]>
+  ).forEach(([id, storageKey, index]) => {
     const key = id + ':' + storageKey + (index != null ? ':' + index : '');
     expect(generateClientID(id, storageKey, index)).toBe(prefixed(key));
   });
