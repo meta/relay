@@ -7,6 +7,7 @@
 
 //! Utilities for extracting a subschema from a full schema based on usage.
 
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
@@ -22,13 +23,12 @@ use graphql_ir::LinkedField;
 use graphql_ir::OperationDefinition;
 use graphql_ir::Transformed;
 use graphql_ir::Visitor;
+use graphql_syntax::ConstantValue;
 use intern::Lookup;
 use intern::string_key::StringKey;
 use program_with_dependencies::ProgramWithDependencies;
 use relay_config::ConnectionInterface;
 use relay_transforms::Programs;
-use schema::Argument;
-use schema::Directive;
 use schema::SDLSchema;
 use schema::Schema;
 use schema::Type;
@@ -194,13 +194,8 @@ pub async fn compile_and_extract_subschema(
     })
 }
 
-/// The collector records a directive definition with only the arguments an
-/// operation passes, so a directive that a used schema definition applies, as in
-/// `type User @fb_owner(oncall: "x")`, prints with none. That SDL is invalid.
-/// This adds each argument that is required or that an application in the set
-/// passes. An optional argument nothing passes stays out, so its type cannot
-/// pull a whole enum into the subschema. An argument's own directives can add
-/// new definitions and applications, so this repeats until nothing is added.
+/// Completes the arguments used by directives applied to schema definitions.
+/// This repeats because an argument or enum value can itself apply a directive.
 fn complete_directive_arguments(
     used_schema: &mut SchemaSet,
     schema: &SDLSchema,
@@ -209,50 +204,78 @@ fn complete_directive_arguments(
     loop {
         let mut applied = AppliedDirectiveArguments::default();
         applied.transform_schema_set(used_schema);
-        let applied = applied.0;
 
-        let missing: Vec<(&Directive, &Argument)> = used_schema
-            .directives
-            .iter()
-            .filter_map(|(name, used_directive)| {
-                schema
-                    .get_directive(DirectiveName(*name))
-                    .map(|directive| (directive, used_directive))
-            })
-            .flat_map(|(directive, used_directive)| {
-                directive
-                    .arguments
-                    .iter()
-                    .filter(|argument| {
-                        let argument_name = argument.name.item.0;
-                        !used_directive.arguments.contains_key(&argument_name)
-                            && ((argument.type_.is_non_null() && argument.default_value.is_none())
-                                || applied.contains(&(directive.name.item.0, argument_name)))
-                    })
-                    .map(move |argument| (directive, argument))
-            })
-            .collect();
-        if missing.is_empty() {
+        let mut arguments = Vec::new();
+        let mut enum_values = Vec::new();
+        for (name, used_directive) in &used_schema.directives {
+            let Some(directive) = schema.get_directive(DirectiveName(*name)) else {
+                continue;
+            };
+            for argument in directive.arguments.iter() {
+                let argument_name = argument.name.item.0;
+                let applied_values = applied.0.get(&(*name, argument_name));
+                let is_required = argument.type_.is_non_null() && argument.default_value.is_none();
+                let is_missing = !used_directive.arguments.contains_key(&argument_name);
+                if is_missing && !is_required && applied_values.is_none() {
+                    continue;
+                }
+
+                let argument_type = argument.type_.inner();
+                let mut literals = HashSet::new();
+                if let Type::Enum(id) = argument_type {
+                    if let Some(values) = applied_values {
+                        literals.extend(values.iter().copied());
+                    }
+                    if let Some(default) = &argument.default_value {
+                        collect_enum_literals(default, &mut literals);
+                    }
+                    if !literals.is_empty() {
+                        let full_enum = schema.enum_(id);
+                        let used_enum = used_schema.types.get(&full_enum.name.item.0);
+                        enum_values.extend(full_enum.values.iter().filter_map(|value| {
+                            (literals.contains(&value.value)
+                                && !matches!(used_enum, Some(SetType::Enum(e)) if e.values.contains_key(&value.value)))
+                            .then_some((id, value.value))
+                        }));
+                    }
+                }
+                if is_missing {
+                    arguments.push((directive, argument, literals.is_empty()));
+                }
+            }
+        }
+        if arguments.is_empty() && enum_values.is_empty() {
             return;
         }
-
-        for (directive, argument) in missing {
+        for (directive, argument, expand_input) in arguments {
             used_schema.touch_directive_argument(schema, directive, argument.name.item.0, options);
-            // `touch_variable_type` panics on a composite type. A schema that
-            // gives a directive argument one is invalid, and the compile that
-            // follows reports it.
             let argument_type = argument.type_.inner();
-            if argument_type.is_input_type() {
+            if expand_input && argument_type.is_input_type() {
                 used_schema.touch_variable_type(schema, &argument_type, options);
             }
+        }
+        for (id, value) in enum_values {
+            used_schema.touch_enum_value(schema, &id, value, options);
         }
     }
 }
 
-/// Records the `(directive, argument)` pair of every argument passed by a
-/// directive application in the set.
+fn collect_enum_literals(value: &ConstantValue, values: &mut HashSet<StringKey>) {
+    match value {
+        ConstantValue::Enum(value) => {
+            values.insert(value.value);
+        }
+        ConstantValue::List(list) => {
+            for item in &list.items {
+                collect_enum_literals(item, values);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[derive(Default)]
-struct AppliedDirectiveArguments(HashSet<(StringKey, StringKey)>);
+struct AppliedDirectiveArguments(HashMap<(StringKey, StringKey), HashSet<StringKey>>);
 
 impl Transformer for AppliedDirectiveArguments {
     const NAME: &'static str = "AppliedDirectiveArguments";
@@ -261,12 +284,14 @@ impl Transformer for AppliedDirectiveArguments {
         &mut self,
         directive: &SetDirectiveValue,
     ) -> Transformed<SetDirectiveValue> {
-        self.0.extend(
-            directive
-                .arguments
-                .iter()
-                .map(|argument| (directive.name.0, argument.name.0)),
-        );
+        for argument in &directive.arguments {
+            collect_enum_literals(
+                &argument.value,
+                self.0
+                    .entry((directive.name.0, argument.name.0))
+                    .or_default(),
+            );
+        }
         Transformed::Keep
     }
 }

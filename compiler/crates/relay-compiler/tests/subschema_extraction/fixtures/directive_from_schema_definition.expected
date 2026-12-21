@@ -23,7 +23,7 @@ type Query { _: ID }
 directive @owner(
   oncall: String!
   team: String @tag(label: "org")
-  level: Level
+  level: [Level!] = [HIGH]
   scope: Scope
 ) on OBJECT | QUERY
 
@@ -32,6 +32,7 @@ directive @tag(label: String, note: String) on ARGUMENT_DEFINITION
 enum Level {
   LOW
   HIGH
+  UNUSED
 }
 
 input Scope {
@@ -43,18 +44,23 @@ type Query {
   me: User
 }
 
-type User @owner(oncall: "people", team: "core") {
+type User @owner(oncall: "people", team: "core", level: [LOW]) {
   name: String
 }
 ==================================== OUTPUT ===================================
-directive @owner(oncall: String!, team: String @tag(label: "org")) on QUERY | OBJECT
+directive @owner(level: [Level!] = [HIGH], oncall: String!, team: String @tag(label: "org")) on QUERY | OBJECT
 
 directive @tag(label: String) on ARGUMENT_DEFINITION
+
+enum Level {
+  HIGH
+  LOW
+}
 
 type Query {
   me: User
 }
 
-type User @owner(oncall: "people", team: "core") {
+type User @owner(level: [LOW], oncall: "people", team: "core") {
   name: String
 }
