@@ -41,4 +41,4 @@ fixture-tests = { path = "../fixture-tests" }
 graphql-cli = { path = "../graphql-cli" }
 graphql-test-helpers = { path = "../graphql-test-helpers" }
 relay-test-schema = { path = "../relay-test-schema" }
-tokio = { version = "1.54.2", features = ["full", "test-util", "tracing"] }
+tokio = { version = "1.55.0", features = ["full", "test-util", "tracing"] }

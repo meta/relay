@@ -1252,7 +1252,7 @@ dependencies = [
  "fnv",
  "hashbrown 0.17.2",
  "indexmap",
- "parking_lot 0.13.0",
+ "parking_lot",
  "rand",
  "schemars",
  "serde",
@@ -1267,7 +1267,7 @@ name = "interner"
 version = "0.0.0"
 dependencies = [
  "fnv",
- "parking_lot 0.13.0",
+ "parking_lot",
  "serde",
 ]
 
@@ -1635,16 +1635,6 @@ dependencies = [
  "proc-macro2-diagnostics",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "parking_lot"
-version = "0.12.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
-dependencies = [
- "lock_api 0.4.14",
- "parking_lot_core 0.9.12",
 ]
 
 [[package]]
@@ -2205,7 +2195,7 @@ dependencies = [
  "indexmap",
  "intern",
  "itertools",
- "parking_lot 0.13.0",
+ "parking_lot",
  "regex",
  "relay-config",
  "relay-schema",
@@ -2949,20 +2939,19 @@ dependencies = [
 
 [[package]]
 name = "tokio"
-version = "1.54.2"
+version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
 dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot 0.12.5",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-link 0.101.0",
 ]
 
 [[package]]

@@ -35,4 +35,4 @@ serde = { version = "1.0.230", features = ["derive", "rc"] }
 [dev-dependencies]
 fixture-tests = { path = "../fixture-tests" }
 relay-test-schema = { path = "../relay-test-schema" }
-tokio = { version = "1.54.2", features = ["full", "test-util", "tracing"] }
+tokio = { version = "1.55.0", features = ["full", "test-util", "tracing"] }

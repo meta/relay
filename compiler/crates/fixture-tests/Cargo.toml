@@ -22,4 +22,4 @@ colored = "3.1.1"
 diff = "0.1.13"
 fixture-tests-macros = { path = "../fixture-tests-macros" }
 signedsource = { path = "../signedsource" }
-tokio = { version = "1.54.2", features = ["full", "test-util", "tracing"] }
+tokio = { version = "1.55.0", features = ["full", "test-util", "tracing"] }

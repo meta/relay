@@ -21,7 +21,7 @@ thiserror = "2.0.21"
 url = "2.5.8"
 
 [dev-dependencies]
-tokio = { version = "1.54.2", features = ["full", "test-util", "tracing"] }
+tokio = { version = "1.55.0", features = ["full", "test-util", "tracing"] }
 
 [features]
 exclude-http-diagnostics-tests = []
