@@ -31,6 +31,7 @@ export interface MutationConfig<TOperation extends MutationParameters> {
         | ((response: TOperation['response'], errors: readonly PayloadError[] | null | undefined) => void)
         | null
         | undefined;
+    onNext?: (() => void) | null | undefined;
     onUnsubscribe?: (() => void | null | undefined) | undefined;
     /**
      * An object whose type matches the raw response type of the mutation. Make sure you decorate

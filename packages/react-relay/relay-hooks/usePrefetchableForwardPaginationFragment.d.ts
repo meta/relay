@@ -6,8 +6,17 @@
  */
 
 import {KeyType, KeyTypeData, RefetchFnDynamic} from '../ReactRelayTypes';
-import {LoadMoreFn} from './useLoadMoreFunction';
 import {GraphQLTaggedNode, OperationType, VariablesOf} from 'relay-runtime';
+
+// Unlike the `loadNext` of `usePaginationFragment`, this one returns nothing: the
+// request may be served from the buffer, so there is no disposable to hand out.
+type PrefetchableLoadMoreFn<TQuery extends OperationType> = (
+    count: number,
+    options?: {
+        onComplete?: ((error: Error | null) => void) | undefined;
+        UNSTABLE_extraVariables?: Partial<VariablesOf<TQuery>> | undefined;
+    },
+) => void;
 
 export interface usePrefetchableForwardPaginationFragmentHookType<
     TQuery extends OperationType,
@@ -16,7 +25,7 @@ export interface usePrefetchableForwardPaginationFragmentHookType<
     TEdgeData,
 > {
     data: TFragmentData;
-    loadNext: LoadMoreFn<TQuery>;
+    loadNext: PrefetchableLoadMoreFn<TQuery>;
     hasNext: boolean;
     isLoadingNext: boolean;
     refetch: RefetchFnDynamic<TQuery, TKey>;
@@ -49,6 +58,7 @@ export function usePrefetchableForwardPaginationFragment<
     prefetchingLoadMoreOptions?: PrefetchingLoadMoreOptions<TQuery, KeyTypeData<TKey>, TEdgeData>,
     minimalFetchSize?: number,
     disablePrefetching?: boolean,
+    maxFetchSize?: number | null | undefined,
 ): usePrefetchableForwardPaginationFragmentHookType<TQuery, TKey, KeyTypeData<TKey>, TEdgeData>;
 export function usePrefetchableForwardPaginationFragment<
     TQuery extends OperationType,
@@ -66,4 +76,5 @@ export function usePrefetchableForwardPaginationFragment<
     >,
     minimalFetchSize?: number,
     disablePrefetching?: boolean,
+    maxFetchSize?: number | null | undefined,
 ): usePrefetchableForwardPaginationFragmentHookType<TQuery, TKey | null, KeyTypeData<TKey> | null | undefined, TEdgeData>;

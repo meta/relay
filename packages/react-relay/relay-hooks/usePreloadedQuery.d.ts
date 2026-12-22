@@ -15,3 +15,11 @@ export function usePreloadedQuery<TQuery extends OperationType>(
         UNSTABLE_renderPolicy?: RenderPolicy | undefined;
     },
 ): TQuery['response'];
+
+export function usePreloadedQuery<TQuery extends OperationType>(
+    gqlQuery: GraphQLTaggedNode,
+    preloadedQuery: PreloadedQuery<TQuery> | null | undefined,
+    options?: {
+        UNSTABLE_renderPolicy?: RenderPolicy | undefined;
+    },
+): TQuery['response'] | null | undefined;
