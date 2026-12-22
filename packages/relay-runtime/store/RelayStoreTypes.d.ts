@@ -356,11 +356,11 @@ export interface RecordProxy<T = {[key: string]: unknown}> {
         name: K,
         args?: Variables | null,
     ): RecordProxy<NonNullable<T[K]>> | null | undefined;
-    // If a hint is provided, the return value is guaranteed to be the hint type
+    // If a hint is provided, the returned record has the hint type
     getLinkedRecord<H = never>(
         name: string,
         args?: Variables | null,
-    ): [H] extends [never] ? RecordProxy | null | undefined : RecordProxy<H>;
+    ): ([H] extends [never] ? RecordProxy : RecordProxy<NonNullable<H>>) | null | undefined;
     getLinkedRecords<K extends keyof T>(
         name: K,
         args?: Variables | null,
@@ -369,7 +369,7 @@ export interface RecordProxy<T = {[key: string]: unknown}> {
         name: string,
         args?: Variables | null,
     ): [H] extends [never] ? Array<RecordProxy | null | undefined> | null | undefined
-        : NonNullable<H> extends Array<infer U> ? Array<RecordProxy<U>> | (H extends null ? null : never)
+        : NonNullable<H> extends Array<infer U> ? Array<RecordProxy<NonNullable<U>> | null | undefined> | null | undefined
         : never;
     getOrCreateLinkedRecord<K extends keyof T>(
         name: K,
