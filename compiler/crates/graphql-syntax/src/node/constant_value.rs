@@ -6,9 +6,11 @@
  */
 
 use core::fmt;
+use std::str::Chars;
 
 use common::Named;
 use common::Span;
+use intern::Lookup;
 use intern::string_key::StringKey;
 
 use super::primitive::*;
@@ -218,7 +220,67 @@ impl fmt::Display for FloatNode {
 )]
 pub struct StringNode {
     pub token: Token,
+    /// A quoted literal's source text between the quotes, escape sequences
+    /// included, or a block string's lines after the parser removes their
+    /// common indentation and the blank lines around them.
     pub value: StringKey,
+}
+
+impl StringNode {
+    /// The string this literal denotes, or `None` when its stored text does
+    /// not determine one: a quoted literal with an invalid escape or an
+    /// unpaired UTF-16 surrogate, or a block string with a lone carriage
+    /// return.
+    pub fn contents(&self) -> Option<String> {
+        let text = self.value.lookup();
+        match self.token.kind {
+            TokenKind::BlockStringLiteral => block_string_contents(text),
+            _ => quoted_string_contents(text),
+        }
+    }
+}
+
+fn block_string_contents(text: &str) -> Option<String> {
+    let has_lone_carriage_return = text.contains('\r');
+    (!has_lone_carriage_return).then(|| text.replace(r#"\""""#, r#"""""#))
+}
+
+fn quoted_string_contents(text: &str) -> Option<String> {
+    let mut units = Vec::with_capacity(text.len());
+    let mut characters = text.chars();
+    while let Some(character) = characters.next() {
+        let character = match character {
+            '\\' => match characters.next()? {
+                'u' => {
+                    units.push(code_unit(&mut characters)?);
+                    continue;
+                }
+                escaped => unescape(escaped)?,
+            },
+            character => character,
+        };
+        units.extend_from_slice(character.encode_utf16(&mut [0; 2]));
+    }
+    String::from_utf16(&units).ok()
+}
+
+fn unescape(escaped: char) -> Option<char> {
+    match escaped {
+        '"' | '\\' | '/' => Some(escaped),
+        'b' => Some('\u{8}'),
+        'f' => Some('\u{c}'),
+        'n' => Some('\n'),
+        'r' => Some('\r'),
+        't' => Some('\t'),
+        _ => None,
+    }
+}
+
+fn code_unit(characters: &mut Chars<'_>) -> Option<u16> {
+    let digits: String = characters.take(4).collect();
+    (digits.len() == 4 && digits.chars().all(|digit| digit.is_ascii_hexdigit()))
+        .then(|| u16::from_str_radix(&digits, 16).ok())
+        .flatten()
 }
 
 impl fmt::Display for StringNode {
@@ -325,5 +387,80 @@ pub struct DefaultValue {
 impl fmt::Display for DefaultValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_fmt(format_args!("{}", self.value))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use common::SourceLocationKey;
+
+    use super::*;
+    use crate::TypeSystemDefinition;
+    use crate::parse_schema_document;
+
+    fn contents(arguments: &str) -> Vec<Option<String>> {
+        let document = parse_schema_document(
+            &format!("scalar S @d({arguments})"),
+            SourceLocationKey::generated(),
+        )
+        .expect("parse schema");
+        let TypeSystemDefinition::ScalarTypeDefinition(scalar) = &document.definitions[0] else {
+            panic!("expected a scalar definition");
+        };
+        scalar.directives[0]
+            .arguments
+            .as_ref()
+            .expect("directive has arguments")
+            .items
+            .iter()
+            .map(|argument| match &argument.value {
+                ConstantValue::String(string) => string.contents(),
+                other => panic!("expected a string, got {other:?}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn quoted_literals_resolve_escapes() {
+        assert_eq!(
+            contents(r#"a: "a\"b\\c\/d\ne\u0041", b: "\uD83D\uDE00", c: "😀""#),
+            [
+                Some("a\"b\\c/d\neA".to_owned()),
+                Some("😀".to_owned()),
+                Some("😀".to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn unpaired_surrogates_have_no_contents() {
+        assert_eq!(
+            contents(r#"a: "\uD83D", b: "\uDE00\uD83D", c: "\uD83Dx""#),
+            [None, None, None]
+        );
+    }
+
+    #[test]
+    fn block_strings_keep_backslashes_except_before_triple_quotes() {
+        assert_eq!(
+            contents(r#"a: """a\nb\uD83D\uDE00""", b: """a\"""b""""#),
+            [
+                Some(r#"a\nb\uD83D\uDE00"#.to_owned()),
+                Some(r#"a"""b"#.to_owned()),
+            ]
+        );
+    }
+
+    #[test]
+    fn block_strings_dedent_lines_split_at_lf_and_crlf() {
+        assert_eq!(
+            contents("a: \"\"\"\n    a\n      b\n\"\"\", b: \"\"\"\r\n    a\r\n      b\r\n\"\"\""),
+            [Some("a\n  b".to_owned()), Some("a\n  b".to_owned())]
+        );
+    }
+
+    #[test]
+    fn block_strings_with_a_lone_carriage_return_have_no_contents() {
+        assert_eq!(contents("a: \"\"\"a\rb\"\"\""), [None]);
     }
 }
