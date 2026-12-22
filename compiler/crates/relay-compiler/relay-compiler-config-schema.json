@@ -1859,8 +1859,7 @@
       ]
     },
     "StringKey": {
-      "type": "string",
-      "format": null
+      "type": "string"
     },
     "Surface": {
       "type": "string",
