@@ -497,7 +497,10 @@ hook useFragmentInternal_EXPERIMENTAL(
     // always or never run for a given invocation of this hook.
     // eslint-disable-next-line react-hooks/rules-of-hooks
     // $FlowFixMe[react-rule-hook-conditional]
-    const [clientEdgeQueries, activeRequestPromises] = useMemo(() => {
+    const [clientEdgeQueries, activeRequestPromises] = useMemo((): [
+      undefined | Array<QueryResult>,
+      Array<PromiseWithDisplayName>,
+    ] => {
       const missingClientEdges = getMissingClientEdges(state);
       // eslint-disable-next-line no-shadow
       let clientEdgeQueries;

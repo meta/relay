@@ -135,7 +135,14 @@ describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(
           PreloadableQueryRegistry.clear();
         });
 
-        function createObserver() {
+        function createObserver(): [
+          Array<$FlowFixMe | GraphQLResponse | Error | string>,
+          {
+            complete: () => number,
+            error: (error: Error) => number,
+            next: (resp: GraphQLResponse) => number,
+          },
+        ] {
           const events: Array<$FlowFixMe | GraphQLResponse | Error | string> =
             [];
           const observer = {
