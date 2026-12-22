@@ -338,6 +338,38 @@ describe('useRefetchableFragmentNode with useTransition', () => {
     });
 
     describe('refetch', () => {
+      it('passes metadata to the network layer as cacheConfig.metadata', () => {
+        const networkExecute = jest.spyOn(environment.getNetwork(), 'execute');
+        const renderer = renderFragment();
+        const metadata = {headers: {'X-Custom-Header': 'value'}};
+
+        refetch({id: '4'}, {metadata});
+
+        expect(networkExecute).toBeCalledTimes(1);
+        expect(networkExecute.mock.calls[0][2]).toStrictEqual({
+          force: true,
+          metadata,
+        });
+
+        TestRenderer.act(() => {
+          renderer.unmount();
+        });
+      });
+
+      it('sends exactly {force: true} when metadata is not provided', () => {
+        const networkExecute = jest.spyOn(environment.getNetwork(), 'execute');
+        const renderer = renderFragment();
+
+        refetch({id: '4'});
+
+        expect(networkExecute).toBeCalledTimes(1);
+        expect(networkExecute.mock.calls[0][2]).toStrictEqual({force: true});
+
+        TestRenderer.act(() => {
+          renderer.unmount();
+        });
+      });
+
       // Sanity check test, should already be tested in useRefetchableFragmentNode test
       it('refetches and sets pending state correctly', () => {
         const renderer = renderFragment();
