@@ -20,4 +20,4 @@ export function useRefetchableFragment<TQuery extends OperationType, TKey extend
 export function useRefetchableFragment<TQuery extends OperationType, TKey extends KeyType>(
     fragmentInput: GraphQLTaggedNode,
     fragmentRef: TKey | null | undefined,
-): useRefetchableFragmentHookType<TQuery, TKey, KeyTypeData<TKey> | null | undefined>;
+): useRefetchableFragmentHookType<TQuery, TKey | null, KeyTypeData<TKey> | null | undefined>;

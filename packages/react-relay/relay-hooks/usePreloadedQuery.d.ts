@@ -15,3 +15,21 @@ export function usePreloadedQuery<TQuery extends OperationType>(
         UNSTABLE_renderPolicy?: RenderPolicy | undefined;
     },
 ): TQuery['response'];
+
+export function usePreloadedQuery<TQuery extends OperationType>(
+    gqlQuery: GraphQLTaggedNode,
+    preloadedQuery: PreloadedQuery<TQuery> | null | undefined,
+    options?: {
+        UNSTABLE_renderPolicy?: RenderPolicy | undefined;
+    },
+): TQuery['response'] | null | undefined;
+
+// Repeats the first overload, because `ReturnType` and `Parameters` only look at
+// the last one.
+export function usePreloadedQuery<TQuery extends OperationType>(
+    gqlQuery: GraphQLTaggedNode,
+    preloadedQuery: PreloadedQuery<TQuery>,
+    options?: {
+        UNSTABLE_renderPolicy?: RenderPolicy | undefined;
+    },
+): TQuery['response'];
