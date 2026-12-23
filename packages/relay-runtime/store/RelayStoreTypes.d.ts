@@ -45,7 +45,7 @@ export type OperationTracker = RelayOperationTracker;
 /*
  * An individual cached graph object.
  */
-export interface Record<T extends object = {[key: string]: unknown}> {
+export interface Record<T = unknown> {
     [key: string]: T;
 }
 
@@ -195,7 +195,7 @@ export interface FragmentSpecResolver {
  * A read-only interface for accessing cached graph data.
  */
 export interface RecordSource {
-    get<T extends object = {[key: string]: unknown}>(dataID: DataID): Record<T> | null | undefined;
+    get<T = unknown>(dataID: DataID): Record<T> | null | undefined;
     getRecordIDs(): DataID[];
     getStatus(dataID: DataID): RecordState;
     has(dataID: DataID): boolean;
