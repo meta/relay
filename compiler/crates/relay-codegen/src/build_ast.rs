@@ -1793,7 +1793,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             let values = extract_values_from_handle_field_directive(directive);
 
             let dynamic_key = match &values.dynamic_key {
-                Some(val) => self.build_argument(CODEGEN_CONSTANTS.dynamic_key_argument, val),
+                Some(val) => Some(self.build_argument(CODEGEN_CONSTANTS.dynamic_key_argument, val)),
                 None => None,
             };
             let filters = match values.filters {
@@ -1884,7 +1884,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             return self
                 .build_normalization_fragment_spread(frag_spread, normalization_import_path);
         }
-        let args = self.build_arguments(&frag_spread.arguments);
+        let args = self.build_spread_arguments(&frag_spread.arguments);
         let primitive = Primitive::Key(self.object(object! {
             args: match args {
                     None => Primitive::SkippableNull,
@@ -2104,22 +2104,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         handler_arguments.sort_unstable_by_key(|argument| argument.name.item);
         // Explicit nulls and null defaults are kept: the root fragment and the
         // component get every argument they declare.
-        let handler_arguments = handler_arguments
-            .into_iter()
-            .filter_map(|argument| match &argument.value.item {
-                Value::Constant(ConstantValue::Null()) => {
-                    Some(Primitive::Key(self.object(object! {
-                        kind: Primitive::String(CODEGEN_CONSTANTS.literal),
-                        name: Primitive::String(argument.name.item.0),
-                        value: Primitive::Null,
-                    })))
-                }
-                value => self
-                    .build_argument(argument.name.item.0, value)
-                    .map(Primitive::Key),
-            })
-            .collect();
-        let handler_arguments = Some(self.array(handler_arguments));
+        let handler_arguments = self.build_arguments_in_order(handler_arguments);
         let filters = if public_arguments.is_empty() {
             Primitive::SkippableNull
         } else {
@@ -2289,7 +2274,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         ));
         let kind = Primitive::String(CODEGEN_CONSTANTS.fragment_spread);
 
-        Primitive::Key(match self.build_arguments(&frag_spread.arguments) {
+        Primitive::Key(match self.build_spread_arguments(&frag_spread.arguments) {
             None => self.object(object! {
                 fragment: fragment,
                 kind: kind,
@@ -2777,7 +2762,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         frag_spread: &FragmentSpread,
         normalization_import_path: StringKey,
     ) -> Primitive {
-        let args = self.build_arguments(&frag_spread.arguments);
+        let args = self.build_spread_arguments(&frag_spread.arguments);
 
         Primitive::Key(self.object(object! {
                 args: match args {
@@ -3358,24 +3343,36 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         }))
     }
 
+    fn build_local_argument_definition(&mut self, def: &VariableDefinition) -> AstKey {
+        let default_value = def.default_value.as_ref().map_or(Primitive::Null, |value| {
+            self.build_constant_value(&value.item)
+        });
+        let mut object = object! {
+            default_value: default_value,
+            kind: Primitive::String(CODEGEN_CONSTANTS.local_argument),
+            name: Primitive::String(def.name.item.0),
+        };
+        // The artifact uses null for a missing default. Only an explicit
+        // "= null" needs an extra bit to tell these cases apart.
+        if matches!(
+            def.default_value.as_ref().map(|v| &v.item),
+            Some(ConstantValue::Null())
+        ) {
+            object.push(ObjectEntry {
+                key: intern!("hasExplicitNullDefault"),
+                value: Primitive::Bool(true),
+            });
+        }
+        self.object(object)
+    }
+
     pub fn build_operation_variable_definitions(
         &mut self,
         variable_definitions: &[VariableDefinition],
     ) -> AstKey {
         let var_defs = variable_definitions
             .iter()
-            .map(|def| {
-                let default_value = if let Some(const_val) = &def.default_value {
-                    self.build_constant_value(&const_val.item)
-                } else {
-                    Primitive::Null
-                };
-                Primitive::Key(self.object(object! {
-                    default_value: default_value,
-                    kind: Primitive::String(CODEGEN_CONSTANTS.local_argument),
-                    name: Primitive::String(def.name.item.0),
-                }))
-            })
+            .map(|def| Primitive::Key(self.build_local_argument_definition(def)))
             .collect::<Vec<_>>();
 
         self.array(var_defs)
@@ -3391,17 +3388,10 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             local_variable_definitions.len() + global_variable_definitions.len(),
         );
         for def in local_variable_definitions {
-            let object = object! {
-                default_value: if let Some(const_val) = &def.default_value {
-                    self.build_constant_value(&const_val.item)
-                } else {
-                    Primitive::Null
-                },
-                kind: Primitive::String(CODEGEN_CONSTANTS.local_argument),
-                name: Primitive::String(def.name.item.0),
-            };
-
-            var_defs.push((def.name.item, Primitive::Key(self.object(object))));
+            var_defs.push((
+                def.name.item,
+                Primitive::Key(self.build_local_argument_definition(def)),
+            ));
         }
         for def in global_variable_definitions {
             var_defs.push((
@@ -3423,6 +3413,17 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         Primitive::Key(self.array(sorted_var_defs))
     }
 
+    // Relay fragment spreads treat a literal null like an omitted argument
+    // when applying local defaults. GraphQL field arguments keep null.
+    fn build_spread_arguments(&mut self, arguments: &[Argument]) -> Option<AstKey> {
+        self.build_arguments_from_refs(
+            arguments
+                .iter()
+                .filter(|arg| !matches!(arg.value.item, Value::Constant(ConstantValue::Null())))
+                .collect(),
+        )
+    }
+
     fn build_arguments(&mut self, arguments: &[Argument]) -> Option<AstKey> {
         self.build_arguments_from_refs(arguments.iter().collect())
     }
@@ -3438,8 +3439,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
     ) -> Option<AstKey> {
         let args = arguments
             .into_iter()
-            // We are filtering out "null" arguments matching JS behavior
-            .filter_map(|arg| self.build_argument(arg.name.item.0, &arg.value.item))
+            .map(|arg| self.build_argument(arg.name.item.0, &arg.value.item))
             .map(Primitive::Key)
             .collect::<Vec<_>>();
         if args.is_empty() {
@@ -3449,85 +3449,53 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         }
     }
 
-    fn build_argument(&mut self, arg_name: StringKey, arg_value: &Value) -> Option<AstKey> {
+    fn build_argument(&mut self, arg_name: StringKey, arg_value: &Value) -> AstKey {
+        let name = Primitive::String(arg_name);
         match arg_value {
-            Value::Constant(const_val) => self.build_constant_argument(arg_name, const_val),
-            Value::Variable(variable) => {
-                let name = Primitive::String(arg_name);
-                let variable_name = Primitive::String(variable.name.item.0);
-                Some(self.object(object! {
-                    kind: Primitive::String(CODEGEN_CONSTANTS.variable),
+            Value::Constant(const_val) => {
+                let value = self.build_constant_value(const_val);
+                self.object(object! {
+                    kind: Primitive::String(CODEGEN_CONSTANTS.literal),
                     name: name,
-                    // TODO(T63303966) type is always skipped in JS compiler
-                    variable_name: variable_name,
-                }))
+                    value: value,
+                })
             }
+            Value::Variable(variable) => self.object(object! {
+                kind: Primitive::String(CODEGEN_CONSTANTS.variable),
+                name: name,
+                variable_name: Primitive::String(variable.name.item.0),
+            }),
             Value::List(list) => {
                 let items = list
                     .iter()
                     .enumerate()
                     .map(|(i, val)| {
                         let item_name = format!("{arg_name}.{i}").as_str().intern();
-                        match self.build_argument(item_name, val) {
-                            None => Primitive::Null,
-                            Some(key) => Primitive::Key(key),
-                        }
+                        Primitive::Key(self.build_argument(item_name, val))
                     })
                     .collect::<Vec<_>>();
                 let object = object! {
                     items: Primitive::Key(self.array(items)),
                     kind: Primitive::String(CODEGEN_CONSTANTS.list_value),
-                    name: Primitive::String(arg_name),
+                    name: name,
                 };
-                Some(self.object(object))
+                self.object(object)
             }
             Value::Object(object) => {
-                let mut sorted_object = object.clone();
+                let mut sorted_object = object.iter().collect::<Vec<_>>();
                 sorted_object.sort_by_key(|arg| arg.name);
                 let fields = sorted_object
                     .into_iter()
                     .map(|arg| {
-                        let field_name = arg.name.item;
-                        if let Some(concrete_arg) =
-                            self.build_argument(field_name.0, &arg.value.item)
-                        {
-                            Primitive::Key(concrete_arg)
-                        } else {
-                            // For object types, we do want to keep the literal argument
-                            // for null, instead of filtering it out, matching JS behavior
-                            Primitive::Key(self.object(object! {
-                                kind: Primitive::String(CODEGEN_CONSTANTS.literal),
-                                name: Primitive::String(field_name.0),
-                                value: Primitive::Null,
-                            }))
-                        }
+                        Primitive::Key(self.build_argument(arg.name.item.0, &arg.value.item))
                     })
                     .collect::<Vec<_>>();
                 let object = object! {
                     fields: Primitive::Key(self.array(fields)),
                     kind: Primitive::String(CODEGEN_CONSTANTS.object_value),
-                    name: Primitive::String(arg_name),
+                    name: name,
                 };
-                Some(self.object(object))
-            }
-        }
-    }
-
-    fn build_constant_argument(
-        &mut self,
-        arg_name: StringKey,
-        arg_value: &ConstantValue,
-    ) -> Option<AstKey> {
-        match arg_value {
-            // We return None here to filter out "null" arguments, matching JS behavior
-            ConstantValue::Null() => None,
-            _ => {
-                let value = self.build_constant_value(arg_value);
-                Some(self.object(object! {
-                    kind: Primitive::String(CODEGEN_CONSTANTS.literal),
-                    name: Primitive::String(arg_name),
-                    value: value,
-                }))
+                self.object(object)
             }
         }
     }
@@ -3580,7 +3548,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
             _ => None,
         });
         let args = if let Some(frag_spread) = frag_spread {
-            self.build_arguments(&frag_spread.arguments)
+            self.build_spread_arguments(&frag_spread.arguments)
         } else {
             None
         };
@@ -3697,7 +3665,7 @@ impl<'schema, 'builder, 'config> CodegenBuilder<'schema, 'builder, 'config> {
         inline_directive_data: &InlineDirectiveMetadata,
     ) -> Primitive {
         let selections = self.build_selections(context, inline_fragment.selections.iter());
-        let args = self.build_arguments(&inline_directive_data.arguments);
+        let args = self.build_spread_arguments(&inline_directive_data.arguments);
         let argument_definitions = self.build_fragment_variable_definitions(
             &inline_directive_data.variable_definitions,
             &inline_directive_data.used_global_variables,

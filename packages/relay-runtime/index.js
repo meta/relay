@@ -349,6 +349,7 @@ const __internal = {
   createRelayLoggingContext: createRelayLoggingContext,
   defaultGetDataID: defaultGetDataID,
   getOperationVariables: RelayConcreteVariables.getOperationVariables,
+  getLocalArgumentDefault: RelayConcreteVariables.getLocalArgumentDefault,
   getLocalVariables: RelayConcreteVariables.getLocalVariables,
   markReferences: RelayReferenceMarker.mark,
   generateTypeID: TypeID.generateTypeID,

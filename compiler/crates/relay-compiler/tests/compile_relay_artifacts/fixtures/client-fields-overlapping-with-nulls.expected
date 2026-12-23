@@ -1,4 +1,6 @@
 ==================================== INPUT ====================================
+# expected-to-throw
+
 query clientFieldsOverlappingWithNullsQuery {
   client_field(arg1: "Value1")
   client_field(arg1: "Value1", arg2: null)
@@ -9,72 +11,19 @@ query clientFieldsOverlappingWithNullsQuery {
 extend type Query {
   client_field(arg1: String, arg2: String): String
 }
-==================================== OUTPUT ===================================
-{
-  "fragment": {
-    "argumentDefinitions": [],
-    "kind": "Fragment",
-    "metadata": null,
-    "name": "clientFieldsOverlappingWithNullsQuery",
-    "selections": [
-      {
-        "kind": "ClientExtension",
-        "selections": [
-          {
-            "alias": null,
-            "args": [
-              {
-                "kind": "Literal",
-                "name": "arg1",
-                "value": "Value1"
-              }
-            ],
-            "kind": "ScalarField",
-            "name": "client_field",
-            "storageKey": "client_field(arg1:\"Value1\")"
-          }
-        ]
-      }
-    ],
-    "type": "Query",
-    "abstractKey": null
-  },
-  "kind": "Request",
-  "operation": {
-    "argumentDefinitions": [],
-    "kind": "Operation",
-    "name": "clientFieldsOverlappingWithNullsQuery",
-    "selections": [
-      {
-        "kind": "ClientExtension",
-        "selections": [
-          {
-            "alias": null,
-            "args": [
-              {
-                "kind": "Literal",
-                "name": "arg1",
-                "value": "Value1"
-              }
-            ],
-            "kind": "ScalarField",
-            "name": "client_field",
-            "storageKey": "client_field(arg1:\"Value1\")"
-          }
-        ]
-      }
-    ]
-  },
-  "params": {
-    "cacheID": "64d318124e5ed0f045910826ccfdd7ed",
-    "id": null,
-    "metadata": {},
-    "name": "clientFieldsOverlappingWithNullsQuery",
-    "operationKind": "query",
-    "text": null
-  }
-}
+==================================== ERROR ====================================
+✖︎ Expected all fields on the same parent with the name or alias `client_field` to have the same argument values after applying fragment arguments. This field has the applied argument values: (arg1: "Value1"). If the same field appears with different arguments, use an alias to distinguish them, e.g. `myAlias: client_field(...)`.
 
-QUERY:
+  client-fields-overlapping-with-nulls.graphql:4:3
+    3 │ query clientFieldsOverlappingWithNullsQuery {
+    4 │   client_field(arg1: "Value1")
+      │   ^^^^^^^^^^^^
+    5 │   client_field(arg1: "Value1", arg2: null)
 
-Query Text is Empty.
+  ℹ︎ which conflicts with this field with applied argument values (arg1: "Value1", arg2: null)
+
+  client-fields-overlapping-with-nulls.graphql:5:3
+    4 │   client_field(arg1: "Value1")
+    5 │   client_field(arg1: "Value1", arg2: null)
+      │   ^^^^^^^^^^^^
+    6 │ }

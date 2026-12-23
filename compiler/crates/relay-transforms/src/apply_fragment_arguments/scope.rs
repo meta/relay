@@ -21,7 +21,7 @@ use intern::string_key::StringKey;
 
 #[derive(Default, Debug)]
 pub struct Scope {
-    bindings: Vec<(Location, HashMap<VariableName, Value>)>,
+    bindings: Vec<(Location, HashMap<VariableName, Option<Value>>)>,
 }
 
 impl Scope {
@@ -44,6 +44,17 @@ impl Scope {
         self.bindings
             .last()
             .and_then(|bindings| bindings.1.get(&name))
+            .map(|value| {
+                value
+                    .as_ref()
+                    .unwrap_or(&Value::Constant(ConstantValue::Null()))
+            })
+    }
+
+    pub fn is_omitted(&self, name: VariableName) -> bool {
+        self.bindings
+            .last()
+            .is_some_and(|bindings| matches!(bindings.1.get(&name), Some(None)))
     }
 
     pub fn locations(&self) -> Vec<Location> {
@@ -53,7 +64,11 @@ impl Scope {
             .collect()
     }
 
-    pub fn push_bindings(&mut self, location: Location, bindings: HashMap<VariableName, Value>) {
+    pub fn push_bindings(
+        &mut self,
+        location: Location,
+        bindings: HashMap<VariableName, Option<Value>>,
+    ) {
         self.bindings.push((location, bindings));
     }
 
@@ -63,30 +78,19 @@ impl Scope {
         arguments: &[Argument],
         fragment: &FragmentDefinition,
     ) {
-        let mut bindings = HashMap::<VariableName, Value>::default();
+        let mut bindings = HashMap::new();
         for variable_definition in &fragment.variable_definitions {
             let arg_name = variable_definition.name.item;
-            let arg_value = match arguments.named(ArgumentName(arg_name.0)) {
-                Some(arg_from_spread) => {
-                    if arg_from_spread.value.item == Value::Constant(ConstantValue::Null()) {
-                        if let Some(default_value) = &variable_definition.default_value {
-                            Value::Constant(default_value.item.clone())
-                        } else {
-                            arg_from_spread.value.item.clone()
-                        }
-                    } else {
-                        arg_from_spread.value.item.clone()
-                    }
+            let value = match arguments.named(ArgumentName(arg_name.0)) {
+                Some(arg) if !matches!(arg.value.item, Value::Constant(ConstantValue::Null())) => {
+                    Some(arg.value.item.clone())
                 }
-                None => {
-                    if let Some(default_value) = &variable_definition.default_value {
-                        Value::Constant(default_value.item.clone())
-                    } else {
-                        Value::Constant(ConstantValue::Null())
-                    }
-                }
+                _ => variable_definition
+                    .default_value
+                    .as_ref()
+                    .map(|default| Value::Constant(default.item.clone())),
             };
-            bindings.insert(arg_name, arg_value);
+            bindings.insert(arg_name, value);
         }
         self.bindings.push((location, bindings));
     }

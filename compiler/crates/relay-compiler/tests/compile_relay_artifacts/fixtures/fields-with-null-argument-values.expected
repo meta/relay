@@ -63,6 +63,11 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "kind": "Literal",
                     "name": "first",
                     "value": 10
+                  },
+                  {
+                    "kind": "Literal",
+                    "name": "last",
+                    "value": null
                   }
                 ],
                 "concreteType": "CommentsConnection",
@@ -78,7 +83,7 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "storageKey": null
                   }
                 ],
-                "storageKey": "comments(first:10)"
+                "storageKey": "comments(first:10,last:null)"
               },
               {
                 "alias": "comments2",
@@ -87,6 +92,11 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "kind": "Literal",
                     "name": "after",
                     "value": "1"
+                  },
+                  {
+                    "kind": "Literal",
+                    "name": "first",
+                    "value": null
                   }
                 ],
                 "concreteType": "CommentsConnection",
@@ -102,11 +112,22 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "storageKey": null
                   }
                 ],
-                "storageKey": "comments(after:\"1\")"
+                "storageKey": "comments(after:\"1\",first:null)"
               },
               {
                 "alias": "comments3",
-                "args": null,
+                "args": [
+                  {
+                    "kind": "Literal",
+                    "name": "first",
+                    "value": null
+                  },
+                  {
+                    "kind": "Literal",
+                    "name": "last",
+                    "value": null
+                  }
+                ],
                 "concreteType": "CommentsConnection",
                 "kind": "LinkedField",
                 "name": "comments",
@@ -120,11 +141,16 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "storageKey": null
                   }
                 ],
-                "storageKey": null
+                "storageKey": "comments(first:null,last:null)"
               },
               {
                 "alias": "comments4",
                 "args": [
+                  {
+                    "kind": "Literal",
+                    "name": "first",
+                    "value": null
+                  },
                   {
                     "kind": "Literal",
                     "name": "last",
@@ -144,7 +170,7 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "storageKey": null
                   }
                 ],
-                "storageKey": "comments(last:10)"
+                "storageKey": "comments(first:null,last:10)"
               }
             ],
             "type": "Story",
@@ -207,6 +233,11 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "kind": "Literal",
                     "name": "first",
                     "value": 10
+                  },
+                  {
+                    "kind": "Literal",
+                    "name": "last",
+                    "value": null
                   }
                 ],
                 "concreteType": "CommentsConnection",
@@ -222,7 +253,7 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "storageKey": null
                   }
                 ],
-                "storageKey": "comments(first:10)"
+                "storageKey": "comments(first:10,last:null)"
               },
               {
                 "alias": "comments2",
@@ -231,6 +262,11 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "kind": "Literal",
                     "name": "after",
                     "value": "1"
+                  },
+                  {
+                    "kind": "Literal",
+                    "name": "first",
+                    "value": null
                   }
                 ],
                 "concreteType": "CommentsConnection",
@@ -246,11 +282,22 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "storageKey": null
                   }
                 ],
-                "storageKey": "comments(after:\"1\")"
+                "storageKey": "comments(after:\"1\",first:null)"
               },
               {
                 "alias": "comments3",
-                "args": null,
+                "args": [
+                  {
+                    "kind": "Literal",
+                    "name": "first",
+                    "value": null
+                  },
+                  {
+                    "kind": "Literal",
+                    "name": "last",
+                    "value": null
+                  }
+                ],
                 "concreteType": "CommentsConnection",
                 "kind": "LinkedField",
                 "name": "comments",
@@ -264,11 +311,16 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "storageKey": null
                   }
                 ],
-                "storageKey": null
+                "storageKey": "comments(first:null,last:null)"
               },
               {
                 "alias": "comments4",
                 "args": [
+                  {
+                    "kind": "Literal",
+                    "name": "first",
+                    "value": null
+                  },
                   {
                     "kind": "Literal",
                     "name": "last",
@@ -288,7 +340,7 @@ query fieldsWithNullArgumentValues_NodeQuery($id: ID!) {
                     "storageKey": null
                   }
                 ],
-                "storageKey": "comments(last:10)"
+                "storageKey": "comments(first:null,last:10)"
               }
             ],
             "type": "Story",
@@ -318,16 +370,16 @@ query fieldsWithNullArgumentValues_NodeQuery(
     __typename
     id
     ... on Story {
-      comments(first: 10) {
+      comments(first: 10, last: null) {
         __typename
       }
-      comments2: comments(after: "1") {
+      comments2: comments(first: null, after: "1") {
         __typename
       }
-      comments3: comments {
+      comments3: comments(first: null, last: null) {
         __typename
       }
-      comments4: comments(last: 10) {
+      comments4: comments(first: null, last: 10) {
         __typename
       }
     }

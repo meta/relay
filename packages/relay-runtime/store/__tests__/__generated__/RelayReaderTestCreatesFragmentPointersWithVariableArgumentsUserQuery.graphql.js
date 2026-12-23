@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<4c87a9b260acbae2e827586376a81f26>>
+ * @generated SignedSource<<d72b2efd12c47d5e835f748f52d1b55c>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -102,12 +102,12 @@ var node/*: ConcreteRequest*/ = {
     ]
   },
   "params": {
-    "cacheID": "67244ccc67f3b73bf01392a31b0627a6",
+    "cacheID": "2c12bf97cc00a6fd548c694d27035dac",
     "id": null,
     "metadata": {},
     "name": "RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserQuery",
     "operationKind": "query",
-    "text": "query RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserQuery {\n  me {\n    ...RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserProfile\n    id\n  }\n}\n\nfragment RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserProfile on User {\n  id\n  ...RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserProfilePicture_273SL1\n}\n\nfragment RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserProfilePicture_273SL1 on User {\n  profilePicture {\n    uri\n  }\n}\n"
+    "text": "query RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserQuery {\n  me {\n    ...RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserProfile\n    id\n  }\n}\n\nfragment RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserProfile on User {\n  id\n  ...RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserProfilePicture\n}\n\nfragment RelayReaderTestCreatesFragmentPointersWithVariableArgumentsUserProfilePicture on User {\n  profilePicture {\n    uri\n  }\n}\n"
   }
 };
 

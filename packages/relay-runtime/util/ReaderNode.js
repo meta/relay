@@ -200,6 +200,7 @@ export type ReaderLocalArgument = {
   readonly kind: 'LocalArgument',
   readonly name: string,
   readonly defaultValue: unknown,
+  readonly hasExplicitNullDefault?: boolean,
 };
 
 export type ReaderObjectValueArgument = {

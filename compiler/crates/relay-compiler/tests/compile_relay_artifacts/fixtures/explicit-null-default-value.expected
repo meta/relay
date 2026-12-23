@@ -11,7 +11,8 @@ query explicitNullDefaultValue_TestQuery($id: ID = null) {
       {
         "defaultValue": null,
         "kind": "LocalArgument",
-        "name": "id"
+        "name": "id",
+        "hasExplicitNullDefault": true
       }
     ],
     "kind": "Fragment",
@@ -52,7 +53,8 @@ query explicitNullDefaultValue_TestQuery($id: ID = null) {
       {
         "defaultValue": null,
         "kind": "LocalArgument",
-        "name": "id"
+        "name": "id",
+        "hasExplicitNullDefault": true
       }
     ],
     "kind": "Operation",
