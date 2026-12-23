@@ -191,7 +191,7 @@ function createOperationLoader() {
       }
     }),
   };
-  return [resolve, loader];
+  return [resolve, loader] as const;
 }
 
 describe.each(['RelayModernEnvironment', 'MultiActorEnvironment'])(

@@ -252,7 +252,7 @@ function createMockEnvironment() {
      * unsoundness in flow */
     originalRetain.apply(environment, args),
   );
-  return [environment, fetchFn];
+  return [environment, fetchFn] as const;
 }
 
 beforeEach(() => {
