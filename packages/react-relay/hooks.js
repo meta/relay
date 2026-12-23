@@ -18,12 +18,14 @@ const loadEntryPoint = require('./relay-hooks/loadEntryPoint');
 const {loadQuery} = require('./relay-hooks/loadQuery');
 const ProfilerContext = require('./relay-hooks/ProfilerContext');
 const RelayEnvironmentProvider = require('./relay-hooks/RelayEnvironmentProvider');
+const useClientQuery = require('./relay-hooks/useClientQuery');
 const useEntryPointLoader = require('./relay-hooks/useEntryPointLoader');
 const useFragment = require('./relay-hooks/useFragment');
 const useLazyLoadQuery = require('./relay-hooks/useLazyLoadQuery');
 const useMutation = require('./relay-hooks/useMutation');
 const useMutationAction_EXPERIMENTAL = require('./relay-hooks/useMutationAction_EXPERIMENTAL');
 const usePaginationFragment = require('./relay-hooks/usePaginationFragment');
+const usePrefetchableForwardPaginationFragment = require('./relay-hooks/usePrefetchableForwardPaginationFragment');
 const usePreloadedQuery = require('./relay-hooks/usePreloadedQuery');
 const useQueryLoader = require('./relay-hooks/useQueryLoader');
 const useRefetchableFragment = require('./relay-hooks/useRefetchableFragment');
@@ -100,6 +102,7 @@ module.exports = {
   loadQuery: loadQuery,
   loadEntryPoint: loadEntryPoint,
 
+  useClientQuery: useClientQuery,
   useFragment: useFragment,
   useLazyLoadQuery: useLazyLoadQuery,
   useEntryPointLoader: useEntryPointLoader,
@@ -107,6 +110,8 @@ module.exports = {
   useMutation: useMutation,
   useMutationAction_EXPERIMENTAL: useMutationAction_EXPERIMENTAL,
   usePaginationFragment: usePaginationFragment,
+  usePrefetchableForwardPaginationFragment:
+    usePrefetchableForwardPaginationFragment,
   usePreloadedQuery: usePreloadedQuery,
   useRefetchableFragment: useRefetchableFragment,
   useRelayEnvironment: useRelayEnvironment,
