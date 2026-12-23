@@ -42,6 +42,7 @@ const {
 } = require('relay-runtime');
 const {createMockEnvironment} = require('relay-test-utils');
 // $FlowFixMe[missing-export] Not yet exists in the Flow types in OSS
+// $FlowFixMe[prop-missing]
 const Activity = React.unstable_Activity;
 
 const defaultFetchPolicy = 'network-only';

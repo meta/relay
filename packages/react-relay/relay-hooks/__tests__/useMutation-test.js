@@ -600,6 +600,7 @@ describe('unmount', () => {
 });
 
 // $FlowFixMe[missing-export] Not yet exists in the Flow types in OSS
+// $FlowFixMe[prop-missing]
 const Activity = React.unstable_Activity;
 
 describe('<Activity> compatibility', () => {

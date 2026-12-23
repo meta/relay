@@ -19,6 +19,7 @@ import type {
 // $FlowFixMe[recursive-definition]
 const SELF: Self = Symbol('$SELF');
 
+// $FlowFixMe[recursive-definition]
 export opaque type Self = typeof SELF;
 
 export type TRelayFieldErrorForDisplay = Readonly<{
