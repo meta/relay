@@ -17,7 +17,13 @@ import type {
   useMutationTest1Mutation$data,
   useMutationTest1Mutation$variables,
 } from './__generated__/useMutationTest1Mutation.graphql';
-import type {PayloadData, PayloadError} from 'relay-runtime';
+import type {
+  CommitMutationConfig,
+  Disposable,
+  IEnvironment,
+  PayloadData,
+  PayloadError,
+} from 'relay-runtime';
 import type {Mutation} from 'relay-runtime/util/RelayRuntimeTypes';
 
 const RelayEnvironmentProvider = require('../RelayEnvironmentProvider');
@@ -203,6 +209,451 @@ it('returns correct in-flight state when mutation resolves immediately', async (
   });
   expect(isInFlightFn).toBeCalledTimes(1);
   expect(isInFlightFn).toBeCalledWith(false);
+});
+
+describe('synchronous settlement and commitMutationFn edge cases', () => {
+  const emptyResponse: useMutationTest1Mutation$data = {commentCreate: null};
+  const emptyVariables: useMutationTest1Mutation$variables = {};
+
+  const renderWithCommitMutationFn = async (
+    env: RelayMockEnvironment,
+    commitMutationFn: (
+      environment: IEnvironment,
+      config: CommitMutationConfig<
+        useMutationTest1Mutation$variables,
+        useMutationTest1Mutation$data,
+        {...},
+      >,
+    ) => Disposable,
+  ) => {
+    let commitFn;
+    function CustomRenderer() {
+      const [c, isMutationInFlight] = useMutation(
+        CommentCreateMutation,
+        commitMutationFn,
+      );
+      commitFn = c;
+      isInFlightFn(isMutationInFlight);
+      return null;
+    }
+
+    await ReactTestingLibrary.act(() => {
+      instance = ReactTestingLibrary.render(
+        <RelayEnvironmentProvider environment={env}>
+          <CustomRenderer />
+        </RelayEnvironmentProvider>,
+      );
+    });
+
+    if (commitFn == null) {
+      throw new Error('Expected commitFn to be initialized');
+    }
+    return commitFn;
+  };
+
+  it('returns false across consecutive mutations that resolve immediately', async () => {
+    await render(environment, CommentCreateMutation);
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    isInFlightFn.mockClear();
+    environment.mock.queueOperationResolver(operation =>
+      MockPayloadGenerator.generate(operation),
+    );
+    await commit({variables});
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    isInFlightFn.mockClear();
+    environment.mock.queueOperationResolver(operation =>
+      MockPayloadGenerator.generate(operation),
+    );
+    await commit({variables});
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+  });
+
+  it('returns false when an async mutation completes after an immediate resolution', async () => {
+    await render(environment, CommentCreateMutation);
+
+    environment.mock.queueOperationResolver(operation =>
+      MockPayloadGenerator.generate(operation),
+    );
+    await commit({variables});
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    isInFlightFn.mockClear();
+    await commit({variables});
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    isInFlightFn.mockClear();
+    const operation = environment.executeMutation.mock.calls[1][0].operation;
+    await ReactTestingLibrary.act(() =>
+      environment.mock.resolve(operation, data),
+    );
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
+
+  it('tracks an in-flight async mutation across an immediate resolution', async () => {
+    await render(environment, CommentCreateMutation);
+
+    await commit({variables});
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+    const asyncOperation =
+      environment.executeMutation.mock.calls[0][0].operation;
+
+    environment.mock.queueOperationResolver(operation =>
+      MockPayloadGenerator.generate(operation),
+    );
+    await commit({variables});
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() =>
+      environment.mock.resolve(asyncOperation, data),
+    );
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
+
+  it('returns false when a subsequent mutation completes after a synchronous error', async () => {
+    const onError = jest.fn<ReadonlyArray<unknown>, unknown>();
+    await render(environment, CommentCreateMutation);
+
+    environment.mock.queueOperationResolver(() => new Error('sync error'));
+    await commit({onError, variables});
+    expect(onError).toBeCalledTimes(1);
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    isInFlightFn.mockClear();
+    await commit({variables});
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    isInFlightFn.mockClear();
+    const operation = environment.executeMutation.mock.calls[1][0].operation;
+    await ReactTestingLibrary.act(() =>
+      environment.mock.resolve(operation, data),
+    );
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
+
+  it('returns false when a subsequent mutation completes after a synchronous unsubscribe', async () => {
+    let completeSecond;
+    let callCount = 0;
+    const commitFn = await renderWithCommitMutationFn(
+      environment,
+      (_env, config) => {
+        callCount += 1;
+        if (callCount === 1) {
+          config.onUnsubscribe?.();
+        } else {
+          completeSecond = () => config.onCompleted?.(emptyResponse, null);
+        }
+        return {dispose: () => {}};
+      },
+    );
+
+    const onUnsubscribe = jest.fn<[], void>();
+    await ReactTestingLibrary.act(() => {
+      commitFn({onUnsubscribe, variables: emptyVariables});
+    });
+    expect(onUnsubscribe).toBeCalledTimes(1);
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      commitFn({variables: emptyVariables});
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      completeSecond?.();
+    });
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
+
+  it('restores in-flight state when commitMutationFn throws synchronously', async () => {
+    const syncError = new Error('commit failed');
+    let shouldThrow = true;
+    const completions: Array<() => void> = [];
+    const commitFn = await renderWithCommitMutationFn(
+      environment,
+      (_env, config) => {
+        if (shouldThrow) {
+          throw syncError;
+        }
+        completions.push(() => config.onCompleted?.(emptyResponse, null));
+        return {dispose: () => {}};
+      },
+    );
+
+    let caughtError;
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      try {
+        commitFn({variables: emptyVariables});
+      } catch (error) {
+        caughtError = error;
+      }
+    });
+    expect(caughtError).toBe(syncError);
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    // Start an async mutation, then throw synchronously on a second commit.
+    shouldThrow = false;
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      commitFn({variables: emptyVariables});
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    shouldThrow = true;
+    caughtError = null;
+    await ReactTestingLibrary.act(() => {
+      try {
+        commitFn({variables: emptyVariables});
+      } catch (error) {
+        caughtError = error;
+      }
+    });
+    expect(caughtError).toBe(syncError);
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    // Completing the async mutation returns isInFlight to false (no leaked entry).
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      completions[0]();
+    });
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
+
+  it('does not leak into the active set when a stale commit throws synchronously', async () => {
+    const syncError = new Error('stale commit failed');
+    const newEnv = createMockEnvironment();
+    let shouldThrow = true;
+    let completeActive;
+    let latestCommit;
+    let setEnv;
+    const commitMutationFn = (
+      _env: IEnvironment,
+      config: CommitMutationConfig<
+        useMutationTest1Mutation$variables,
+        useMutationTest1Mutation$data,
+        {...},
+      >,
+    ): Disposable => {
+      if (shouldThrow) {
+        throw syncError;
+      }
+      completeActive = () => config.onCompleted?.(emptyResponse, null);
+      return {dispose: () => {}};
+    };
+
+    function SwitchableRenderer() {
+      const [c, isMutationInFlight] = useMutation(
+        CommentCreateMutation,
+        commitMutationFn,
+      );
+      latestCommit = c;
+      isInFlightFn(isMutationInFlight);
+      return null;
+    }
+
+    function Wrapper() {
+      const [env, setEnvFn] = useState(environment);
+      setEnv = setEnvFn;
+      return (
+        <RelayEnvironmentProvider environment={env}>
+          <SwitchableRenderer />
+        </RelayEnvironmentProvider>
+      );
+    }
+
+    await ReactTestingLibrary.act(() => {
+      instance = ReactTestingLibrary.render(<Wrapper />);
+    });
+    const staleCommit = latestCommit;
+    if (staleCommit == null) {
+      throw new Error('Expected staleCommit to be initialized');
+    }
+
+    await ReactTestingLibrary.act(() => {
+      setEnv?.(newEnv);
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    let caughtError;
+    await ReactTestingLibrary.act(() => {
+      try {
+        staleCommit({variables: emptyVariables});
+      } catch (error) {
+        caughtError = error;
+      }
+    });
+    expect(caughtError).toBe(syncError);
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    shouldThrow = false;
+    await ReactTestingLibrary.act(() => {
+      latestCommit?.({variables: emptyVariables});
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      completeActive?.();
+    });
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
+
+  it('does not leak into the active set when a stale commit settles synchronously', async () => {
+    const newEnv = createMockEnvironment();
+    let resolveSynchronously = true;
+    let completeActive;
+    let latestCommit;
+    let setEnv;
+    const commitMutationFn = (
+      _env: IEnvironment,
+      config: CommitMutationConfig<
+        useMutationTest1Mutation$variables,
+        useMutationTest1Mutation$data,
+        {...},
+      >,
+    ): Disposable => {
+      if (resolveSynchronously) {
+        config.onCompleted?.(emptyResponse, null);
+      } else {
+        completeActive = () => config.onCompleted?.(emptyResponse, null);
+      }
+      return {dispose: () => {}};
+    };
+
+    function SwitchableRenderer() {
+      const [c, isMutationInFlight] = useMutation(
+        CommentCreateMutation,
+        commitMutationFn,
+      );
+      latestCommit = c;
+      isInFlightFn(isMutationInFlight);
+      return null;
+    }
+
+    function Wrapper() {
+      const [env, setEnvFn] = useState(environment);
+      setEnv = setEnvFn;
+      return (
+        <RelayEnvironmentProvider environment={env}>
+          <SwitchableRenderer />
+        </RelayEnvironmentProvider>
+      );
+    }
+
+    await ReactTestingLibrary.act(() => {
+      instance = ReactTestingLibrary.render(<Wrapper />);
+    });
+    const staleCommit = latestCommit;
+    if (staleCommit == null) {
+      throw new Error('Expected staleCommit to be initialized');
+    }
+
+    await ReactTestingLibrary.act(() => {
+      setEnv?.(newEnv);
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    await ReactTestingLibrary.act(() => {
+      staleCommit({variables: emptyVariables});
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(false);
+
+    resolveSynchronously = false;
+    await ReactTestingLibrary.act(() => {
+      latestCommit?.({variables: emptyVariables});
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      completeActive?.();
+    });
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
+
+  it('keeps isInFlight true if a synchronous onCompleted starts an async mutation and throws', async () => {
+    const callbackError = new Error('onCompleted failed');
+    let completeSecond;
+    let callCount = 0;
+    const commitFn = await renderWithCommitMutationFn(
+      environment,
+      (_env, config) => {
+        callCount += 1;
+        if (callCount === 1) {
+          config.onCompleted?.(emptyResponse, null);
+        } else {
+          completeSecond = () => config.onCompleted?.(emptyResponse, null);
+        }
+        return {dispose: () => {}};
+      },
+    );
+
+    let caughtError;
+    await ReactTestingLibrary.act(() => {
+      try {
+        commitFn({
+          onCompleted: () => {
+            commitFn({variables: emptyVariables});
+            throw callbackError;
+          },
+          variables: emptyVariables,
+        });
+      } catch (error) {
+        caughtError = error;
+      }
+    });
+    expect(caughtError).toBe(callbackError);
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      completeSecond?.();
+    });
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
+
+  it('tracks concurrent mutations separately when commitMutationFn returns a shared disposable', async () => {
+    const sharedDisposable = {dispose: () => {}};
+    const completions: Array<() => void> = [];
+    const commitFn = await renderWithCommitMutationFn(
+      environment,
+      (_env, config) => {
+        completions.push(() => config.onCompleted?.(emptyResponse, null));
+        return sharedDisposable;
+      },
+    );
+
+    await ReactTestingLibrary.act(() => {
+      commitFn({variables: emptyVariables});
+      commitFn({variables: emptyVariables});
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    await ReactTestingLibrary.act(() => {
+      completions[0]();
+    });
+    expect(isInFlightFn).toHaveBeenLastCalledWith(true);
+
+    isInFlightFn.mockClear();
+    await ReactTestingLibrary.act(() => {
+      completions[1]();
+    });
+    expect(isInFlightFn).toBeCalledTimes(1);
+    expect(isInFlightFn).toBeCalledWith(false);
+  });
 });
 
 it('returns correct in-flight state when the mutation is disposed', async () => {
