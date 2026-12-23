@@ -369,7 +369,7 @@ export interface RecordProxy<T = {[key: string]: unknown}> {
         name: string,
         args?: Variables | null,
     ): [H] extends [never] ? Array<RecordProxy | null | undefined> | null | undefined
-        : NonNullable<H> extends Array<infer U> ? Array<RecordProxy<NonNullable<U>> | null | undefined> | null | undefined
+        : NonNullable<H> extends ReadonlyArray<infer U> ? Array<RecordProxy<NonNullable<U>> | null | undefined> | null | undefined
         : never;
     getOrCreateLinkedRecord<K extends keyof T>(
         name: K,
