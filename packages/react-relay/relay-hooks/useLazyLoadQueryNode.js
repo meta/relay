@@ -102,6 +102,9 @@ hook useLazyLoadQueryNode<
   }
 
   const maybeHiddenOrFastRefresh = useRef(false);
+  // Whether this hook just forced a refetch (see the effect below). It stops
+  // the hook from forcing refetches in a loop under React StrictMode.
+  const didForceRefetch = useRef(false);
   useEffect(() => {
     return () => {
       // Attempt to detect if the component was
@@ -125,13 +128,43 @@ hook useLazyLoadQueryNode<
       // retain a cached query resource that was disposed, we need to force
       // a re-render so that the cache entry for this query is re-intiliazed and
       // and re-evaluated (and potentially cause a refetch).
+      // The exception is when the effects run again right after a forced
+      // refetch committed, and the data is still in the store: React StrictMode
+      // re-runs effects when a Suspense boundary reveals the refetched content,
+      // and forcing another refetch would suspend `network-only` queries again
+      // and loop forever. Retaining the result is safe here, because
+      // `QueryResource.retain` re-creates the disposed cache entry.
       maybeHiddenOrFastRefresh.current = false;
+      if (
+        didForceRefetch.current === true &&
+        preparedQueryResult != null &&
+        params.query != null &&
+        environment.check(params.query).status === 'available'
+      ) {
+        didForceRefetch.current = false;
+        const disposable = QueryResource.retain(
+          preparedQueryResult,
+          profilerContext,
+        );
+        return () => {
+          disposable.dispose();
+        };
+      }
+      didForceRefetch.current = true;
       forceUpdate(n => n + 1);
       return;
     }
 
     if (preparedQueryResult == null) {
       return;
+    }
+
+    if (didForceRefetch.current === true) {
+      // React re-runs the effects in the same flush as this commit, so a
+      // microtask clears the flag only after that re-run had its chance.
+      Promise.resolve().then(() => {
+        didForceRefetch.current = false;
+      });
     }
 
     const disposable = QueryResource.retain(
