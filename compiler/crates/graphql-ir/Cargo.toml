@@ -30,7 +30,7 @@ intern = { path = "../intern" }
 schema = { path = "../schema" }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 strum = { version = "0.28.0", features = ["derive"] }
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 
 [dev-dependencies]
 fixture-tests = { path = "../fixture-tests" }

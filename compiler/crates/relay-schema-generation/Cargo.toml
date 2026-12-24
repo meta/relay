@@ -33,7 +33,7 @@ relay-docblock = { path = "../relay-docblock" }
 rustc-hash = "2.1.5"
 schema-extractor = { path = "../schema-extractor" }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 
 [dev-dependencies]
 extract-graphql = { path = "../extract-graphql" }

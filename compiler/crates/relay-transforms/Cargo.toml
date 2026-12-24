@@ -144,7 +144,7 @@ relay-schema = { path = "../relay-schema" }
 rustc-hash = "2.1.5"
 schema = { path = "../schema" }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 
 [dev-dependencies]
 fixture-tests = { path = "../fixture-tests" }

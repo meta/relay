@@ -17,7 +17,7 @@ hyper-tls = "0.6"
 hyper-util = { version = "0.1.22", features = ["client-legacy", "http1", "http2", "server-auto", "service", "tokio"] }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = { version = "1.0.157", features = ["alloc", "float_roundtrip", "raw_value", "unbounded_depth"] }
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 url = "2.5.8"
 
 [dev-dependencies]

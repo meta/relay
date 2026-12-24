@@ -14,4 +14,4 @@ doctest = false
 proc-macro = true
 
 [dependencies]
-thiserror = "2.0.21"
+thiserror = "2.0.24"

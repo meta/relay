@@ -19,4 +19,4 @@ program-with-dependencies = { path = "../program-with-dependencies" }
 schema = { path = "../schema" }
 schema-coordinates = { path = "../schema-coordinates" }
 serde = { version = "1.0.230", features = ["derive", "rc"] }
-thiserror = "2.0.21"
+thiserror = "2.0.24"

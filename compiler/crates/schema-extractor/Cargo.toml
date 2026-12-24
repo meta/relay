@@ -14,4 +14,4 @@ flow_parser = { git = "https://github.com/facebook/flow.git" }
 intern = { path = "../intern" }
 rustc-hash = "2.1.5"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
-thiserror = "2.0.21"
+thiserror = "2.0.24"

@@ -17,7 +17,7 @@ common = { path = "../common" }
 intern = { path = "../intern" }
 logos = "0.16.2"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
-thiserror = "2.0.21"
+thiserror = "2.0.24"
 
 [dev-dependencies]
 fixture-tests = { path = "../fixture-tests" }
