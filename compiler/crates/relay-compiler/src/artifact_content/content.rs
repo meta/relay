@@ -119,13 +119,21 @@ pub fn generate_preloadable_query_parameters(
     content_sections.push(ContentSection::Generic(section));
     // -- End Types Section --
 
+    let mut top_level_statements = Default::default();
     // -- Begin Query Node Section --
     let preloadable_request = printer.print_preloadable_request(
         schema,
         request_parameters,
         normalization_operation,
-        &mut Default::default(),
+        &mut top_level_statements,
     );
+
+    // -- Begin Top Level Statements Section --
+    let mut section = GenericSection::default();
+    write!(section, "{}", top_level_statements)?;
+    content_sections.push(ContentSection::Generic(section));
+    // -- End Top Level Statements Section --
+
     let mut section = GenericSection::default();
 
     let node_type = format!(
