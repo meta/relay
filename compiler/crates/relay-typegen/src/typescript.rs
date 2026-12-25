@@ -117,7 +117,12 @@ impl Writer for TypeScriptPrinter {
         let from_without_extension = from.strip_suffix(".ts").unwrap_or(from);
         writeln!(
             &mut self.result,
-            "import {name} from \"{from_without_extension}\";"
+            "import {}{name} from \"{from_without_extension}\";",
+            if self.use_import_type_syntax {
+                "type "
+            } else {
+                ""
+            }
         )
     }
 
@@ -413,10 +418,19 @@ impl TypeScriptPrinter {
             &mut self.result,
             "// A type error here indicates that the type signature of the resolver module is incorrect."
         )?;
-        if arguments.is_empty() {
-            write!(&mut self.result, "({function_name} satisfies (")?;
+        if self.use_import_type_syntax {
+            // The ambient declaration emits no runtime code, and TypeScript checks its
+            // default type argument against the constraint. Unlike a local type alias,
+            // `noUnusedLocals` doesn't report it.
+            write!(
+                &mut self.result,
+                "declare function {function_name}$check<$Resolver extends ("
+            )?;
         } else {
-            writeln!(&mut self.result, "({function_name} satisfies (")?;
+            write!(&mut self.result, "({function_name} satisfies (")?;
+        }
+        if !arguments.is_empty() {
+            writeln!(&mut self.result)?;
             self.indentation += 1;
             for argument in arguments.iter() {
                 self.write_indentation()?;
@@ -428,9 +442,11 @@ impl TypeScriptPrinter {
         }
         write!(&mut self.result, ") => ")?;
         self.write(return_type)?;
-        writeln!(&mut self.result, ");")?;
-
-        Ok(())
+        if self.use_import_type_syntax {
+            writeln!(&mut self.result, " = typeof {function_name}>(): $Resolver;")
+        } else {
+            writeln!(&mut self.result, ");")
+        }
     }
 }
 
@@ -838,6 +854,13 @@ mod tests {
             printer.into_string(),
             "import A from \"../../module.ts\";\n"
         );
+
+        let mut printer = Box::new(TypeScriptPrinter::new(&TypegenConfig {
+            use_import_type_syntax: true,
+            ..Default::default()
+        }));
+        printer.write_import_module_default("A", "module").unwrap();
+        assert_eq!(printer.into_string(), "import type A from \"module\";\n");
     }
 
     #[test]
