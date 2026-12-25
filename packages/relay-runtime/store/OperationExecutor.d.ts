@@ -41,7 +41,7 @@ export interface ExecuteConfig {
 
 export interface TaskScheduler {
     cancel: (id: string) => void;
-    schedule: (fn: () => void) => string;
+    schedule: (fn: () => void, priority?: 'default' | 'low' | undefined) => string;
 }
 
 export interface Executor {
