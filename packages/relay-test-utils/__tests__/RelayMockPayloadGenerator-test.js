@@ -287,6 +287,73 @@ test('keeps a selected concrete type while traversing nested inline fragments', 
   );
 });
 
+test('keeps inline fragment type when __typename is selected after it', () => {
+  const id: NormalizationScalarField = {
+    alias: null,
+    args: null,
+    kind: 'ScalarField',
+    name: 'id',
+    storageKey: null,
+  };
+  const query: ConcreteRequest = {
+    fragment: {
+      abstractKey: null,
+      argumentDefinitions: [],
+      kind: 'Fragment',
+      metadata: null,
+      name: 'TypenameAfterInlineFragmentQuery',
+      selections: [],
+      type: 'Query',
+    },
+    kind: 'Request',
+    operation: {
+      argumentDefinitions: [],
+      kind: 'Operation',
+      name: 'TypenameAfterInlineFragmentQuery',
+      selections: [
+        {
+          alias: null,
+          args: null,
+          concreteType: null,
+          kind: 'LinkedField',
+          name: 'node',
+          plural: false,
+          selections: [
+            {
+              abstractKey: null,
+              kind: 'InlineFragment',
+              type: 'TypeB',
+              selections: [id],
+            },
+            {...id, name: '__typename'},
+          ],
+          storageKey: null,
+        },
+      ],
+    },
+    params: {
+      cacheID: 'typename-after-inline-fragment',
+      id: null,
+      metadata: {},
+      name: 'TypenameAfterInlineFragmentQuery',
+      operationKind: 'query',
+      text: null,
+    },
+  };
+  const operation = createOperationDescriptor(query, {});
+  const payload = RelayMockPayloadGenerator.generate(operation, {
+    TypeB: () => ({id: 'type-b-1'}),
+  });
+  expect(payload).toEqual({
+    data: {
+      node: {
+        __typename: 'TypeB',
+        id: 'type-b-1',
+      },
+    },
+  });
+});
+
 test('generate mock for simple fragment', () => {
   graphql`
     fragment RelayMockPayloadGeneratorTestFragment on User {
@@ -2477,3 +2544,4 @@ describe('plural linked field selected twice at the same path', () => {
     `);
   });
 });
+

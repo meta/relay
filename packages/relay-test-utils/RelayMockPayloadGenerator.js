@@ -665,9 +665,18 @@ class RelayMockPayloadGenerator {
 
     let value: unknown;
 
-    // For __typename fields we are going to return typeName
+    // For __typename fields we are going to return typeName, unless an
+    // inline fragment has already resolved a concrete type for this object.
+    // The parent typeName may be abstract (or the default mock type), so
+    // overwriting a resolved concrete type would make the result depend on
+    // whether __typename is selected before or after the inline fragment.
     if (field.name === TYPENAME_KEY) {
-      value = typeName ?? DEFAULT_MOCK_TYPENAME;
+      const existingTypeName = data[TYPENAME_KEY];
+      value =
+        typeof existingTypeName === 'string' &&
+        existingTypeName !== DEFAULT_MOCK_TYPENAME
+          ? existingTypeName
+          : (typeName ?? DEFAULT_MOCK_TYPENAME);
     }
 
     const selectionPath = [...path, applicationName];
@@ -1064,3 +1073,4 @@ module.exports = {
   generate: generateDataForOperation,
   generateWithDefer,
 };
+
