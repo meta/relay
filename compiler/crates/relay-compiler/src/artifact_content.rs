@@ -55,6 +55,7 @@ pub enum ArtifactContent {
         normalization_operation: Arc<OperationDefinition>,
         query_id: Option<QueryID>,
         server_variables: Option<Vec<StringKey>>,
+        cache_id: Option<String>,
     },
     Fragment {
         reader_fragment: Arc<FragmentDefinition>,
@@ -140,6 +141,7 @@ impl ArtifactContent {
                 normalization_operation,
                 query_id,
                 server_variables,
+                cache_id,
             } => generate_preloadable_query_parameters(
                 config,
                 project_config,
@@ -148,6 +150,7 @@ impl ArtifactContent {
                 normalization_operation,
                 query_id.as_ref(),
                 server_variables.as_deref(),
+                cache_id.clone(),
             )
             .unwrap(),
             ArtifactContent::SplitOperation {
