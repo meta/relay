@@ -1,0 +1,15 @@
+query blockStringArgumentQuery {
+  multiline: username(name: """block
+    str""") {
+    id
+  }
+  quote: username(name: """a " b""") {
+    id
+  }
+  backslash: username(name: """C:\new""") {
+    id
+  }
+  escapedTripleQuote: username(name: """a \""" b""") {
+    id
+  }
+}

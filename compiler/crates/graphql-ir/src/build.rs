@@ -1959,7 +1959,7 @@ impl<'schema, 'signatures, 'options> Builder<'schema, 'signatures, 'options> {
             "ID" => match value {
                 graphql_syntax::ConstantValue::Int(node) => Ok(ConstantValue::Int(node.value)),
                 graphql_syntax::ConstantValue::String(node) => {
-                    Ok(ConstantValue::String(node.value))
+                    Ok(ConstantValue::String(node.escaped_value()))
                 }
                 _ => Err(vec![Diagnostic::error(
                     ValidationMessage::ExpectedValueMatchingType(type_definition.name.item.0),
@@ -1968,7 +1968,7 @@ impl<'schema, 'signatures, 'options> Builder<'schema, 'signatures, 'options> {
             },
             "String" => match value {
                 graphql_syntax::ConstantValue::String(node) => {
-                    Ok(ConstantValue::String(node.value))
+                    Ok(ConstantValue::String(node.escaped_value()))
                 }
                 _ => Err(vec![Diagnostic::error(
                     ValidationMessage::ExpectedValueMatchingType(type_definition.name.item.0),
@@ -2013,7 +2013,7 @@ impl<'schema, 'signatures, 'options> Builder<'schema, 'signatures, 'options> {
                         Ok(ConstantValue::Boolean(node.value))
                     }
                     graphql_syntax::ConstantValue::String(node) => {
-                        Ok(ConstantValue::String(node.value))
+                        Ok(ConstantValue::String(node.escaped_value()))
                     }
                     graphql_syntax::ConstantValue::List(node) => {
                         self.ensure_custom_scalars_allowed(
