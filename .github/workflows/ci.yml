@@ -153,7 +153,7 @@ jobs:
           # Should stay in sync with fbcode/buck2/rust-toolchain
           # And other similar references in this file and
           # docusaurus.yml
-          toolchain: nightly-2026-04-11
+          toolchain: nightly-2026-09-24
           override: true
       - name: "Run tests"
         run: cargo test --manifest-path=compiler/Cargo.toml --locked ${{ matrix.target.features && '--features' }} ${{ matrix.target.features }}
@@ -179,7 +179,7 @@ jobs:
           # Should stay in sync with fbcode/buck2/rust-toolchain
           # And other similar references in this file and
           # docusaurus.yml
-          toolchain: nightly-2026-04-11
+          toolchain: nightly-2026-09-24
           override: true
       - name: "Update fixture tests"
         run: ./scripts/update-fixtures.sh
@@ -247,7 +247,7 @@ jobs:
           # Should stay in sync with fbcode/buck2/rust-toolchain
           # And other similar references in this file and
           # docusaurus.yml
-          toolchain: nightly-2026-04-11
+          toolchain: nightly-2026-09-24
           override: true
           target: ${{ matrix.target.target }}
       - uses: actions/setup-node@v6
