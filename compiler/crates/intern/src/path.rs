@@ -105,16 +105,6 @@ impl std::fmt::Display for PathId {
 impl std::cmp::Ord for PathId {
     /// Compare the linearized components of self to other in top-down order.
     fn cmp(&self, other: &Self) -> Ordering {
-        type LinearPath = smallvec::SmallVec<[PathComponentId; 20]>;
-        fn linearize(mut p: PathId) -> LinearPath {
-            let mut v: LinearPath = Default::default();
-            v.push(p.name);
-            while let Some(parent) = p.parent {
-                v.push(parent.name);
-                p = parent;
-            }
-            v
-        }
         linearize(*self)
             .iter()
             .rev()
@@ -126,6 +116,20 @@ impl std::cmp::PartialOrd for PathId {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
+}
+
+const INLINE_PATH_COMPONENTS: usize = 20;
+
+type LinearPath = smallvec::SmallVec<PathComponentId, INLINE_PATH_COMPONENTS>;
+
+fn linearize(mut path: PathId) -> LinearPath {
+    let mut components = LinearPath::new();
+    components.push(path.name);
+    while let Some(parent) = path.parent {
+        components.push(parent.name);
+        path = parent;
+    }
+    components
 }
 
 #[cfg(unix)]
@@ -212,6 +216,22 @@ mod tests {
             PathId::from("a/b").cmp(&PathId::from("a.b")),
             Ordering::Less
         );
+    }
+
+    #[test]
+    fn comparison_keeps_top_down_order_after_inline_storage_spills() {
+        let prefix: PathBuf = (0..INLINE_PATH_COMPONENTS)
+            .map(|n| format!("p{n}"))
+            .collect();
+        let short = PathId::from(&prefix);
+        let right = PathId::from(prefix.join("b").join("a"));
+        let left = PathId::from(prefix.join("a").join("z"));
+        assert!(!linearize(short).spilled());
+        assert!(linearize(left).spilled());
+        assert!(linearize(right).spilled());
+        assert_eq!(short.cmp(&left), Ordering::Less);
+        assert_eq!(left.cmp(&right), Ordering::Less);
+        assert_eq!(right.cmp(&left), Ordering::Greater);
     }
 
     #[test]
