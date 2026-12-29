@@ -105,6 +105,14 @@ export hook usePaginationFragmentFlowtest() {
     refetchableFragmentInput,
     keyNonNullable,
   );
+  // Accepts metadata for the network layer
+  refetch(
+    {id: '1'},
+    {
+      metadata: {headers: {'X-Custom-Header': 'value'}},
+    },
+  );
+
   // $FlowExpectedError[incompatible-type] : internal option
   refetch(variables, {
     __environment: environment,
@@ -115,10 +123,20 @@ export hook usePaginationFragmentFlowtest() {
     NON_EXIST: 'NON_EXIST',
   });
 
-  const {loadNext} = usePaginationFragment(
+  const {loadNext, loadPrevious} = usePaginationFragment(
     refetchableFragmentInput,
     keyNonNullable,
   );
+  // Accepts metadata for the network layer
+  loadNext(10, {metadata: {headers: {'X-Custom-Header': 'value'}}});
+  loadPrevious(10, {metadata: {traceId: 'abc'}});
+
+  // Options typed with the shape from before `metadata` existed still work
+  declare var optionsWithoutMetadata: {
+    onComplete?: (v: Error | null) => void,
+    UNSTABLE_extraVariables?: Partial<QueryVariables>,
+  };
+  loadNext(10, optionsWithoutMetadata);
   // Accepts extraVariables
   loadNext(10, {
     // $FlowFixMe[incompatible-type]

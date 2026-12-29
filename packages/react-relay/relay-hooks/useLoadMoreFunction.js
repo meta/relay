@@ -12,6 +12,7 @@
 'use strict';
 
 import type {
+  CacheConfig,
   ConcreteRequest,
   Direction,
   Disposable,
@@ -44,6 +45,9 @@ const warning = require('warning');
 export type LoadMoreFn<TVariables extends Variables> = (
   count: number,
   options?: {
+    // Passed to the network layer as `cacheConfig.metadata`, for request-specific
+    // information such as custom headers.
+    readonly metadata?: CacheConfig['metadata'],
     onComplete?: (v: Error | null) => void,
     UNSTABLE_extraVariables?: Partial<TVariables>,
   },
@@ -152,6 +156,7 @@ hook useLoadMoreFunction_CURRENT<TVariables extends Variables>(
     (
       count: number,
       options: void | {
+        readonly metadata?: CacheConfig['metadata'],
         UNSTABLE_extraVariables?: Partial<TVariables>,
         onComplete?: (v: Error | null) => void,
       },
@@ -243,12 +248,17 @@ hook useLoadMoreFunction_CURRENT<TVariables extends Variables>(
       }
 
       const {keepProvidedVariables} = fragmentSelector.owner.cacheConfig ?? {};
+      const metadata = options?.metadata;
+      const forcedCacheConfig: CacheConfig =
+        metadata != null ? {force: true, metadata} : {force: true};
+      const cacheConfig: CacheConfig =
+        keepProvidedVariables === true
+          ? {...forcedCacheConfig, keepProvidedVariables}
+          : forcedCacheConfig;
       const paginationQuery = createOperationDescriptor(
         paginationRequest,
         paginationVariables,
-        keepProvidedVariables === true
-          ? {force: true, keepProvidedVariables}
-          : {force: true},
+        cacheConfig,
       );
       fetchQuery(environment, paginationQuery).subscribe({
         ...observer,

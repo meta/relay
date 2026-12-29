@@ -86,6 +86,15 @@ export hook useRefetchableFragmentFlowtest() {
     refetchableFragmentInput,
     keyNonNullable,
   );
+  // Accepts metadata for the network layer
+  refetch(
+    {id: '1'},
+    {
+      fetchPolicy: 'network-only',
+      metadata: {headers: {'X-Custom-Header': 'value'}},
+    },
+  );
+
   // $FlowExpectedError[incompatible-type] : internal option
   refetch(variables, {
     __environment: environment,

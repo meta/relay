@@ -764,6 +764,97 @@ describe('useRefetchableFragmentInternal (%s)', () => {
       expect(isOperationRetained(refetchQuery)).toBe(true);
     });
 
+    describe('metadata option', () => {
+      const refetchVariables = {id: '4', scale: 16};
+      const metadata = {headers: {'X-Custom-Header': 'value'}};
+
+      it('passes metadata to the network layer as cacheConfig.metadata', () => {
+        const networkExecute = jest.spyOn(environment.getNetwork(), 'execute');
+        const renderer = renderFragment();
+
+        TestRenderer.act(() => {
+          refetch({id: '4'}, {metadata});
+        });
+
+        expect(networkExecute).toBeCalledTimes(1);
+        expect(networkExecute.mock.calls[0][2]).toStrictEqual({
+          force: true,
+          metadata,
+        });
+        expect(
+          environment.mock.isLoading(gqlRefetchQuery, refetchVariables, {
+            force: true,
+            metadata,
+          }),
+        ).toEqual(true);
+
+        TestRenderer.act(() => {
+          environment.mock.resolve(gqlRefetchQuery, {
+            data: {
+              node: {
+                __typename: 'User',
+                id: '4',
+                name: 'Mark',
+                profile_picture: {
+                  uri: 'scale16',
+                },
+                username: 'usermark',
+              },
+            },
+          });
+        });
+        expect(
+          environment.mock.isLoading(gqlRefetchQuery, refetchVariables, {
+            force: true,
+            metadata,
+          }),
+        ).toEqual(false);
+
+        TestRenderer.act(() => {
+          renderer.unmount();
+        });
+      });
+
+      it('sends exactly {force: true} when metadata is not provided', () => {
+        const networkExecute = jest.spyOn(environment.getNetwork(), 'execute');
+        const renderer = renderFragment();
+
+        TestRenderer.act(() => {
+          refetch({id: '4'});
+        });
+
+        expect(networkExecute).toBeCalledTimes(1);
+        expect(networkExecute.mock.calls[0][2]).toStrictEqual({force: true});
+
+        TestRenderer.act(() => {
+          renderer.unmount();
+        });
+      });
+
+      it('keeps keepProvidedVariables inherited from the parent query', () => {
+        const networkExecute = jest.spyOn(environment.getNetwork(), 'execute');
+        const ownerWithKeep = createOperationDescriptor(gqlQuery, variables, {
+          keepProvidedVariables: true,
+        });
+        const renderer = renderFragment({owner: ownerWithKeep});
+
+        TestRenderer.act(() => {
+          refetch({id: '4'}, {metadata});
+        });
+
+        expect(networkExecute).toBeCalledTimes(1);
+        expect(networkExecute.mock.calls[0][2]).toStrictEqual({
+          force: true,
+          keepProvidedVariables: true,
+          metadata,
+        });
+
+        TestRenderer.act(() => {
+          renderer.unmount();
+        });
+      });
+    });
+
     it('refetches new variables correctly when refetching same id', () => {
       const renderer = renderFragment();
       const initialUser = {

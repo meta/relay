@@ -14,6 +14,7 @@
 import type {LoaderFn} from '../useQueryLoader';
 import type {RefetchableIdentifierInfo} from 'relay-runtime';
 import type {
+  CacheConfig,
   ConcreteRequest,
   Disposable,
   FetchPolicy,
@@ -77,6 +78,9 @@ export type ReturnType<
 
 export type Options = {
   fetchPolicy?: FetchPolicy,
+  // Passed to the network layer as `cacheConfig.metadata`, for request-specific
+  // information such as custom headers.
+  metadata?: CacheConfig['metadata'],
   onComplete?: (v: Error | null) => void,
   UNSTABLE_renderPolicy?: RenderPolicy,
 };
@@ -489,10 +493,13 @@ hook useRefetchFunction<TQuery extends OperationType>(
         ] = identifierValue;
       }
 
+      const metadata = options?.metadata;
+      const cacheConfig: CacheConfig =
+        metadata != null ? {force: true, metadata} : {force: true};
       const refetchQuery = createOperationDescriptor(
         refetchableRequest,
         refetchVariables,
-        {force: true},
+        cacheConfig,
       );
 
       // We call loadQuery which will start a network request if necessary
@@ -506,6 +513,7 @@ hook useRefetchFunction<TQuery extends OperationType>(
         __environment: refetchEnvironment,
         __nameForWarning: 'refetch',
         fetchPolicy,
+        networkCacheConfig: cacheConfig,
       });
 
       dispatch({

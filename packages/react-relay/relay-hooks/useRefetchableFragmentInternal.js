@@ -13,6 +13,7 @@
 
 import type {LoaderFn} from './useQueryLoader';
 import type {
+  CacheConfig,
   ConcreteRequest,
   Disposable,
   FetchPolicy,
@@ -77,6 +78,9 @@ export type ReturnType<
 
 export type Options = {
   fetchPolicy?: FetchPolicy,
+  // Passed to the network layer as `cacheConfig.metadata`, for request-specific
+  // information such as custom headers.
+  metadata?: CacheConfig['metadata'],
   onComplete?: (v: Error | null) => void,
   UNSTABLE_renderPolicy?: RenderPolicy,
 };
@@ -496,9 +500,12 @@ hook useRefetchFunction<TQuery extends OperationType>(
       const keepProvidedVariables =
         fragmentSelector?.kind === 'SingularReaderSelector' &&
         fragmentSelector.owner.cacheConfig?.keepProvidedVariables === true;
-      const cacheConfig = keepProvidedVariables
-        ? {force: true, keepProvidedVariables}
-        : {force: true};
+      const metadata = options?.metadata;
+      const forcedCacheConfig: CacheConfig =
+        metadata != null ? {force: true, metadata} : {force: true};
+      const cacheConfig: CacheConfig = keepProvidedVariables
+        ? {...forcedCacheConfig, keepProvidedVariables}
+        : forcedCacheConfig;
       const refetchQuery = createOperationDescriptor(
         refetchableRequest,
         refetchVariables,

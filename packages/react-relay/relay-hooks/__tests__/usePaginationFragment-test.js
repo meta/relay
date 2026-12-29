@@ -1170,6 +1170,78 @@ describe.each([
         expect(callback).toBeCalledTimes(1);
       });
 
+      describe('metadata option', () => {
+        const metadata = {headers: {'X-Custom-Header': 'value'}};
+
+        function lastResult(): $FlowFixMe {
+          return renderSpy.mock.calls[renderSpy.mock.calls.length - 1][1];
+        }
+
+        it('loadNext passes metadata to the network layer', () => {
+          renderFragment();
+          TestRenderer.act(() => {
+            loadNext(1, {metadata});
+          });
+
+          expect(fetch).toBeCalledTimes(1);
+          expect(fetch.mock.calls[0][0]).toBe(gqlPaginationQuery.params);
+          expect(fetch.mock.calls[0][2]).toStrictEqual({force: true, metadata});
+        });
+
+        it('loadNext sends exactly {force: true} when metadata is not provided', () => {
+          renderFragment();
+          TestRenderer.act(() => {
+            loadNext(1);
+          });
+
+          expect(fetch).toBeCalledTimes(1);
+          expect(fetch.mock.calls[0][2]).toStrictEqual({force: true});
+        });
+
+        it('loadPrevious passes metadata to the network layer', () => {
+          renderFragment();
+          const {loadPrevious} = lastResult();
+          TestRenderer.act(() => {
+            loadPrevious(1, {metadata});
+          });
+
+          expect(fetch).toBeCalledTimes(1);
+          expect(fetch.mock.calls[0][0]).toBe(gqlPaginationQuery.params);
+          expect(fetch.mock.calls[0][1]).toMatchObject({
+            before: 'cursor:1',
+            last: 1,
+          });
+          expect(fetch.mock.calls[0][2]).toStrictEqual({force: true, metadata});
+        });
+
+        it('keeps keepProvidedVariables inherited from the parent query', () => {
+          const ownerWithKeep = createOperationDescriptor(gqlQuery, variables, {
+            keepProvidedVariables: true,
+          });
+          renderFragment({owner: ownerWithKeep});
+          TestRenderer.act(() => {
+            loadNext(1, {metadata});
+          });
+
+          expect(fetch).toBeCalledTimes(1);
+          expect(fetch.mock.calls[0][2]).toStrictEqual({
+            force: true,
+            keepProvidedVariables: true,
+            metadata,
+          });
+        });
+
+        it('refetch passes metadata to the network layer', () => {
+          renderFragment();
+          TestRenderer.act(() => {
+            refetch({id: '1'}, {fetchPolicy: 'network-only', metadata});
+          });
+
+          expect(fetch).toBeCalledTimes(1);
+          expect(fetch.mock.calls[0][2]).toStrictEqual({force: true, metadata});
+        });
+      });
+
       it('loads and renders next items in connection', () => {
         const callback = jest.fn<[Error | null], void>();
         const renderer = renderFragment();

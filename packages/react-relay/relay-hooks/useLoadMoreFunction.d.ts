@@ -6,6 +6,7 @@
  */
 
 import {
+  CacheConfig,
   ConcreteRequest,
   Disposable,
   DisposeFn,
@@ -22,6 +23,7 @@ export type Direction = 'forward' | 'backward';
 export type LoadMoreFn<TQuery extends OperationType> = (
     count: number,
     options?: {
+        metadata?: CacheConfig['metadata'];
         onComplete?: ((arg: Error | null) => void) | undefined;
         UNSTABLE_extraVariables?: Partial<VariablesOf<TQuery>> | undefined;
     },
