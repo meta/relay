@@ -6,6 +6,7 @@
  */
 
 import {
+  CacheConfig,
   DeclarativeMutationConfig,
   Disposable,
   GraphQLTaggedNode,
@@ -20,6 +21,7 @@ import {
 
 export interface UseMutationConfig<TMutation extends MutationParameters> {
     variables: VariablesOf<TMutation>;
+    cacheConfig?: CacheConfig | undefined;
     updater?: SelectorStoreUpdater<TMutation['response']> | null | undefined;
     uploadables?: UploadableMap | undefined;
     optimisticUpdater?: SelectorStoreUpdater<TMutation['response']> | null | undefined;
