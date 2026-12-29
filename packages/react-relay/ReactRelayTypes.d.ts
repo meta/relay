@@ -127,7 +127,6 @@ export type PreloadOptions = Readonly<{
 export type LoadQueryOptions = Readonly<{
     fetchPolicy?: FetchPolicy | null | undefined;
     networkCacheConfig?: CacheConfig | null | undefined;
-    onQueryAstLoadTimeout?: (() => void) | null | undefined;
 }>;
 
 export type EnvironmentProviderOptions<T extends Record<string, unknown> = Record<string, unknown>> = T;
@@ -141,13 +140,19 @@ export type PreloadedQuery<
     environment: IEnvironment;
     environmentProviderOptions?: TEnvironmentProviderOptions | null | undefined;
     fetchKey: string | number;
-    fetchPolicy: PreloadFetchPolicy;
+    fetchPolicy: FetchPolicy;
     networkCacheConfig?: CacheConfig | null | undefined;
     id?: string | null | undefined;
     name: string;
     source?: Observable<GraphQLResponse> | null | undefined;
     variables: VariablesOf<TQuery>;
+    networkError?: Error | null | undefined;
+    /** Releases query data and cancels the network request if still in flight. */
     dispose: DisposeFn;
+    /** Releases query data. */
+    releaseQuery: DisposeFn;
+    /** Cancels the network request if still in flight. */
+    cancelNetworkRequest: DisposeFn;
     isDisposed: boolean;
 }>;
 
@@ -232,7 +237,7 @@ export type PreloadProps<
 
 export interface EntryPointProps<TPreloadedQueries, TNestedEntryPoints, TRuntimeProps, TExtraProps> {
     readonly entryPoints: PreloadedEntryPoints<TNestedEntryPoints>;
-    readonly extraProps: TExtraProps;
+    readonly extraProps: TExtraProps | null;
     readonly props: TRuntimeProps;
     readonly queries: PreloadedQueries<TPreloadedQueries>;
 }
@@ -252,7 +257,7 @@ export type PreloadedEntryPoint<TEntryPointComponent> = TEntryPointComponent ext
 > ? Readonly<{
         dispose: DisposeFn;
         entryPoints: PreloadedEntryPoints<TNestedEntryPoints>;
-        extraProps: TExtraProps;
+        extraProps: TExtraProps | null;
         getComponent: () => TEntryPointComponent;
         isDisposed: boolean;
         queries: PreloadedQueries<TPreloadedQueries>;
@@ -286,18 +291,20 @@ export type EntryPoint<TEntryPointComponent, TEntryPointParams extends Record<st
 >;
 
 export interface IEnvironmentProvider<TOptions> {
-    getEnvironment(options: TOptions | null): IEnvironment;
+    getEnvironment(options: TOptions | null | undefined): IEnvironment;
 }
 
 // --- Refetchable fragment types (from useRefetchableFragmentNode) ---
 
 export type RefetchFn<TQuery extends OperationType, TOptions = RefetchableOptions> = RefetchFnExact<TQuery, TOptions>;
 
+// Expects all query variables if the fragment ref is nullable, because there may
+// be no parent query to take the missing ones from. Otherwise a subset is enough.
 export type RefetchFnDynamic<
     TQuery extends OperationType,
-    _TKey extends KeyType | null | undefined,
+    TKey extends KeyType | null | undefined,
     TOptions = RefetchableOptions,
-> = RefetchInexactDynamicResponse<TQuery, TOptions> & RefetchExactDynamicResponse<TQuery, TOptions>;
+> = [TKey] extends [KeyType] ? RefetchFnInexact<TQuery, TOptions> : RefetchFnExact<TQuery, TOptions>;
 
 export type RefetchInexact<TQuery extends OperationType, TOptions> = (
     data?: unknown,

@@ -107,10 +107,10 @@ export interface NormalizationSelector {
 export interface TypedSnapshot<TData> {
     readonly data: TData;
     readonly isMissingData: boolean;
-    readonly seenRecords: RecordMap;
+    readonly seenRecords: DataIDSet;
     readonly selector: SingularReaderSelector;
 }
-export type Snapshot = TypedSnapshot<SelectorData>;
+export type Snapshot = TypedSnapshot<SelectorData | null | undefined>;
 
 /**
  * An operation selector describes a specific instance of a GraphQL operation
@@ -352,21 +352,24 @@ export interface RecordProxy<T = {[key: string]: unknown}> {
     copyFieldsFrom(source: RecordProxy): void;
     getDataID(): DataID;
     // If a parent type is provided, provide the child type
-    getLinkedRecord<K extends keyof T>(name: K, args?: Variables | null): RecordProxy<NonNullable<T[K]>>;
-    // If a hint is provided, the return value is guaranteed to be the hint type
+    getLinkedRecord<K extends keyof T>(
+        name: K,
+        args?: Variables | null,
+    ): RecordProxy<NonNullable<T[K]>> | null | undefined;
+    // If a hint is provided, the returned record has the hint type
     getLinkedRecord<H = never>(
         name: string,
         args?: Variables | null,
-    ): [H] extends [never] ? RecordProxy | null : RecordProxy<H>;
+    ): ([H] extends [never] ? RecordProxy : RecordProxy<NonNullable<H>>) | null | undefined;
     getLinkedRecords<K extends keyof T>(
         name: K,
         args?: Variables | null,
-    ): Array<RecordProxy<Unarray<NonNullable<T[K]>>>>;
+    ): Array<RecordProxy<NonNullable<Unarray<NonNullable<T[K]>>>> | null | undefined> | null | undefined;
     getLinkedRecords<H = never>(
         name: string,
         args?: Variables | null,
-    ): [H] extends [never] ? RecordProxy[] | null
-        : NonNullable<H> extends Array<infer U> ? Array<RecordProxy<U>> | (H extends null ? null : never)
+    ): [H] extends [never] ? Array<RecordProxy | null | undefined> | null | undefined
+        : NonNullable<H> extends ReadonlyArray<infer U> ? Array<RecordProxy<NonNullable<U>> | null | undefined> | null | undefined
         : never;
     getOrCreateLinkedRecord<K extends keyof T>(
         name: K,
@@ -378,18 +381,18 @@ export interface RecordProxy<T = {[key: string]: unknown}> {
     getValue<K extends keyof T>(name: K, args?: Variables | null): T[K];
     getValue(name: string, args?: Variables | null): Primitive | Primitive[];
     setLinkedRecord<K extends keyof T>(
-        record: RecordProxy<T[K]> | null,
+        record: RecordProxy<NonNullable<T[K]>>,
         name: K,
         args?: Variables | null,
     ): RecordProxy<T>;
-    setLinkedRecord(record: RecordProxy | null, name: string, args?: Variables | null): RecordProxy;
+    setLinkedRecord(record: RecordProxy, name: string, args?: Variables | null): RecordProxy;
     setLinkedRecords<K extends keyof T>(
-        records: Array<RecordProxy<Unarray<T[K]>> | null> | null | undefined,
+        records: ReadonlyArray<RecordProxy<NonNullable<Unarray<NonNullable<T[K]>>>> | null | undefined>,
         name: K,
         args?: Variables | null,
     ): RecordProxy<T>;
     setLinkedRecords(
-        records: Array<RecordProxy | null> | null | undefined,
+        records: ReadonlyArray<RecordProxy | null | undefined>,
         name: string,
         args?: Variables | null,
     ): RecordProxy<T>;
@@ -418,6 +421,15 @@ export interface RecordSourceProxy {
     delete(dataID: DataID): void;
     get<T = {[key: string]: unknown}>(dataID: DataID): RecordProxy<T> | null | undefined;
     getRoot(): RecordProxy;
+    invalidateStore(): void;
+    readUpdatableQuery<TQuery extends OperationType>(
+        gqlQuery: GraphQLTaggedNode,
+        variables: VariablesOf<TQuery>,
+    ): UpdatableQueryData<TQuery>;
+    readUpdatableFragment<TKey extends HasUpdatableSpread>(
+        fragmentInput: GraphQLTaggedNode,
+        fragmentRef: TKey,
+    ): UpdatableFragmentData<TKey>;
 }
 
 export interface ReadOnlyRecordSourceProxy {
@@ -431,18 +443,9 @@ export interface ReadOnlyRecordSourceProxy {
  */
 
 export interface RecordSourceSelectorProxy<T = {[key: string]: unknown}> extends RecordSourceProxy {
-    getRootField<K extends keyof T>(fieldName: K): RecordProxy<NonNullable<T[K]>>;
-    getRootField(fieldName: string): RecordProxy | null;
-    getPluralRootField(fieldName: string): Array<RecordProxy<T> | null> | null;
-    invalidateStore(): void;
-    readUpdatableQuery<TQuery extends OperationType>(
-        gqlQuery: GraphQLTaggedNode,
-        variables: VariablesOf<TQuery>,
-    ): UpdatableQueryData<TQuery>;
-    readUpdatableFragment<TKey extends HasUpdatableSpread>(
-        fragmentInput: GraphQLTaggedNode,
-        fragmentRef: TKey,
-    ): UpdatableFragmentData<TKey>;
+    getRootField<K extends keyof T>(fieldName: K): RecordProxy<NonNullable<T[K]>> | null | undefined;
+    getRootField(fieldName: string): RecordProxy | null | undefined;
+    getPluralRootField(fieldName: string): Array<RecordProxy | null | undefined> | null | undefined;
 }
 
 export type LogEvent =

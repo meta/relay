@@ -5,6 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {Environment, SelectorStoreUpdater} from '../store/RelayStoreTypes';
+import {Environment, StoreUpdater} from '../store/RelayStoreTypes';
 
-export function commitLocalUpdate(environment: Environment, updater: SelectorStoreUpdater): void;
+export function commitLocalUpdate(environment: Environment, updater: StoreUpdater): void;

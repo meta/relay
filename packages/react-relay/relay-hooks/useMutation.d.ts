@@ -27,6 +27,7 @@ export interface UseMutationConfig<TMutation extends MutationParameters> {
     configs?: DeclarativeMutationConfig[] | undefined;
     onError?: ((error: Error) => void | null) | undefined;
     onCompleted?: ((response: TMutation['response'], errors: PayloadError[] | null) => void | null) | undefined;
+    onNext?: (() => void) | null | undefined;
     onUnsubscribe?: (() => void | null) | undefined;
 }
 

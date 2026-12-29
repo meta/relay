@@ -203,7 +203,6 @@ export {
 } from './store/RelayStoreUtils';
 export { readFragment } from './store/ResolverFragments';
 export { RelayDefaultHandlerProvider as DefaultHandlerProvider };
-export declare function getDefaultMissingFieldHandlers(): import('./store/RelayStoreTypes').MissingFieldHandler[];
 export { ConnectionHandler };
 export { MutationHandlers } from './handlers/connection/MutationHandlers';
 export { VIEWER_ID, VIEWER_TYPE } from './store/ViewerPattern';
