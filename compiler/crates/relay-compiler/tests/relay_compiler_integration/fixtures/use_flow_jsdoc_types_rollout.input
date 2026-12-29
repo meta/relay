@@ -1,0 +1,45 @@
+//- RolloutA.js
+// Test: use_flow_jsdoc_types percentage rollout converts a deterministic
+// subset of definitions while leaving the remaining definitions in Flow
+// comment syntax.
+graphql`
+  query RolloutAQuery {
+    user(id: "1") {
+      ...RolloutA_user
+      ...RolloutB_user
+    }
+  }
+`;
+
+graphql`
+  fragment RolloutA_user on User {
+    id
+  }
+`;
+
+//- RolloutB.js
+graphql`
+  fragment RolloutB_user on User {
+    name
+  }
+`;
+
+//- relay.config.json
+{
+  "language": "flow",
+  "jsModuleFormat": "haste",
+  "schema": "schema.graphql",
+  "featureFlags": {
+    "use_flow_jsdoc_types": { "kind": "rollout", "rollout": 50 }
+  }
+}
+
+//- schema.graphql
+type Query {
+  user(id: ID!): User
+}
+
+type User {
+  id: ID!
+  name: String
+}

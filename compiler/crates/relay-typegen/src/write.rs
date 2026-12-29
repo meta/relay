@@ -387,6 +387,7 @@ pub(crate) fn write_operation_type_exports_section(
     normalization_operation: &OperationDefinition,
     writer: &mut Box<dyn Writer>,
     maybe_provided_variables_object: Option<String>,
+    use_flow_jsdoc: bool,
 ) -> FmtResult {
     let mut encountered_enums = Default::default();
     let mut encountered_fragments = Default::default();
@@ -569,16 +570,27 @@ pub(crate) fn write_operation_type_exports_section(
     )?;
 
     if let Some(provided_variables_type) = expected_provided_variables_type {
-        let actual_provided_variables_object = maybe_provided_variables_object.unwrap_or_else(|| {
-             panic!("Expected the provided variables object. If you see this error, it most likley a bug in the compiler.");
-     });
+        if use_flow_jsdoc {
+            let actual_provided_variables_type = generate_provided_variables_actual_type(
+                typegen_context.project_config,
+                normalization_operation,
+            );
+            writer.write_type_assertion(
+                actual_provided_variables_type.as_str(),
+                &provided_variables_type,
+            )?;
+        } else {
+            let actual_provided_variables_object = maybe_provided_variables_object.unwrap_or_else(|| {
+                 panic!("Expected the provided variables object. If you see this error, it most likley a bug in the compiler.");
+         });
 
-        // Assert that expected type of provided variables matches
-        // the flow/typescript types of functions with providers.
-        writer.write_type_assertion(
-            actual_provided_variables_object.as_str(),
-            &provided_variables_type,
-        )?;
+            // Assert that expected type of provided variables matches
+            // the flow/typescript types of functions with providers.
+            writer.write_type_assertion(
+                actual_provided_variables_object.as_str(),
+                &provided_variables_type,
+            )?;
+        }
     }
 
     Ok(())
@@ -1236,6 +1248,66 @@ fn generate_provided_variables_type(
     }
 }
 
+fn generate_provided_variables_actual_type(
+    project_config: &relay_config::ProjectConfig,
+    operation: &OperationDefinition,
+) -> String {
+    let mut entries: Vec<(StringKey, String)> = operation
+        .variable_definitions
+        .iter()
+        .filter_map(|def| {
+            let provider = ProvidedVariableMetadata::find(&def.directives)?;
+            let raw_module = if matches!(project_config.js_module_format, JsModuleFormat::Haste)
+                || (!project_config.relativize_js_module_paths && provider.is_bare())
+            {
+                provider.module_name
+            } else {
+                project_config.js_module_import_identifier(
+                    &project_config.artifact_path_for_definition(operation.name),
+                    &provider.module_path(),
+                )
+            };
+            let module_path = match project_config.js_module_format {
+                JsModuleFormat::Haste => raw_module.lookup().to_string(),
+                JsModuleFormat::CommonJS => {
+                    let raw = raw_module.lookup();
+                    let path = std::path::Path::new(raw);
+                    let has_prefix =
+                        raw.starts_with("./") || raw.starts_with("../") || raw.starts_with('/');
+                    let should_relativize =
+                        project_config.relativize_js_module_paths && !has_prefix;
+                    let stripped = match path.extension().and_then(|e| e.to_str()) {
+                        Some("ts" | "tsx" | "js") => path
+                            .with_extension("")
+                            .to_str()
+                            .expect("valid UTF-8 path")
+                            .to_string(),
+                        _ => raw.to_string(),
+                    };
+                    if should_relativize {
+                        format!("./{stripped}")
+                    } else {
+                        stripped
+                    }
+                }
+            };
+            Some((def.name.item.0, module_path))
+        })
+        .collect();
+    entries.sort_by_key(|(name, _)| *name);
+    let mut out = String::from("{\n");
+    for (name, module_path) in entries {
+        use std::fmt::Write;
+        writeln!(
+            &mut out,
+            "  readonly {name}: __RelayDefaultImport<typeof import(\"{module_path}\")>,"
+        )
+        .unwrap();
+    }
+    out.push('}');
+    out
+}
+
 fn write_input_object_types(
     input_object_types: impl Iterator<Item = (InputObjectName, AST)>,
     writer: &mut Box<dyn Writer>,
@@ -1272,15 +1344,22 @@ pub(crate) fn write_validator_function(
     typegen_context: &'_ TypegenContext<'_>,
     fragment_definition: &FragmentDefinition,
     writer: &mut Box<dyn Writer>,
+    use_flow_jsdoc: bool,
 ) -> FmtResult {
     if fragment_definition.type_condition.is_abstract_type() {
         write_abstract_validator_function(
-            typegen_context.project_config.typegen_config.language,
+            typegen_context,
             fragment_definition,
             writer,
+            use_flow_jsdoc,
         )
     } else {
-        write_concrete_validator_function(typegen_context, fragment_definition, writer)
+        write_concrete_validator_function(
+            typegen_context,
+            fragment_definition,
+            writer,
+            use_flow_jsdoc,
+        )
     }
 }
 
@@ -1299,10 +1378,12 @@ pub(crate) fn write_validator_function(
 ///   return value.__isAssignable_node != null ? (value/*: any*/) : null
 /// };
 fn write_abstract_validator_function(
-    language: TypegenLanguage,
+    typegen_context: &'_ TypegenContext<'_>,
     fragment_definition: &FragmentDefinition,
     writer: &mut Box<dyn Writer>,
+    use_flow_jsdoc: bool,
 ) -> FmtResult {
+    let language = typegen_context.project_config.typegen_config.language;
     let fragment_name = fragment_definition.name.item.0.lookup();
     let abstract_fragment_spread_marker = format!("__is{fragment_name}").intern();
     let id_prop = Prop::KeyValuePair(KeyValuePairProp {
@@ -1343,6 +1424,28 @@ fn write_abstract_validator_function(
         ])),
         AST::RawType(intern!("false")),
     ]));
+
+    if use_flow_jsdoc {
+        write!(writer, "/** @type {{(value: ")?;
+        writer.write(&parameter_type)?;
+        write!(writer, ") => ")?;
+        writer.write(&return_type)?;
+        writeln!(writer, "}} */")?;
+        if typegen_context
+            .project_config
+            .typegen_config
+            .eager_es_modules
+        {
+            write!(writer, "export ")?;
+        }
+        write!(
+            writer,
+            "function {}(value) {{\n  if (value.{} != null) {{\n    /** @type {{any}} */\n    var validated = value;\n    return validated;\n  }}\n  return false;\n}}",
+            VALIDATOR_EXPORT_NAME,
+            abstract_fragment_spread_marker.lookup(),
+        )?;
+        return Ok(());
+    }
 
     let (open_comment, close_comment) = match language {
         TypegenLanguage::Flow | TypegenLanguage::JavaScript => ("/*", "*/"),
@@ -1399,6 +1502,7 @@ fn write_concrete_validator_function(
     typegen_context: &'_ TypegenContext<'_>,
     fragment_definition: &FragmentDefinition,
     writer: &mut Box<dyn Writer>,
+    use_flow_jsdoc: bool,
 ) -> FmtResult {
     let fragment_name = fragment_definition.name.item.0.lookup();
     let concrete_typename = typegen_context
@@ -1442,6 +1546,29 @@ fn write_concrete_validator_function(
         ])),
         AST::RawType(intern!("false")),
     ]));
+
+    if use_flow_jsdoc {
+        write!(writer, "/** @type {{(value: ")?;
+        writer.write(&parameter_type)?;
+        write!(writer, ") => ")?;
+        writer.write(&return_type)?;
+        writeln!(writer, "}} */")?;
+        if typegen_context
+            .project_config
+            .typegen_config
+            .eager_es_modules
+        {
+            write!(writer, "export ")?;
+        }
+        write!(
+            writer,
+            "function {}(value) {{\n  if (value.{} === '{}') {{\n    /** @type {{any}} */\n    var validated = value;\n    return validated;\n  }}\n  return false;\n}}",
+            VALIDATOR_EXPORT_NAME,
+            KEY_TYPENAME.lookup(),
+            concrete_typename.lookup(),
+        )?;
+        return Ok(());
+    }
 
     let typegen_language = typegen_context.project_config.typegen_config.language;
     let (open_comment, close_comment) = match typegen_language {

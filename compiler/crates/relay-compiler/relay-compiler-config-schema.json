@@ -833,6 +833,13 @@
             "kind": "disabled"
           }
         },
+        "use_flow_jsdoc_types": {
+          "description": "Emit Flow types in generated artifacts using JSDoc annotations\n(`@check-jsdoc`, `@typedef`, `@opaque`, `@flow-no-export`, `@template`,\n`@type`) instead of Flow comment syntax (`/*:: ... */`, `/*: ... */`).\n\nOnly applies when `language` is `\"flow\"`. Limited and rollout variants\nare keyed by operation or fragment definition name (or project name for\nproject-wide artifacts).",
+          "$ref": "#/$defs/FeatureFlag",
+          "default": {
+            "kind": "disabled"
+          }
+        },
         "use_reader_module_imports": {
           "description": "Generate the `moduleImports` field in the Reader AST.",
           "$ref": "#/$defs/FeatureFlag",
@@ -1087,6 +1094,9 @@
               "kind": "disabled"
             },
             "text_artifacts": {
+              "kind": "disabled"
+            },
+            "use_flow_jsdoc_types": {
               "kind": "disabled"
             },
             "use_reader_module_imports": {

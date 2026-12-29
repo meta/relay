@@ -60,6 +60,8 @@ pub fn generate_preloadable_query_parameters(
     request_parameters.id = query_id.as_ref();
     request_parameters.server_variables = server_variables;
 
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(normalization_operation.name.item.0);
+
     let mut content_sections = ContentSections::default();
 
     // -- Begin Docblock Section --
@@ -71,6 +73,7 @@ pub fn generate_preloadable_query_parameters(
         config,
         project_config,
         extra_annotations,
+        use_flow_jsdoc,
     )?));
     // -- End Docblock Section --
 
@@ -95,28 +98,30 @@ pub fn generate_preloadable_query_parameters(
     // -- End Metadata Annotations Section --
 
     // -- Begin Types Section --
-    let mut section = GenericSection::default();
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
-        writeln!(section, "/*::")?;
-    }
+    if !use_flow_jsdoc {
+        let mut section = GenericSection::default();
+        if project_config.typegen_config.language == TypegenLanguage::Flow {
+            writeln!(section, "/*::")?;
+        }
 
-    write_import_type_from(
-        project_config,
-        &mut section,
-        "PreloadableConcreteRequest",
-        "relay-runtime",
-    )?;
-    write_import_type_from(
-        project_config,
-        &mut section,
-        &normalization_operation.name.item.0.to_string(),
-        &format!("./{}.graphql", normalization_operation.name.item.0),
-    )?;
+        write_import_type_from(
+            project_config,
+            &mut section,
+            "PreloadableConcreteRequest",
+            "relay-runtime",
+        )?;
+        write_import_type_from(
+            project_config,
+            &mut section,
+            &normalization_operation.name.item.0.to_string(),
+            &format!("./{}.graphql", normalization_operation.name.item.0),
+        )?;
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
-        writeln!(section, "*/")?;
+        if project_config.typegen_config.language == TypegenLanguage::Flow {
+            writeln!(section, "*/")?;
+        }
+        content_sections.push(ContentSection::Generic(section));
     }
-    content_sections.push(ContentSection::Generic(section));
     // -- End Types Section --
 
     // -- Begin Query Node Section --
@@ -128,13 +133,21 @@ pub fn generate_preloadable_query_parameters(
     );
     let mut section = GenericSection::default();
 
-    let node_type = format!(
-        "PreloadableConcreteRequest<{}>",
-        normalization_operation.name.item.0
-    );
+    let node_type = if use_flow_jsdoc {
+        format!(
+            "import('relay-runtime').PreloadableConcreteRequest<import('./{0}.graphql').{0}>",
+            normalization_operation.name.item.0
+        )
+    } else {
+        format!(
+            "PreloadableConcreteRequest<{}>",
+            normalization_operation.name.item.0
+        )
+    };
 
     write_variable_value_with_type(
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
         &mut section,
         "node",
         &node_type,
@@ -147,9 +160,14 @@ pub fn generate_preloadable_query_parameters(
     let mut section = GenericSection::default();
     write_export_generated_node(
         &project_config.typegen_config,
+        use_flow_jsdoc,
         &mut section,
         "node",
-        Some(node_type),
+        if use_flow_jsdoc {
+            None
+        } else {
+            Some(node_type)
+        },
     )?;
     content_sections.push(ContentSection::Generic(section));
     // -- End Export Section --
@@ -160,14 +178,17 @@ pub fn generate_preloadable_query_parameters(
 pub fn generate_module_providers(
     config: &Config,
     project_config: &ProjectConfig,
+    name: StringKey,
     exports: &[(String, String)],
     imports_js_resource: bool,
 ) -> Result<Vec<u8>, FmtError> {
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(name);
     let mut content_sections = ContentSections::default();
     content_sections.push(ContentSection::Docblock(generate_docblock_section(
         config,
         project_config,
         vec![],
+        use_flow_jsdoc,
     )?));
     content_sections.push(ContentSection::Generic(generate_disable_lint_section(
         &project_config.typegen_config.language,
@@ -188,10 +209,18 @@ pub fn generate_module_providers(
         if imports_js_resource {
             writeln!(section, "const JSResource = require('JSResource');")?;
         }
-        writeln!(
-            section,
-            "var providers/*: {{readonly [name: string]: unknown}}*/ = {{"
-        )?;
+        if use_flow_jsdoc {
+            writeln!(
+                section,
+                "/** @type {{{{readonly [name: string]: unknown}}}} */"
+            )?;
+            writeln!(section, "var providers = {{")?;
+        } else {
+            writeln!(
+                section,
+                "var providers/*: {{readonly [name: string]: unknown}}*/ = {{"
+            )?;
+        }
         for (name, expression) in exports {
             writeln!(section, "  {name}: {expression},")?;
         }
@@ -223,6 +252,7 @@ pub fn generate_updatable_query(
         type_condition: reader_operation.type_,
     };
 
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(typegen_operation.name.item.0);
     let mut content_sections = ContentSections::default();
 
     // -- Begin Docblock Section --
@@ -230,6 +260,7 @@ pub fn generate_updatable_query(
         config,
         project_config,
         vec![],
+        use_flow_jsdoc,
     )?));
     // -- End Docblock Section --
 
@@ -251,18 +282,21 @@ pub fn generate_updatable_query(
         typegen_operation,
         skip_types,
         project_config.typegen_config.language,
+        use_flow_jsdoc,
     );
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
-        writeln!(section, "/*::")?;
-    }
+    if !use_flow_jsdoc {
+        if project_config.typegen_config.language == TypegenLanguage::Flow {
+            writeln!(section, "/*::")?;
+        }
 
-    write_import_type_from(
-        project_config,
-        &mut section,
-        generated_types.imported_types,
-        "relay-runtime",
-    )?;
+        write_import_type_from(
+            project_config,
+            &mut section,
+            generated_types.imported_types,
+            "relay-runtime",
+        )?;
+    }
 
     if !skip_types {
         write!(
@@ -279,7 +313,7 @@ pub fn generate_updatable_query(
         )?;
     }
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
+    if !use_flow_jsdoc && project_config.typegen_config.language == TypegenLanguage::Flow {
         writeln!(section, "*/")?;
     }
 
@@ -291,11 +325,15 @@ pub fn generate_updatable_query(
     let request = printer.print_updatable_query(schema, &operation_fragment);
     write_variable_value_with_type(
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
         &mut section,
         "node",
         &generated_types.ast_type,
         &request,
     )?;
+    if use_flow_jsdoc {
+        writeln!(section, "/** @type {{any}} */\nvar _relayNode = node;")?;
+    }
     content_sections.push(ContentSection::Generic(section));
     // -- End Query Node Section --
 
@@ -304,6 +342,8 @@ pub fn generate_updatable_query(
     write_source_hash(
         config,
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
+        if use_flow_jsdoc { "_relayNode" } else { "node" },
         &mut section,
         &source_hash,
     )?;
@@ -312,10 +352,16 @@ pub fn generate_updatable_query(
 
     // -- Begin Export Query Node Section --
     let mut section = GenericSection::default();
+    let export_var = if use_flow_jsdoc && generated_types.exported_type.is_some() {
+        "_relayNode"
+    } else {
+        "node"
+    };
     write_export_generated_node(
         &project_config.typegen_config,
+        use_flow_jsdoc,
         &mut section,
-        "node",
+        export_var,
         generated_types.exported_type,
     )?;
     content_sections.push(ContentSection::Generic(section));
@@ -368,6 +414,7 @@ pub fn generate_operation(
         type_condition: reader_operation.type_,
     };
 
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(normalization_operation.name.item.0);
     let mut content_sections = ContentSections::default();
 
     // -- Begin Docblock Section --
@@ -379,6 +426,7 @@ pub fn generate_operation(
         config,
         project_config,
         extra_annotations,
+        use_flow_jsdoc,
     )?));
     // -- End Docblock Section --
 
@@ -427,22 +475,28 @@ pub fn generate_operation(
         skip_types,
         request_parameters.is_client_request(),
         project_config.typegen_config.language,
+        use_flow_jsdoc,
     );
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
-        writeln!(section, "/*::")?;
+    if !use_flow_jsdoc {
+        if project_config.typegen_config.language == TypegenLanguage::Flow {
+            writeln!(section, "/*::")?;
+        }
+
+        write_import_type_from(
+            project_config,
+            &mut section,
+            generated_types.imported_types,
+            "relay-runtime",
+        )?;
     }
 
-    write_import_type_from(
-        project_config,
-        &mut section,
-        generated_types.imported_types,
-        "relay-runtime",
-    )?;
-
     if !skip_types {
-        let maybe_provided_variables =
-            printer.print_provided_variables(schema, normalization_operation);
+        let maybe_provided_variables = if use_flow_jsdoc {
+            None
+        } else {
+            printer.print_provided_variables(schema, normalization_operation)
+        };
         write!(
             section,
             "{}",
@@ -457,7 +511,7 @@ pub fn generate_operation(
         )?;
     }
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
+    if !use_flow_jsdoc && project_config.typegen_config.language == TypegenLanguage::Flow {
         writeln!(section, "*/")?;
     }
     content_sections.push(ContentSection::Generic(section));
@@ -482,11 +536,15 @@ pub fn generate_operation(
     let mut section = GenericSection::default();
     write_variable_value_with_type(
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
         &mut section,
         "node",
         &generated_types.ast_type,
         &request,
     )?;
+    if use_flow_jsdoc {
+        writeln!(section, "/** @type {{any}} */\nvar _relayNode = node;")?;
+    }
     content_sections.push(ContentSection::Generic(section));
     // -- End Query Node Section --
 
@@ -495,6 +553,8 @@ pub fn generate_operation(
     write_source_hash(
         config,
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
+        if use_flow_jsdoc { "_relayNode" } else { "node" },
         &mut section,
         &source_hash,
     )?;
@@ -524,19 +584,26 @@ pub fn generate_operation(
             )?;
         }
         let indentation = if has_enabled_provider { "  " } else { "" };
-        match project_config.typegen_config.language {
-            TypegenLanguage::Flow => writeln!(
+        if use_flow_jsdoc {
+            writeln!(
                 section,
-                "{indentation}(node.params.metadata/*:: as any*/).operation = node.operation;"
-            )?,
-            TypegenLanguage::JavaScript => writeln!(
-                section,
-                "{indentation}node.params.metadata.operation = node.operation;"
-            )?,
-            TypegenLanguage::TypeScript => writeln!(
-                section,
-                "{indentation}(node.params.metadata as any).operation = node.operation;"
-            )?,
+                "{indentation}_relayNode.params.metadata.operation = node.operation;"
+            )?;
+        } else {
+            match project_config.typegen_config.language {
+                TypegenLanguage::Flow => writeln!(
+                    section,
+                    "{indentation}(node.params.metadata/*:: as any*/).operation = node.operation;"
+                )?,
+                TypegenLanguage::JavaScript => writeln!(
+                    section,
+                    "{indentation}node.params.metadata.operation = node.operation;"
+                )?,
+                TypegenLanguage::TypeScript => writeln!(
+                    section,
+                    "{indentation}(node.params.metadata as any).operation = node.operation;"
+                )?,
+            }
         }
         if has_enabled_provider {
             writeln!(section, "}}")?;
@@ -548,6 +615,7 @@ pub fn generate_operation(
     // -- Begin PreloadableQueryRegistry Section --
     let mut section = GenericSection::default();
     let registry_key = match (id_and_text_hash, text) {
+        (Some(_), _) if use_flow_jsdoc => Some("_relayNode.params.id"),
         (Some(_), _) if project_config.typegen_config.language == TypegenLanguage::Flow => {
             Some("(node.params/*:: as any*/).id")
         }
@@ -584,10 +652,16 @@ pub fn generate_operation(
 
     // -- Begin Export Section --
     let mut section = GenericSection::default();
+    let export_var = if use_flow_jsdoc && generated_types.exported_type.is_some() {
+        "_relayNode"
+    } else {
+        "node"
+    };
     write_export_generated_node(
         &project_config.typegen_config,
+        use_flow_jsdoc,
         &mut section,
-        "node",
+        export_var,
         generated_types.exported_type,
     )?;
     content_sections.push(ContentSection::Generic(section));
@@ -608,6 +682,7 @@ pub fn generate_split_operation(
     fragment_locations: &FragmentLocations,
     no_optional_fields_in_raw_response_type: bool,
 ) -> Result<Vec<u8>, FmtError> {
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(normalization_operation.name.item.0);
     let mut content_sections = ContentSections::default();
 
     // -- Begin Docblock Section --
@@ -615,6 +690,7 @@ pub fn generate_split_operation(
         config,
         project_config,
         vec![],
+        use_flow_jsdoc,
     )?));
     // -- End Docblock Section --
 
@@ -632,16 +708,18 @@ pub fn generate_split_operation(
 
     // -- Begin Types Section --
     let mut section = GenericSection::default();
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
-        writeln!(section, "/*::")?;
+    if !use_flow_jsdoc {
+        if project_config.typegen_config.language == TypegenLanguage::Flow {
+            writeln!(section, "/*::")?;
+        }
+        write_import_type_from(
+            project_config,
+            &mut section,
+            "NormalizationSplitOperation",
+            "relay-runtime",
+        )?;
+        writeln!(section)?;
     }
-    write_import_type_from(
-        project_config,
-        &mut section,
-        "NormalizationSplitOperation",
-        "relay-runtime",
-    )?;
-    writeln!(section)?;
 
     if let Some(typegen_operation) = typegen_operation {
         writeln!(
@@ -658,7 +736,7 @@ pub fn generate_split_operation(
         )?;
     }
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
+    if !use_flow_jsdoc && project_config.typegen_config.language == TypegenLanguage::Flow {
         writeln!(section, "*/")?;
     }
     content_sections.push(ContentSection::Generic(section));
@@ -678,11 +756,19 @@ pub fn generate_split_operation(
     let mut section = GenericSection::default();
     write_variable_value_with_type(
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
         &mut section,
         "node",
-        "NormalizationSplitOperation",
+        if use_flow_jsdoc {
+            "import('relay-runtime').NormalizationSplitOperation"
+        } else {
+            "NormalizationSplitOperation"
+        },
         &operation,
     )?;
+    if use_flow_jsdoc && source_hash.is_some() {
+        writeln!(section, "/** @type {{any}} */\nvar _relayNode = node;")?;
+    }
     content_sections.push(ContentSection::Generic(section));
     // -- End Operation Node Section --
 
@@ -692,6 +778,8 @@ pub fn generate_split_operation(
         write_source_hash(
             config,
             &project_config.typegen_config.language,
+            use_flow_jsdoc,
+            if use_flow_jsdoc { "_relayNode" } else { "node" },
             &mut section,
             source_hash,
         )?;
@@ -701,7 +789,13 @@ pub fn generate_split_operation(
 
     // -- Begin Export Section --
     let mut section = GenericSection::default();
-    write_export_generated_node(&project_config.typegen_config, &mut section, "node", None)?;
+    write_export_generated_node(
+        &project_config.typegen_config,
+        use_flow_jsdoc,
+        &mut section,
+        "node",
+        None,
+    )?;
     content_sections.push(ContentSection::Generic(section));
     // -- End Export Section --
 
@@ -760,6 +854,7 @@ fn generate_read_only_fragment(
     skip_types: bool,
     fragment_locations: &FragmentLocations,
 ) -> Result<Vec<u8>, FmtError> {
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(typegen_fragment.name.item.0);
     let mut content_sections = ContentSections::default();
 
     // -- Begin Docblock Section --
@@ -767,6 +862,7 @@ fn generate_read_only_fragment(
         config,
         project_config,
         vec![],
+        use_flow_jsdoc,
     )?));
     // -- End Docblock Section --
 
@@ -798,18 +894,21 @@ fn generate_read_only_fragment(
         typegen_fragment,
         skip_types,
         project_config.typegen_config.language,
+        use_flow_jsdoc,
     );
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
-        writeln!(section, "/*::")?;
-    }
+    if !use_flow_jsdoc {
+        if project_config.typegen_config.language == TypegenLanguage::Flow {
+            writeln!(section, "/*::")?;
+        }
 
-    write_import_type_from(
-        project_config,
-        &mut section,
-        generated_types.imported_types,
-        "relay-runtime",
-    )?;
+        write_import_type_from(
+            project_config,
+            &mut section,
+            generated_types.imported_types,
+            "relay-runtime",
+        )?;
+    }
 
     if !skip_types {
         write!(
@@ -824,7 +923,7 @@ fn generate_read_only_fragment(
         )?;
     }
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
+    if !use_flow_jsdoc && project_config.typegen_config.language == TypegenLanguage::Flow {
         writeln!(section, "*/")?;
     }
     content_sections.push(ContentSection::Generic(section));
@@ -843,11 +942,15 @@ fn generate_read_only_fragment(
     let mut section = GenericSection::default();
     write_variable_value_with_type(
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
         &mut section,
         "node",
         &generated_types.ast_type,
         &fragment,
     )?;
+    if use_flow_jsdoc && (source_hash.is_some() || generated_types.exported_type.is_some()) {
+        writeln!(section, "/** @type {{any}} */\nvar _relayNode = node;")?;
+    }
     content_sections.push(ContentSection::Generic(section));
     // -- End Fragment Node Section --
 
@@ -857,6 +960,8 @@ fn generate_read_only_fragment(
         write_source_hash(
             config,
             &project_config.typegen_config.language,
+            use_flow_jsdoc,
+            if use_flow_jsdoc { "_relayNode" } else { "node" },
             &mut section,
             source_hash,
         )?;
@@ -866,10 +971,16 @@ fn generate_read_only_fragment(
 
     // -- Begin Fragment Node Export Section --
     let mut section = GenericSection::default();
+    let export_var = if use_flow_jsdoc && generated_types.exported_type.is_some() {
+        "_relayNode"
+    } else {
+        "node"
+    };
     write_export_generated_node(
         &project_config.typegen_config,
+        use_flow_jsdoc,
         &mut section,
-        "node",
+        export_var,
         generated_types.exported_type,
     )?;
     content_sections.push(ContentSection::Generic(section));
@@ -886,6 +997,7 @@ fn generate_assignable_fragment(
     source_hash: Option<&str>,
     fragment_locations: &FragmentLocations,
 ) -> Result<Vec<u8>, FmtError> {
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(typegen_fragment.name.item.0);
     let mut content_sections = ContentSections::default();
 
     // -- Begin Docblock Section --
@@ -893,6 +1005,7 @@ fn generate_assignable_fragment(
         config,
         project_config,
         vec![],
+        use_flow_jsdoc,
     )?));
     // -- End Docblock Section --
 
@@ -910,7 +1023,7 @@ fn generate_assignable_fragment(
 
     // -- Begin Types Section --
     let mut section = GenericSection::default();
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
+    if !use_flow_jsdoc && project_config.typegen_config.language == TypegenLanguage::Flow {
         writeln!(section, "/*::")?;
     }
 
@@ -925,7 +1038,7 @@ fn generate_assignable_fragment(
         )
     )?;
 
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
+    if !use_flow_jsdoc && project_config.typegen_config.language == TypegenLanguage::Flow {
         writeln!(section, "*/")?;
     }
     content_sections.push(ContentSection::Generic(section));
@@ -935,6 +1048,7 @@ fn generate_assignable_fragment(
     let mut section = GenericSection::default();
     write_variable_value_with_type(
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
         &mut section,
         "node",
         "any",
@@ -949,6 +1063,8 @@ fn generate_assignable_fragment(
         write_source_hash(
             config,
             &project_config.typegen_config.language,
+            use_flow_jsdoc,
+            "node",
             &mut section,
             source_hash,
         )?;
@@ -958,7 +1074,13 @@ fn generate_assignable_fragment(
 
     // -- Begin Fragment Node Export Section --
     let mut section = GenericSection::default();
-    write_export_generated_node(&project_config.typegen_config, &mut section, "node", None)?;
+    write_export_generated_node(
+        &project_config.typegen_config,
+        use_flow_jsdoc,
+        &mut section,
+        "node",
+        None,
+    )?;
     content_sections.push(ContentSection::Generic(section));
     // -- End Fragment Node Export Section --
 
@@ -983,6 +1105,7 @@ fn generate_assignable_fragment(
 
 fn write_variable_value_with_type(
     language: &TypegenLanguage,
+    use_flow_jsdoc: bool,
     section: &mut dyn Write,
     variable_name: &str,
     type_: &str,
@@ -990,6 +1113,12 @@ fn write_variable_value_with_type(
 ) -> FmtResult {
     match language {
         TypegenLanguage::JavaScript => writeln!(section, "var {variable_name} = {value};"),
+        TypegenLanguage::Flow if use_flow_jsdoc => {
+            writeln!(
+                section,
+                "/** @type {{{type_}}} */\nvar {variable_name} = {value};"
+            )
+        }
         TypegenLanguage::Flow => {
             writeln!(section, "var {variable_name}/*: {type_}*/ = {value};")
         }
@@ -1051,10 +1180,21 @@ fn write_import_type_from(
 
 pub fn write_export_generated_node(
     typegen_config: &TypegenConfig,
+    use_flow_jsdoc: bool,
     section: &mut dyn Write,
     variable_node: &str,
     forced_type: Option<String>,
 ) -> FmtResult {
+    if use_flow_jsdoc {
+        if let Some(forced_type) = forced_type {
+            writeln!(section, "/** @type {{{forced_type}}} */")?;
+        }
+        return if typegen_config.eager_es_modules {
+            writeln!(section, "export default {variable_node};")
+        } else {
+            writeln!(section, "module.exports = {variable_node};")
+        };
+    }
     let export_value = match (typegen_config.language, forced_type) {
         (TypegenLanguage::Flow, None) | (TypegenLanguage::JavaScript, _) => {
             variable_node.to_string()
@@ -1078,6 +1218,7 @@ pub fn generate_docblock_section(
     config: &Config,
     project_config: &ProjectConfig,
     extra_annotations: Vec<String>,
+    use_flow_jsdoc: bool,
 ) -> Result<DocblockSection, FmtError> {
     let mut section = DocblockSection::default();
     if !config.header.is_empty() {
@@ -1091,6 +1232,9 @@ pub fn generate_docblock_section(
         writeln!(section, "{annotation}")?;
     }
     if project_config.typegen_config.language == TypegenLanguage::Flow {
+        if use_flow_jsdoc {
+            writeln!(section, "@check-jsdoc")?;
+        }
         writeln!(section, "@flow")?;
     }
     writeln!(section, "@lightSyntaxTransform")?;
@@ -1108,21 +1252,31 @@ pub fn generate_docblock_section(
 fn write_source_hash(
     config: &Config,
     language: &TypegenLanguage,
+    use_flow_jsdoc: bool,
+    target_var: &str,
     section: &mut dyn Write,
     source_hash: &str,
 ) -> FmtResult {
     if let Some(is_dev_variable_name) = &config.is_dev_variable_name {
         writeln!(section, "if ({is_dev_variable_name}) {{")?;
-        match language {
-            TypegenLanguage::Flow => {
-                writeln!(section, "  (node/*:: as any*/).hash = \"{source_hash}\";")?
+        if use_flow_jsdoc {
+            writeln!(section, "  {target_var}.hash = \"{source_hash}\";")?;
+        } else {
+            match language {
+                TypegenLanguage::Flow => {
+                    writeln!(section, "  (node/*:: as any*/).hash = \"{source_hash}\";")?
+                }
+                TypegenLanguage::JavaScript => {
+                    writeln!(section, "  node.hash = \"{source_hash}\";")?
+                }
+                TypegenLanguage::TypeScript => {
+                    writeln!(section, "  (node as any).hash = \"{source_hash}\";")?
+                }
             }
-            TypegenLanguage::JavaScript => writeln!(section, "  node.hash = \"{source_hash}\";")?,
-            TypegenLanguage::TypeScript => {
-                writeln!(section, "  (node as any).hash = \"{source_hash}\";")?
-            }
-        };
+        }
         writeln!(section, "}}")?;
+    } else if use_flow_jsdoc {
+        writeln!(section, "{target_var}.hash = \"{source_hash}\";")?;
     } else {
         match language {
             TypegenLanguage::Flow => {
@@ -1132,7 +1286,7 @@ fn write_source_hash(
             TypegenLanguage::TypeScript => {
                 writeln!(section, "(node as any).hash = \"{source_hash}\";")?
             }
-        };
+        }
     }
 
     Ok(())
@@ -1165,12 +1319,14 @@ pub fn generate_resolvers_schema_module_content(
     printer: &mut Printer<'_>,
     schema: &SDLSchema,
 ) -> Result<Vec<u8>, FmtError> {
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(project_config.name.into());
     let mut content_sections = ContentSections::default();
     // -- Begin Docblock Section --
     content_sections.push(ContentSection::Docblock(generate_docblock_section(
         config,
         project_config,
         vec![],
+        use_flow_jsdoc,
     )?));
     // -- End Docblock Section --
 
@@ -1187,27 +1343,29 @@ pub fn generate_resolvers_schema_module_content(
     // -- End Use Strict Section --
 
     // -- Begin Types Section --
-    let mut section = GenericSection::default();
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
-        writeln!(section, "/*::")?;
+    if !use_flow_jsdoc {
+        let mut section = GenericSection::default();
+        if project_config.typegen_config.language == TypegenLanguage::Flow {
+            writeln!(section, "/*::")?;
+        }
+        write_import_type_from(
+            project_config,
+            &mut section,
+            "SchemaResolvers",
+            "ReactiveQueryExecutor",
+        )?;
+        write_import_type_from(
+            project_config,
+            &mut section,
+            "ResolverFunction, NormalizationSplitOperation",
+            "relay-runtime",
+        )?;
+        writeln!(section)?;
+        if project_config.typegen_config.language == TypegenLanguage::Flow {
+            writeln!(section, "*/")?;
+        }
+        content_sections.push(ContentSection::Generic(section));
     }
-    write_import_type_from(
-        project_config,
-        &mut section,
-        "SchemaResolvers",
-        "ReactiveQueryExecutor",
-    )?;
-    write_import_type_from(
-        project_config,
-        &mut section,
-        "ResolverFunction, NormalizationSplitOperation",
-        "relay-runtime",
-    )?;
-    writeln!(section)?;
-    if project_config.typegen_config.language == TypegenLanguage::Flow {
-        writeln!(section, "*/")?;
-    }
-    content_sections.push(ContentSection::Generic(section));
     // -- End Types Section --
 
     let mut top_level_statements = Default::default();
@@ -1223,9 +1381,14 @@ pub fn generate_resolvers_schema_module_content(
     let mut section = GenericSection::default();
     write_variable_value_with_type(
         &project_config.typegen_config.language,
+        use_flow_jsdoc,
         &mut section,
         "schema_resolvers",
-        "SchemaResolvers",
+        if use_flow_jsdoc {
+            "import('ReactiveQueryExecutor').SchemaResolvers"
+        } else {
+            "SchemaResolvers"
+        },
         &resolvers_schema,
     )?;
     content_sections.push(ContentSection::Generic(section));
@@ -1235,6 +1398,7 @@ pub fn generate_resolvers_schema_module_content(
     let mut section = GenericSection::default();
     write_export_generated_node(
         &project_config.typegen_config,
+        use_flow_jsdoc,
         &mut section,
         "schema_resolvers",
         None,
@@ -1255,6 +1419,7 @@ pub fn generate_rsc_resolver_signature_content(
         config,
         params.project_config,
         vec!["@relayRscResolverSignature".to_string()],
+        false,
     )?));
 
     // This artifact exists only so Flow or TypeScript checks its erased types.

@@ -724,6 +724,14 @@ impl ProjectConfig {
         self.create_path_for_artifact(source_file, filename)
     }
 
+    /// Returns whether Flow types for the artifact identified by `key` should
+    /// be emitted using JSDoc annotations (`@check-jsdoc`) instead of Flow
+    /// comment syntax.
+    pub fn use_flow_jsdoc_types(&self, key: StringKey) -> bool {
+        self.typegen_config.language == TypegenLanguage::Flow
+            && self.feature_flags.use_flow_jsdoc_types.is_enabled_for(key)
+    }
+
     /// Returns `module_import_config` with `dynamic_module_provider` filled in when absent.
     /// For non-Haste (CommonJS) projects the default is `() => import('<$module>')`, which
     /// generates standard ES dynamic-import expressions without any extra user configuration.

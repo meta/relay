@@ -23,6 +23,7 @@ use crate::KEY_FRAGMENT_SPREADS;
 use crate::KEY_FRAGMENT_TYPE;
 use crate::KEY_TYPENAME;
 use crate::flow::FlowPrinter;
+use crate::flow_jsdoc::FlowJsdocPrinter;
 use crate::javascript::JavaScriptPrinter;
 use crate::typescript::TypeScriptPrinter;
 
@@ -624,10 +625,19 @@ pub trait Writer: Write {
     fn write_any_type_definition(&mut self, name: &str) -> FmtResult;
 }
 
-pub(crate) fn new_writer_from_config(config: &TypegenConfig) -> Box<dyn Writer> {
+pub(crate) fn new_writer_from_config(
+    config: &TypegenConfig,
+    use_flow_jsdoc: bool,
+) -> Box<dyn Writer> {
     match config.language {
         TypegenLanguage::JavaScript => Box::<JavaScriptPrinter>::default(),
-        TypegenLanguage::Flow => Box::new(FlowPrinter::new()),
+        TypegenLanguage::Flow => {
+            if use_flow_jsdoc {
+                Box::new(FlowJsdocPrinter::new())
+            } else {
+                Box::new(FlowPrinter::new())
+            }
+        }
         TypegenLanguage::TypeScript => Box::new(TypeScriptPrinter::new(config)),
     }
 }

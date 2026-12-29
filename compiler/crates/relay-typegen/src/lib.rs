@@ -10,6 +10,7 @@
 #![deny(clippy::all)]
 
 mod flow;
+mod flow_jsdoc;
 mod javascript;
 mod type_selection;
 mod typegen_state;
@@ -162,7 +163,8 @@ fn generate_fragment_type_exports_section_impl(
             is_extra_artifact_branch_module,
         },
     );
-    let mut writer = new_writer_from_config(&project_config.typegen_config);
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(fragment_definition.name.item.0);
+    let mut writer = new_writer_from_config(&project_config.typegen_config, use_flow_jsdoc);
     write_fragment_type_exports_section(&typegen_context, fragment_definition, &mut writer)
         .unwrap();
     writer.into_string()
@@ -188,11 +190,26 @@ pub fn generate_named_validator_export(
             is_extra_artifact_branch_module: false,
         },
     );
-    let mut writer = new_writer_from_config(&project_config.typegen_config);
-    write_validator_function(&typegen_context, fragment_definition, &mut writer).unwrap();
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(fragment_definition.name.item.0);
+    let mut writer = new_writer_from_config(&project_config.typegen_config, use_flow_jsdoc);
+    write_validator_function(
+        &typegen_context,
+        fragment_definition,
+        &mut writer,
+        use_flow_jsdoc,
+    )
+    .unwrap();
     let validator_function_body = writer.into_string();
 
-    if project_config.typegen_config.eager_es_modules {
+    if use_flow_jsdoc {
+        if project_config.typegen_config.eager_es_modules {
+            validator_function_body
+        } else {
+            format!(
+                "{validator_function_body}\nmodule.exports.{VALIDATOR_EXPORT_NAME} = {VALIDATOR_EXPORT_NAME};"
+            )
+        }
+    } else if project_config.typegen_config.eager_es_modules {
         format!("export {validator_function_body}")
     } else {
         format!("module.exports.{VALIDATOR_EXPORT_NAME} = {validator_function_body};")
@@ -224,13 +241,15 @@ pub fn generate_operation_type_exports_section(
             is_extra_artifact_branch_module: false,
         },
     );
-    let mut writer = new_writer_from_config(&project_config.typegen_config);
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(normalization_operation.name.item.0);
+    let mut writer = new_writer_from_config(&project_config.typegen_config, use_flow_jsdoc);
     write_operation_type_exports_section(
         &typegen_context,
         typegen_operation,
         normalization_operation,
         &mut writer,
         maybe_provided_variables,
+        use_flow_jsdoc,
     )
     .unwrap();
     writer.into_string()
@@ -261,7 +280,8 @@ pub fn generate_split_operation_type_exports_section(
             is_extra_artifact_branch_module: false,
         },
     );
-    let mut writer = new_writer_from_config(&project_config.typegen_config);
+    let use_flow_jsdoc = project_config.use_flow_jsdoc_types(normalization_operation.name.item.0);
+    let mut writer = new_writer_from_config(&project_config.typegen_config, use_flow_jsdoc);
 
     write_split_operation_type_exports_section(
         &typegen_context,
@@ -308,7 +328,7 @@ pub fn generate_rsc_resolver_signature_type_assertion_section(
             is_extra_artifact_branch_module: false,
         },
     );
-    let mut writer = new_writer_from_config(&params.project_config.typegen_config);
+    let mut writer = new_writer_from_config(&params.project_config.typegen_config, false);
     write_rsc_resolver_signature_type_assertion(&typegen_context, &params, &mut writer)
         .expect("writing an RSC Resolver signature assertion should not fail");
     writer.into_string()

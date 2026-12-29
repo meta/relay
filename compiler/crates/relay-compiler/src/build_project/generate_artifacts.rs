@@ -389,6 +389,7 @@ fn generate_module_providers(project_config: &ProjectConfig, programs: &Programs
                 artifact_source_keys,
                 path,
                 content: ArtifactContent::ModuleProviders {
+                    name: name.0,
                     exports,
                     imports_js_resource,
                 },

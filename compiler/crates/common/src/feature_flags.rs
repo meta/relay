@@ -302,6 +302,16 @@ pub struct FeatureFlags {
     /// rollout variants are keyed by the server interface or union name.
     #[serde(default)]
     pub enable_client_implementors_of_server_abstract_types: FeatureFlag,
+
+    /// Emit Flow types in generated artifacts using JSDoc annotations
+    /// (`@check-jsdoc`, `@typedef`, `@opaque`, `@flow-no-export`, `@template`,
+    /// `@type`) instead of Flow comment syntax (`/*:: ... */`, `/*: ... */`).
+    ///
+    /// Only applies when `language` is `"flow"`. Limited and rollout variants
+    /// are keyed by operation or fragment definition name (or project name for
+    /// project-wide artifacts).
+    #[serde(default)]
+    pub use_flow_jsdoc_types: FeatureFlag,
 }
 
 impl Default for FeatureFlags {
@@ -344,6 +354,7 @@ impl Default for FeatureFlags {
             emit_document_type_registry: Default::default(),
             relay_resolver_model_semantic_non_null_id: Default::default(),
             enable_client_implementors_of_server_abstract_types: Default::default(),
+            use_flow_jsdoc_types: Default::default(),
 
             // enabled-by-default
             enforce_fragment_alias_where_ambiguous: FeatureFlag::Enabled,

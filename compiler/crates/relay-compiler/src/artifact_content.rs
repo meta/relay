@@ -71,6 +71,7 @@ pub enum ArtifactContent {
     /// A `'use client'` module that exports the module providers of a client
     /// fragment's `@module` branches: each export's name and expression.
     ModuleProviders {
+        name: StringKey,
         exports: Vec<(String, String)>,
         imports_js_resource: bool,
     },
@@ -188,10 +189,17 @@ impl ArtifactContent {
                     .unwrap()
             }
             ArtifactContent::ModuleProviders {
+                name,
                 exports,
                 imports_js_resource,
-            } => generate_module_providers(config, project_config, exports, *imports_js_resource)
-                .unwrap(),
+            } => generate_module_providers(
+                config,
+                project_config,
+                *name,
+                exports,
+                *imports_js_resource,
+            )
+            .unwrap(),
             ArtifactContent::Generic { content } => content.clone(),
         }
     }

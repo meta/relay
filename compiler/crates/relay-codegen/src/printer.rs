@@ -102,12 +102,7 @@ pub fn print_request_params(
         operation.name.map(|x| x.0),
         project_config,
     );
-    let printer = JSONPrinter::new(
-        &builder,
-        project_config,
-        top_level_statements,
-        Some(operation.name.item.0),
-    );
+    let printer = JSONPrinter::new(&builder, project_config, top_level_statements, None);
     printer.print(request_parameters_ast_key, false)
 }
 
@@ -343,7 +338,7 @@ impl<'p> Printer<'p> {
             &self.builder,
             self.project_config,
             top_level_statements,
-            None,
+            Some(self.project_config.name.into()),
         );
         printer.print(key, self.dedupe)
     }
@@ -369,6 +364,7 @@ pub struct JSONPrinter<'b> {
     top_level_statements: &'b mut TopLevelStatements,
     skip_printing_nulls: bool,
     relativize_js_module_paths: bool,
+    use_flow_jsdoc: bool,
 }
 
 impl<'b> JSONPrinter<'b> {
@@ -376,7 +372,7 @@ impl<'b> JSONPrinter<'b> {
         builder: &'b AstBuilder,
         project_config: &ProjectConfig,
         top_level_statements: &'b mut TopLevelStatements,
-        _name: Option<StringKey>,
+        name: Option<StringKey>,
     ) -> Self {
         Self {
             variable_definitions: Default::default(),
@@ -390,6 +386,7 @@ impl<'b> JSONPrinter<'b> {
                 .feature_flags
                 .skip_printing_nulls
                 .is_fully_enabled(),
+            use_flow_jsdoc: name.is_some_and(|key| project_config.use_flow_jsdoc_types(key)),
         }
     }
 
@@ -407,14 +404,25 @@ impl<'b> JSONPrinter<'b> {
             with_variables.push_str("(function(){\nvar ");
             let last = self.variable_definitions.len() - 1;
             for (i, (_, value)) in self.variable_definitions.drain(..).enumerate() {
-                writeln!(
-                    &mut with_variables,
-                    "v{} = {}{}",
-                    i,
-                    value,
-                    if i == last { ";" } else { "," }
-                )
-                .unwrap();
+                if self.use_flow_jsdoc {
+                    writeln!(
+                        &mut with_variables,
+                        "/** @type {{any}} */ v{} = {}{}",
+                        i,
+                        value,
+                        if i == last { ";" } else { "," }
+                    )
+                    .unwrap();
+                } else {
+                    writeln!(
+                        &mut with_variables,
+                        "v{} = {}{}",
+                        i,
+                        value,
+                        if i == last { ";" } else { "," }
+                    )
+                    .unwrap();
+                }
             }
             write!(&mut with_variables, "return {result};\n}})()").unwrap();
             with_variables
@@ -477,6 +485,9 @@ impl<'b> JSONPrinter<'b> {
                 self.variable_definitions.insert(key, variable);
                 v
             };
+            if self.use_flow_jsdoc {
+                return write!(f, "v{v}").unwrap();
+            }
             return write!(f, "(v{v}/*:: as any*/)").unwrap();
         }
 
@@ -508,7 +519,7 @@ impl<'b> JSONPrinter<'b> {
             }
             Ast::Array(array) => {
                 if array.is_empty() {
-                    if is_dedupe_var {
+                    if is_dedupe_var && !self.use_flow_jsdoc {
                         // Empty arrays can only have one inferred flow type and then conflict if
                         // used in different places, this is unsound if we would write to them but
                         // this whole module is based on the idea of a read only JSON tree.
@@ -625,7 +636,12 @@ impl<'b> JSONPrinter<'b> {
                 }
             },
             Primitive::PropertyAccessor(property) => {
-                write_arrow_fn(f, &["o/*: any*/"], &format!("o.{property}"))
+                let param = if self.use_flow_jsdoc {
+                    "/** @type {any} */ o"
+                } else {
+                    "o/*: any*/"
+                };
+                write_arrow_fn(f, &[param], &format!("o.{property}"))
             }
             Primitive::RelayResolverModel {
                 graphql_module_path,

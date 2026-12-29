@@ -1,0 +1,58 @@
+//- FooComponent.js
+// Test: use_flow_jsdoc_types emits Flow JSDoc annotations (@check-jsdoc,
+// @typedef, @template, @type) instead of Flow comment syntax for operations,
+// fragments, assignable fragments, resolvers, and provided variables.
+graphql`
+  query FooComponentQuery($id: ID!) {
+    user(id: $id) {
+      ...FooComponent_user
+    }
+  }
+`;
+
+graphql`
+  fragment FooComponent_user on User
+  @argumentDefinitions(
+    pv: {type: "Boolean!", provider: "MyProvider.relayprovider"}
+  ) {
+    id
+    name @include(if: $pv)
+    my_resolver
+    bestFriend {
+      ...FooComponent_assignable
+    }
+  }
+`;
+
+graphql`
+  fragment FooComponent_assignable on User @assignable {
+    __typename
+  }
+`;
+
+//- UserResolver.js
+/**
+ * @relayField User.my_resolver: String
+ */
+export function my_resolver() {}
+
+//- relay.config.json
+{
+  "language": "flow",
+  "jsModuleFormat": "haste",
+  "schema": "schema.graphql",
+  "featureFlags": {
+    "use_flow_jsdoc_types": { "kind": "rollout", "rollout": 100 }
+  }
+}
+
+//- schema.graphql
+type Query {
+  user(id: ID!): User
+}
+
+type User {
+  id: ID!
+  name: String
+  bestFriend: User
+}
