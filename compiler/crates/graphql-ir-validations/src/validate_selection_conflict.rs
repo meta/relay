@@ -52,8 +52,20 @@ pub fn validate_selection_conflict<B: LocationAgnosticBehavior + Sync>(
     project_config: &ProjectConfig,
     further_optimization: bool,
 ) -> DiagnosticsResult<()> {
-    ValidateSelectionConflict::<B>::new(program, project_config, further_optimization)
-        .validate_program(program)
+    let optimized =
+        ValidateSelectionConflict::<B>::new(program, project_config, further_optimization, true)
+            .validate_program(program);
+    if optimized.is_err() {
+        // Re-run the original validation to preserve every diagnostic and its order.
+        return ValidateSelectionConflict::<B>::new(
+            program,
+            project_config,
+            further_optimization,
+            false,
+        )
+        .validate_program(program);
+    }
+    optimized
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -83,6 +95,7 @@ struct ValidateSelectionConflict<'s, TBehavior: LocationAgnosticBehavior> {
     fields_cache: DashMap<PointerAddress, Arc<Fields<'s>>, FxBuildHasher>,
     further_optimization: bool,
     verified_fields_pair: DashSet<(PointerAddress, PointerAddress, bool), FxBuildHasher>,
+    deduplicate: bool,
     _behavior: PhantomData<TBehavior>,
 }
 
@@ -91,6 +104,7 @@ impl<'s, B: LocationAgnosticBehavior + Sync> ValidateSelectionConflict<'s, B> {
         program: &'s Program,
         project_config: &'s ProjectConfig,
         further_optimization: bool,
+        deduplicate: bool,
     ) -> Self {
         Self {
             program,
@@ -98,6 +112,7 @@ impl<'s, B: LocationAgnosticBehavior + Sync> ValidateSelectionConflict<'s, B> {
             fragment_cache: Default::default(),
             fields_cache: DashMap::with_hasher(FxBuildHasher),
             further_optimization,
+            deduplicate,
             verified_fields_pair: DashSet::with_hasher(FxBuildHasher),
             _behavior: PhantomData::<B>,
         }
@@ -544,7 +559,19 @@ impl<'s, B: LocationAgnosticBehavior + Sync> ValidateSelectionConflict<'s, B> {
         )?;
 
         if !already_exists {
-            fields.entry(key).or_default().push(field.clone());
+            let existing = fields.entry(key).or_default();
+            // Fields that differ only in source location behave identically during
+            // conflict validation. Keep one representative to avoid quadratic
+            // comparisons when many fragments repeat the same selections.
+            if self.deduplicate
+                && existing
+                    .iter()
+                    .take(4)
+                    .any(|existing_field| equivalent::fields(existing_field, field))
+            {
+                return Ok(());
+            }
+            existing.push(field.clone());
         }
         Ok(())
     }
@@ -747,6 +774,79 @@ impl<'s> Field<'s> {
     }
 }
 
+mod equivalent {
+    use graphql_ir::Argument;
+    use graphql_ir::Selection;
+    use graphql_ir::Value;
+
+    use super::Field;
+
+    const MAX_DEPTH: usize = 32;
+
+    pub(super) fn fields(a: &Field<'_>, b: &Field<'_>) -> bool {
+        compare(a, b, 0)
+    }
+
+    fn compare(a: &Field<'_>, b: &Field<'_>, depth: usize) -> bool {
+        if depth > MAX_DEPTH {
+            return false;
+        }
+        match (a, b) {
+            (Field::ScalarField(a), Field::ScalarField(b)) => {
+                a.definition.item == b.definition.item
+                    && a.alias.map(|x| x.item) == b.alias.map(|x| x.item)
+                    && a.directives.is_empty()
+                    && b.directives.is_empty()
+                    && arguments(&a.arguments, &b.arguments, depth + 1)
+            }
+            (Field::LinkedField(a), Field::LinkedField(b)) => {
+                a.definition.item == b.definition.item
+                    && a.alias.map(|x| x.item) == b.alias.map(|x| x.item)
+                    && a.directives.is_empty()
+                    && b.directives.is_empty()
+                    && arguments(&a.arguments, &b.arguments, depth + 1)
+                    && a.selections.len() == b.selections.len()
+                    && a.selections
+                        .iter()
+                        .zip(&b.selections)
+                        .all(|(a, b)| match (a, b) {
+                            (Selection::ScalarField(a), Selection::ScalarField(b)) => {
+                                compare(&Field::ScalarField(a), &Field::ScalarField(b), depth + 1)
+                            }
+                            (Selection::LinkedField(a), Selection::LinkedField(b)) => {
+                                compare(&Field::LinkedField(a), &Field::LinkedField(b), depth + 1)
+                            }
+                            _ => false,
+                        })
+            }
+            _ => false,
+        }
+    }
+
+    fn arguments(a: &[Argument], b: &[Argument], depth: usize) -> bool {
+        depth <= MAX_DEPTH
+            && a.len() == b.len()
+            && a.iter().zip(b).all(|(a, b)| {
+                a.name.item == b.name.item && value(&a.value.item, &b.value.item, depth + 1)
+            })
+    }
+
+    fn value(a: &Value, b: &Value, depth: usize) -> bool {
+        if depth > MAX_DEPTH {
+            return false;
+        }
+        match (a, b) {
+            (Value::Constant(a), Value::Constant(b)) => a == b,
+            (Value::Variable(a), Value::Variable(b)) => a.name.item == b.name.item,
+            (Value::List(a), Value::List(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| value(a, b, depth + 1))
+            }
+            (Value::Object(a), Value::Object(b)) => arguments(a, b, depth + 1),
+            _ => false,
+        }
+    }
+}
+
 mod ignoring_type_and_location {
     use graphql_ir::Argument;
     use graphql_ir::Value;
@@ -860,4 +960,120 @@ enum ValidationMessage {
         "Field '{response_key}' is marked with @match in multiple places. Please use an alias to distinguish them."
     )]
     MatchConflictUsedInMultiplePlaces { response_key: StringKey },
+}
+
+#[cfg(test)]
+mod deduplication_tests {
+    use common::DirectiveName;
+    use common::SourceLocationKey;
+    use graphql_syntax::parse_executable;
+    use relay_test_schema::TEST_SCHEMA;
+
+    use super::*;
+
+    struct TestBehavior;
+    impl LocationAgnosticBehavior for TestBehavior {
+        fn should_skip_in_node_identifier(_name: DirectiveName) -> bool {
+            false
+        }
+        fn hash_for_name_only(_name: DirectiveName) -> bool {
+            false
+        }
+    }
+
+    fn program(source: &str) -> Program {
+        let ast = parse_executable(source, SourceLocationKey::standalone("test.graphql")).unwrap();
+        let schema = Arc::clone(&TEST_SCHEMA);
+        let ir = graphql_ir::build(&schema, &ast.definitions).unwrap();
+        Program::from_definitions(schema, ir)
+    }
+
+    fn repeated(last: &str) -> String {
+        let mut source = String::new();
+        let mut spreads = String::new();
+        for i in 0..12 {
+            source.push_str(&format!(
+                "fragment F{i}_user on User {{ name friends(first: 2) {{ edges {{ node {{ id }} }} }} }}\n"
+            ));
+            spreads.push_str(&format!("...F{i}_user "));
+        }
+        source.push_str(&format!("query Q {{ me {{ {spreads} {last} }} }}"));
+        source
+    }
+
+    #[test]
+    fn repeated_fields_keep_one_representative() {
+        let p = program(&repeated(""));
+        let config = ProjectConfig::default();
+        let optimized = ValidateSelectionConflict::<TestBehavior>::new(&p, &config, true, true);
+        let original = ValidateSelectionConflict::<TestBehavior>::new(&p, &config, true, false);
+        let operation = &p.operations[0];
+        let Selection::LinkedField(me) = &operation.selections[0] else {
+            panic!("expected linked field");
+        };
+        let fast = optimized.validate_selections(&me.selections).unwrap();
+        let slow = original.validate_selections(&me.selections).unwrap();
+        assert_eq!(fast.len(), 2);
+        for fields in fast.values() {
+            assert_eq!(fields.len(), 1);
+        }
+        for fields in slow.values() {
+            assert_eq!(fields.len(), 12);
+        }
+        assert!(validate_selection_conflict::<TestBehavior>(&p, &config, true).is_ok());
+    }
+
+    #[test]
+    fn different_subselections_are_not_deduplicated() {
+        let p = program(
+            "query Q { me {
+                ... on User { friends(first: 2) { count: __typename } }
+                ... on User { friends(first: 2) { pageInfo { hasNextPage } } }
+                ... on User { friends(first: 3) { pageInfo { hasNextPage } } }
+            } }",
+        );
+        // The conflicting third selection must still be reported.
+        let config = ProjectConfig::default();
+        assert!(validate_selection_conflict::<TestBehavior>(&p, &config, true).is_err());
+
+        let p = program(
+            "query Q { me {
+                friends(first: 2) { edges { cursor } }
+                friends(first: 2) { pageInfo { hasNextPage } }
+                friends(first: 2) { edges { cursor } }
+            } }",
+        );
+        let optimized = ValidateSelectionConflict::<TestBehavior>::new(&p, &config, true, true);
+        let Selection::LinkedField(me) = &p.operations[0].selections[0] else {
+            panic!("expected linked field");
+        };
+        let fields = optimized.validate_selections(&me.selections).unwrap();
+        assert_eq!(fields.values().next().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn conflicts_preserve_original_diagnostics() {
+        for last in [
+            "friends(first: 3) { edges { cursor } }",
+            "name: lastName",
+            "friends(first: 2) { edges { node { id: name } } }",
+        ] {
+            let p = program(&repeated(last));
+            let config = ProjectConfig::default();
+            for further_optimization in [false, true] {
+                let expected = ValidateSelectionConflict::<TestBehavior>::new(
+                    &p,
+                    &config,
+                    further_optimization,
+                    false,
+                )
+                .validate_program(&p)
+                .unwrap_err();
+                let actual =
+                    validate_selection_conflict::<TestBehavior>(&p, &config, further_optimization)
+                        .unwrap_err();
+                assert_eq!(format!("{actual:?}"), format!("{expected:?}"));
+            }
+        }
+    }
 }
