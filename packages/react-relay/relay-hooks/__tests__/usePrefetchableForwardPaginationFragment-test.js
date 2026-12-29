@@ -14,9 +14,11 @@
 
 import type {usePrefetchableForwardPaginationFragmentTest_user$key} from './__generated__/usePrefetchableForwardPaginationFragmentTest_user.graphql';
 
-const usePrefetchableForwardPaginationFragment = require('../usePrefetchableForwardPaginationFragment');
 const React = require('react');
-const {RelayEnvironmentProvider} = require('react-relay/hooks');
+const {
+  RelayEnvironmentProvider,
+  usePrefetchableForwardPaginationFragment,
+} = require('react-relay/hooks');
 const {act, create} = require('react-test-renderer');
 const {
   ConnectionHandler,

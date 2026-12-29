@@ -19,7 +19,7 @@ import type {
 } from 'relay-runtime';
 
 const React = require('react');
-const {RelayEnvironmentProvider, useClientQuery} = require('react-relay');
+const {RelayEnvironmentProvider, useClientQuery} = require('react-relay/hooks');
 const TestRenderer = require('react-test-renderer');
 const {
   Environment,
