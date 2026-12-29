@@ -41,7 +41,6 @@ impl JsonSchema for StringKey {
     fn json_schema(_gen: &mut SchemaGenerator) -> Schema {
         json_schema!({
                 "type": "string",
-                "format": null,
                 }
         )
     }
