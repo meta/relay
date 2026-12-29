@@ -111,9 +111,9 @@ Object containing the following properties:
     * Arguments:
         * `count`*:* Number that indicates how many items to query for in the pagination request.
         * `options`: *_[Optional]_* options object
-            * `onComplete`: Function that will be called whenever the refetch request has completed, including any incremental data payloads. If an error occurs during the request, `onComplete` will be called with an `Error` object as the first parameter.
+            * `onComplete`: Function that will be called whenever the pagination request has completed, including any incremental data payloads. If an error occurs during the request, `onComplete` will be called with an `Error` object as the first parameter.
     * Return Value:
-        * `disposable`: Object containing a `dispose` function. Calling `disposable.dispose()` will cancel the pagination request.
+        * `disposable`: Object containing a `dispose` function. By default, calling `dispose()` does not cancel the pagination request. The `onComplete` callback can still run.
     * Behavior:
         * Calling `loadNext`  *will not* cause the component to suspend. Instead, the `isLoadingNext` value will be set to true while the request is in flight, and the new items from the pagination request will be added to the connection, causing the component to re-render.
         * Pagination requests initiated from calling `loadNext` will *always* use the same variables that were originally used to fetch the connection, *except* pagination variables (which need to change in order to perform pagination); changing variables other than the pagination variables during pagination doesn't make sense, since that'd mean we'd be querying for a different connection.
@@ -121,9 +121,9 @@ Object containing the following properties:
     * Arguments:
         * `count`*:* Number that indicates how many items to query for in the pagination request.
         * `options`: *_[Optional]_* options object
-            * `onComplete`: Function that will be called whenever the refetch request has completed, including any incremental data payloads. If an error occurs during the request, `onComplete` will be called with an `Error` object as the first parameter.
+            * `onComplete`: Function that will be called whenever the pagination request has completed, including any incremental data payloads. If an error occurs during the request, `onComplete` will be called with an `Error` object as the first parameter.
     * Return Value:
-        * `disposable`: Object containing a `dispose` function. Calling `disposable.dispose()` will cancel the pagination request.
+        * `disposable`: Object containing a `dispose` function. By default, calling `dispose()` does not cancel the pagination request. The `onComplete` callback can still run.
     * Behavior:
         * Calling `loadPrevious`  *will not* cause the component to suspend. Instead, the `isLoadingPrevious` value will be set to true while the request is in flight, and the new items from the pagination request will be added to the connection, causing the component to re-render.
         * Pagination requests initiated from calling `loadPrevious` will *always* use the same variables that were originally used to fetch the connection, *except* pagination variables (which need to change in order to perform pagination); changing variables other than the pagination variables during pagination doesn't make sense, since that'd mean we'd be querying for a different connection.
