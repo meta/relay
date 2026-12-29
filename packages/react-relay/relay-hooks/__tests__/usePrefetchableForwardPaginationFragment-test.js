@@ -446,6 +446,73 @@ it('`hasNext` should reflect available items in the cache', async () => {
   expect(hasNextSpy).toHaveBeenLastCalledWith(false);
 });
 
+it('should not fetch from the network when there is no next page', async () => {
+  const fragmentKey = environment.lookup(query.fragment).data?.node;
+  let app;
+  await act(() => {
+    app = create(
+      <RelayEnvironmentProvider environment={environment}>
+        <Suspense fallback="Fallback">
+          {/* $FlowFixMe[incompatible-type] */}
+          <Container userRef={fragmentKey} />
+        </Suspense>
+      </RelayEnvironmentProvider>,
+    );
+  });
+  if (app == null) {
+    throw new Error('should not be null');
+  }
+
+  // Prefetches the last 2 items
+  await act(() => {
+    environment.mock.resolveMostRecentOperation({
+      data: {
+        node: {
+          __typename: 'User',
+          id: '1',
+          name: 'Alice',
+          friends: {
+            edges: [
+              {
+                cursor: 'cursor:2',
+                node: {
+                  __typename: 'User',
+                  id: 'node:2',
+                  name: 'node2',
+                },
+              },
+              {
+                cursor: 'cursor:3',
+                node: {
+                  __typename: 'User',
+                  id: 'node:3',
+                  name: 'node3',
+                },
+              },
+            ],
+            pageInfo: {
+              startCursor: 'cursor:3',
+              endCursor: 'cursor:3',
+              hasNextPage: false,
+              hasPreviousPage: false,
+            },
+          },
+        },
+      },
+    });
+  });
+  expect(app.toJSON()).toEqual('node1/2');
+  expect(environment.mock.getAllOperations().length).toBe(0);
+
+  // Ask for more than the buffer holds: show the buffer, do not fetch
+  await act(() => {
+    loadMore(5);
+  });
+  expect(app.toJSON()).toEqual('node1,node2,node3/0');
+  expect(environment.mock.getAllOperations().length).toBe(0);
+  expect(hasNextSpy).toHaveBeenLastCalledWith(false);
+});
+
 it('should not set `isLoading` to true if loading is for fullfilling the cache buffer', async () => {
   const fragmentKey = environment.lookup(query.fragment).data?.node;
   // render the initial page
