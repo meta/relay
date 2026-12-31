@@ -49,6 +49,7 @@ export function usePrefetchableForwardPaginationFragment<
     prefetchingLoadMoreOptions?: PrefetchingLoadMoreOptions<TQuery, KeyTypeData<TKey>, TEdgeData>,
     minimalFetchSize?: number,
     disablePrefetching?: boolean,
+    maxFetchSize?: number | null | undefined,
 ): usePrefetchableForwardPaginationFragmentHookType<TQuery, TKey, KeyTypeData<TKey>, TEdgeData>;
 export function usePrefetchableForwardPaginationFragment<
     TQuery extends OperationType,
@@ -66,4 +67,5 @@ export function usePrefetchableForwardPaginationFragment<
     >,
     minimalFetchSize?: number,
     disablePrefetching?: boolean,
+    maxFetchSize?: number | null | undefined,
 ): usePrefetchableForwardPaginationFragmentHookType<TQuery, TKey | null, KeyTypeData<TKey> | null | undefined, TEdgeData>;
