@@ -1,0 +1,13 @@
+# typegen_config.use_import_type_syntax = true
+
+fragment ResolverImportTypeSyntax on User {
+  displayName
+  greeting(name: "Relay")
+}
+
+%extensions%
+
+extend type User {
+  displayName: String @relay_resolver(import_path: "displayName", import_name: "displayName")
+  greeting(name: String!): String @relay_resolver(import_path: "greeting")
+}
