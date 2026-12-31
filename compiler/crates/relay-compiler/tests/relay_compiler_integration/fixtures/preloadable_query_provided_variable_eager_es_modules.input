@@ -1,0 +1,33 @@
+//- foo.ts
+graphql`
+  query fooQuery @preloadable {
+    viewer {
+      ...foo_viewer
+    }
+  }`;
+
+graphql`
+  fragment foo_viewer on User
+  @argumentDefinitions(
+    isLoggedIn: {type: "Boolean!", provider: "./isLoggedInProvider"}
+  ) {
+    name @include(if: $isLoggedIn)
+  }`;
+
+//- relay.config.json
+{
+  "language": "typescript",
+  "schema": "./schema.graphql",
+  "eagerEsModules": true,
+  "persistConfig": {
+    "file": "./operations.json"
+  }
+}
+
+//- operations.json
+{}
+
+//- schema.graphql
+type Query { viewer: User }
+
+type User { name: String }
