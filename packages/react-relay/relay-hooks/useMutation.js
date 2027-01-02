@@ -76,21 +76,14 @@ hook useMutation<TVariables extends Variables, TData, TRawResponse = {...}>(
   const environment = useRelayEnvironment();
   const environmentRef = useRef(environment);
   const mutationRef = useRef(mutation);
-  const inFlightMutationsRef = useRef(new Set<Disposable>());
+  const inFlightMutationsRef = useRef(new Set<symbol>());
   const [isMutationInFlight, setMutationInFlight] = useState(false);
 
-  const cleanup = useCallback(
-    (disposable: Disposable) => {
-      if (
-        environmentRef.current === environment &&
-        mutationRef.current === mutation
-      ) {
-        inFlightMutationsRef.current.delete(disposable);
-        setMutationInFlight(inFlightMutationsRef.current.size > 0);
-      }
-    },
-    [environment, mutation],
-  );
+  const cleanup = useCallback((mutationToken: symbol) => {
+    if (inFlightMutationsRef.current.delete(mutationToken)) {
+      setMutationInFlight(inFlightMutationsRef.current.size > 0);
+    }
+  }, []);
 
   useEffect(() => {
     if (
@@ -106,28 +99,33 @@ hook useMutation<TVariables extends Variables, TData, TRawResponse = {...}>(
 
   const commit = useCallback(
     (config: UseMutationConfigInternal<TVariables, TData, TRawResponse>) => {
+      const mutationToken = Symbol();
+      inFlightMutationsRef.current.add(mutationToken);
       setMutationInFlight(true);
-      const disposable: Disposable = commitMutationFn(environment, {
-        ...config,
-        mutation,
-        onCompleted: (response: TData, errors: ?Array<PayloadError>) => {
-          cleanup(disposable);
-          config.onCompleted?.(response, errors);
-        },
-        onError: (error: Error) => {
-          cleanup(disposable);
-          config.onError?.(error);
-        },
-        onUnsubscribe: () => {
-          cleanup(disposable);
-          config.onUnsubscribe?.();
-        },
-        onNext: () => {
-          config.onNext?.();
-        },
-      });
-      inFlightMutationsRef.current.add(disposable);
-      return disposable;
+      try {
+        return commitMutationFn(environment, {
+          ...config,
+          mutation,
+          onCompleted: (response: TData, errors: ?Array<PayloadError>) => {
+            cleanup(mutationToken);
+            config.onCompleted?.(response, errors);
+          },
+          onError: (error: Error) => {
+            cleanup(mutationToken);
+            config.onError?.(error);
+          },
+          onUnsubscribe: () => {
+            cleanup(mutationToken);
+            config.onUnsubscribe?.();
+          },
+          onNext: () => {
+            config.onNext?.();
+          },
+        });
+      } catch (error) {
+        cleanup(mutationToken);
+        throw error;
+      }
     },
     [cleanup, commitMutationFn, environment, mutation],
   );
