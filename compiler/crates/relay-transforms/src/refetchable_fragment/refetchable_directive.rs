@@ -84,7 +84,7 @@ impl RefetchableDirective {
                         .map(|item| {
                             if let ConstantValue::String(directive_string) = item {
                                 let ast_directive = graphql_syntax::parse_directive(
-                                    directive_string.lookup(),
+                                    &graphql_syntax::unescape_string_value(directive_string.lookup()),
                                     SourceLocationKey::generated(),
                                     // We don't currently have span information
                                     // for constant values, so we can't derive a

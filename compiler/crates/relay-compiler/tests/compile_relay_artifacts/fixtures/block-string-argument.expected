@@ -1,0 +1,286 @@
+==================================== INPUT ====================================
+query blockStringArgumentQuery {
+  multiline: username(name: """block
+    str""") {
+    id
+  }
+  quote: username(name: """a " b""") {
+    id
+  }
+  backslash: username(name: """C:\new""") {
+    id
+  }
+  escapedTripleQuote: username(name: """a \""" b""") {
+    id
+  }
+}
+==================================== OUTPUT ===================================
+{
+  "fragment": {
+    "argumentDefinitions": [],
+    "kind": "Fragment",
+    "metadata": null,
+    "name": "blockStringArgumentQuery",
+    "selections": [
+      {
+        "alias": "multiline",
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "name",
+            "value": "block\nstr"
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "username",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "username(name:\"block\nstr\")"
+      },
+      {
+        "alias": "quote",
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "name",
+            "value": "a \" b"
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "username",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "username(name:\"a \" b\")"
+      },
+      {
+        "alias": "backslash",
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "name",
+            "value": "C:\\new"
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "username",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "username(name:\"C:\\new\")"
+      },
+      {
+        "alias": "escapedTripleQuote",
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "name",
+            "value": "a \"\"\" b"
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "username",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "username(name:\"a \"\"\" b\")"
+      }
+    ],
+    "type": "Query",
+    "abstractKey": null
+  },
+  "kind": "Request",
+  "operation": {
+    "argumentDefinitions": [],
+    "kind": "Operation",
+    "name": "blockStringArgumentQuery",
+    "selections": [
+      {
+        "alias": "multiline",
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "name",
+            "value": "block\nstr"
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "username",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "__typename",
+            "storageKey": null
+          },
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "username(name:\"block\nstr\")"
+      },
+      {
+        "alias": "quote",
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "name",
+            "value": "a \" b"
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "username",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "__typename",
+            "storageKey": null
+          },
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "username(name:\"a \" b\")"
+      },
+      {
+        "alias": "backslash",
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "name",
+            "value": "C:\\new"
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "username",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "__typename",
+            "storageKey": null
+          },
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "username(name:\"C:\\new\")"
+      },
+      {
+        "alias": "escapedTripleQuote",
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "name",
+            "value": "a \"\"\" b"
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "username",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "__typename",
+            "storageKey": null
+          },
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "username(name:\"a \"\"\" b\")"
+      }
+    ]
+  },
+  "params": {
+    "cacheID": "6cd0c77687c8fa3548bd59194d1030a3",
+    "id": null,
+    "metadata": {},
+    "name": "blockStringArgumentQuery",
+    "operationKind": "query",
+    "text": null
+  }
+}
+
+QUERY:
+
+query blockStringArgumentQuery {
+  multiline: username(name: "block\nstr") {
+    __typename
+    id
+  }
+  quote: username(name: "a \" b") {
+    __typename
+    id
+  }
+  backslash: username(name: "C:\\new") {
+    __typename
+    id
+  }
+  escapedTripleQuote: username(name: "a \"\"\" b") {
+    __typename
+    id
+  }
+}
