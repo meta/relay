@@ -248,7 +248,7 @@ function formatStorageKey(name: string, argValues: ?Arguments): string {
   for (let i = 0; i < argNames.length; i++) {
     const argName = argNames[i];
     const value = argValues[argName];
-    if (value != null) {
+    if (value !== undefined) {
       values.push(argName + ':' + (JSON.stringify(value) ?? 'undefined'));
     }
   }

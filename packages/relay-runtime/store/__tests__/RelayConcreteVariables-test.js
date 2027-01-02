@@ -122,7 +122,7 @@ describe('RelayConcreteVariables', () => {
       });
     });
 
-    it('sets variables to null if fragment has @argumentDefinitions but no argument passed, regardless if variable is available in global rootVariables scope', () => {
+    it('leaves omitted local arguments undefined even when a root variable has the same name', () => {
       const Fragment = graphql`
         fragment RelayConcreteVariablesTest7Fragment on User
         @argumentDefinitions(size: {type: "[Int]"}) {
@@ -133,7 +133,7 @@ describe('RelayConcreteVariables', () => {
       `;
       const variables = getFragmentVariables(Fragment, {size: 16}, {});
       expect(variables).toEqual({
-        size: null,
+        size: undefined,
       });
     });
 
@@ -223,7 +223,25 @@ describe('RelayConcreteVariables', () => {
       });
     });
 
-    it('sets default values', () => {
+    it('distinguishes an absent default from a null default', () => {
+      const operation = {
+        argumentDefinitions: [
+          {kind: 'LocalArgument', name: 'absent', defaultValue: null},
+          {
+            kind: 'LocalArgument',
+            name: 'explicit',
+            defaultValue: null,
+            hasExplicitNullDefault: true,
+          },
+        ],
+      };
+      expect(getOperationVariables(operation, null, {})).toStrictEqual({
+        absent: undefined,
+        explicit: null,
+      });
+    });
+
+    it('applies defaults only to omitted or undefined variables', () => {
       const Query = graphql`
         query RelayConcreteVariablesTest2Query(
           $id: ID = "beast"
@@ -255,8 +273,14 @@ describe('RelayConcreteVariables', () => {
       expect(variables).toEqual({
         id: '4', // user value overwrites default
         count: 10, // set to default
-        order: ['name'], // set to default
+        order: null, // explicitly supplied
       });
+      expect(
+        getOperationVariables(Query.operation, Query.params.providedVariables, {
+          id: undefined,
+          count: null,
+        }),
+      ).toEqual({id: 'beast', count: null, order: ['name']});
     });
   });
 });

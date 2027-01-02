@@ -1,3 +1,5 @@
+# expected-to-throw
+
 query clientFieldsOverlappingWithNullsQuery {
   client_field(arg1: "Value1")
   client_field(arg1: "Value1", arg2: null)

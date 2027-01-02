@@ -1020,7 +1020,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1129,7 +1129,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: expectedUser,
@@ -1194,7 +1194,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1329,7 +1329,7 @@ describe.each([
           isViewerFriendLocal: true,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expect(paginationVariables.isViewerFriendLocal).not.toBe(
           variables.isViewerFriend,
@@ -1472,7 +1472,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: expectedUser,
@@ -1656,7 +1656,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1773,7 +1773,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -1844,7 +1844,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -2104,7 +2104,7 @@ describe.each([
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -2225,7 +2225,7 @@ describe.each([
               isViewerFriendLocal: false,
               last: null,
               orderby: ['name'],
-              scale: null,
+              scale: undefined,
             };
             expectFragmentIsLoadingMore(renderer, direction, {
               data: initialUser,
@@ -2315,7 +2315,7 @@ describe.each([
               isViewerFriendLocal: false,
               last: null,
               orderby: ['name'],
-              scale: null,
+              scale: undefined,
             };
             expectFragmentIsLoadingMore(renderer, direction, {
               data: initialUser,
@@ -2438,7 +2438,7 @@ describe.each([
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -2486,7 +2486,7 @@ describe.each([
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -2588,7 +2588,7 @@ describe.each([
             isViewerFriendLocal: false,
             last: null,
             orderby: ['name'],
-            scale: null,
+            scale: undefined,
           };
           expectFragmentIsLoadingMore(renderer, direction, {
             data: initialUser,
@@ -2703,7 +2703,7 @@ describe.each([
               isViewerFriendLocal: false,
               last: null,
               orderby: ['name'],
-              scale: null,
+              scale: undefined,
             };
             expectFragmentIsLoadingMore(renderer, direction, {
               data: initialUser,
@@ -2790,7 +2790,7 @@ describe.each([
               isViewerFriendLocal: false,
               last: null,
               orderby: ['name'],
-              scale: null,
+              scale: undefined,
             };
             expectFragmentIsLoadingMore(renderer, direction, {
               data: initialUser,
@@ -3439,7 +3439,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -3558,7 +3558,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, direction, {
           data: initialUser,
@@ -3739,7 +3739,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,
@@ -3859,7 +3859,7 @@ describe.each([
           isViewerFriendLocal: true,
           last: null,
           orderby: ['lastname'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,
@@ -4045,7 +4045,7 @@ describe.each([
           isViewerFriendLocal: true,
           last: null,
           orderby: ['lastname'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,
@@ -4165,7 +4165,7 @@ describe.each([
           isViewerFriendLocal: true,
           last: null,
           orderby: ['lastname'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,
@@ -4271,7 +4271,7 @@ describe.each([
           isViewerFriendLocal: true,
           last: null,
           orderby: ['lastname'],
-          scale: null,
+          scale: undefined,
         };
         expectFragmentIsLoadingMore(renderer, 'forward', {
           data: expectedUser,
@@ -4408,7 +4408,7 @@ describe.each([
           isViewerFriendLocal: false,
           last: null,
           orderby: ['name'],
-          scale: null,
+          scale: undefined,
         };
         paginationQuery = createOperationDescriptor(
           gqlPaginationQuery,

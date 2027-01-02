@@ -319,10 +319,14 @@ impl Transformer<'_> for ApplyFragmentArgumentsTransform<'_, '_, '_> {
             let transformed_arguments = spread
                 .arguments
                 .iter()
-                .map(|arg| {
-                    let mut arg = self.transform_argument(arg).unwrap_or_else(|| arg.clone());
+                .filter_map(|arg| {
+                    let mut arg = match self.transform_argument(arg) {
+                        Transformed::Keep => arg.clone(),
+                        Transformed::Replace(arg) => arg,
+                        Transformed::Delete => return None,
+                    };
                     arg.name.item.0 = format_local_variable(fragment.name.item, arg.name.item.0);
-                    arg
+                    Some(arg)
                 })
                 .collect();
             let mut directives = Vec::with_capacity(spread.directives.len() + 1);
@@ -395,6 +399,20 @@ impl Transformer<'_> for ApplyFragmentArgumentsTransform<'_, '_, '_> {
         transform_list_multi(selections, |selection| {
             self.transform_selection_multi(selection)
         })
+    }
+
+    fn transform_argument(
+        &mut self,
+        argument: &graphql_ir::Argument,
+    ) -> Transformed<graphql_ir::Argument> {
+        // An omitted fragment argument removes a named input. List items
+        // instead keep their position and resolve to null.
+        if let Value::Variable(variable) = &argument.value.item
+            && self.scope.is_omitted(variable.name.item)
+        {
+            return Transformed::Delete;
+        }
+        self.default_transform_argument(argument)
     }
 
     fn transform_arguments(
@@ -811,7 +829,7 @@ impl ApplyFragmentArgumentsTransform<'_, '_, '_> {
 }
 
 fn no_inline_fragment_scope(fragment: &FragmentDefinition) -> Scope {
-    let mut bindings = HashMap::<VariableName, Value>::with_capacity_and_hasher(
+    let mut bindings = HashMap::<VariableName, Option<Value>>::with_capacity_and_hasher(
         fragment.variable_definitions.len(),
         Default::default(),
     );
@@ -820,13 +838,13 @@ fn no_inline_fragment_scope(fragment: &FragmentDefinition) -> Scope {
         let scoped_variable_name = format_local_variable(fragment.name.item, variable_name.0);
         bindings.insert(
             variable_name,
-            Value::Variable(Variable {
+            Some(Value::Variable(Variable {
                 name: WithLocation::new(
                     variable_definition.name.location,
                     VariableName(scoped_variable_name),
                 ),
                 type_: variable_definition.type_.clone(),
-            }),
+            })),
         );
     }
     let mut scope = Scope::root_scope();

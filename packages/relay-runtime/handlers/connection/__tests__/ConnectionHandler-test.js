@@ -146,8 +146,8 @@ describe('ConnectionHandler', () => {
           },
         },
         {
-          after: null,
-          before: null,
+          after: undefined,
+          before: undefined,
           count: 10,
           orderby: ['first name'],
           id: '4',
@@ -183,8 +183,8 @@ describe('ConnectionHandler', () => {
           },
         },
         {
-          after: null,
-          before: null,
+          after: undefined,
+          before: undefined,
           count: 10,
           orderby: ['first name'],
           id: '4',
@@ -221,8 +221,8 @@ describe('ConnectionHandler', () => {
           },
         },
         {
-          after: null,
-          before: null,
+          after: undefined,
+          before: undefined,
           count: 10,
           orderby: ['first name'],
           id: '4',
@@ -275,8 +275,8 @@ describe('ConnectionHandler', () => {
           },
         },
         {
-          after: null,
-          before: null,
+          after: undefined,
+          before: undefined,
           count: 10,
           orderby: ['first name'],
           id: '4',
@@ -404,8 +404,8 @@ describe('ConnectionHandler', () => {
           },
         },
         {
-          after: null,
-          before: null,
+          after: undefined,
+          before: undefined,
           count: 10,
           orderby: ['first name'],
           id: '4',
@@ -532,8 +532,8 @@ describe('ConnectionHandler', () => {
           },
         },
         {
-          after: null,
-          before: null,
+          after: undefined,
+          before: undefined,
           count: 10,
           orderby: ['first name'],
           id: '4',
@@ -668,8 +668,8 @@ describe('ConnectionHandler', () => {
           },
         },
         {
-          after: null,
-          before: null,
+          after: undefined,
+          before: undefined,
           count: 10,
           orderby: ['first name'],
           id: '4',
@@ -753,8 +753,8 @@ describe('ConnectionHandler', () => {
           },
         },
         {
-          after: null,
-          before: null,
+          after: undefined,
+          before: undefined,
           count: 10,
           orderby: ['first name'],
           id: '4',
@@ -844,8 +844,8 @@ describe('ConnectionHandler', () => {
             },
           },
           {
-            after: null,
-            before: null,
+            after: undefined,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -898,7 +898,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -983,7 +983,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1067,7 +1067,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1164,7 +1164,7 @@ describe('ConnectionHandler', () => {
             },
           },
           {
-            after: null,
+            after: undefined,
             before: 'cursor:1',
             count: 10,
             orderby: ['first name'],
@@ -1247,8 +1247,8 @@ describe('ConnectionHandler', () => {
             },
           },
           {
-            after: null,
-            before: null,
+            after: undefined,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1332,7 +1332,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1415,7 +1415,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1491,7 +1491,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1570,7 +1570,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1670,7 +1670,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1776,7 +1776,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -1867,7 +1867,7 @@ describe('ConnectionHandler', () => {
             },
           },
           {
-            after: null,
+            after: undefined,
             before: '<unknown-cursor>',
             count: 10,
             orderby: ['first name'],
@@ -1948,7 +1948,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: '<unknown-cursor>',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',
@@ -2027,7 +2027,7 @@ describe('ConnectionHandler', () => {
           },
           {
             after: 'cursor:1',
-            before: null,
+            before: undefined,
             count: 10,
             orderby: ['first name'],
             id: '4',

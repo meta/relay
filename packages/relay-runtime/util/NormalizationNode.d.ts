@@ -138,6 +138,7 @@ export interface NormalizationLocalArgumentDefinition {
     readonly kind: 'LocalArgument';
     readonly name: string;
     readonly defaultValue: any;
+    readonly hasExplicitNullDefault?: boolean;
 }
 
 export type NormalizationNode =

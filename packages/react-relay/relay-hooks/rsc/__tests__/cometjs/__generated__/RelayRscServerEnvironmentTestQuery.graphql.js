@@ -6,7 +6,7 @@
  *
  * @oncall relay
  *
- * @generated SignedSource<<dc8791780828185e93a85078fda682a8>>
+ * @generated SignedSource<<97b16987edb82a6ea9b65e2a67cfb906>>
  * @flow
  * @lightSyntaxTransform
  */
@@ -109,7 +109,13 @@ return {
         "plural": false,
         "selections": [
           {
-            "args": null,
+            "args": [
+              {
+                "kind": "Literal",
+                "name": "RelayRscRootVariablesTestProvidedPanel_user$scale",
+                "value": null
+              }
+            ],
             "fragment": require('./RelayRscRootVariablesTestProvidedPanel_user$normalization.graphql'),
             "kind": "FragmentSpread",
             "skipCopy": true,

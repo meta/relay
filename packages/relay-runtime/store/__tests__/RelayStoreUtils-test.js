@@ -87,7 +87,7 @@ describe('RelayStoreUtils', () => {
       );
     });
 
-    it('filters out arguments that are unset', () => {
+    it('distinguishes explicit null from unset arguments', () => {
       const UserFragment = graphql`
         fragment RelayStoreUtilsTest5Fragment on User
         @argumentDefinitions(
@@ -102,6 +102,9 @@ describe('RelayStoreUtils', () => {
       const field = UserFragment.selections[0];
       expect(
         RelayStoreUtils.getStorageKey(field, {preset: null, size: 128}),
+      ).toBe('profilePicture(preset:null,size:128)');
+      expect(
+        RelayStoreUtils.getStorageKey(field, {preset: undefined, size: 128}),
       ).toBe('profilePicture(size:128)');
     });
 
@@ -119,7 +122,10 @@ describe('RelayStoreUtils', () => {
       `;
       const field = UserFragment.selections[0];
       expect(
-        RelayStoreUtils.getStorageKey(field, {preset: null, size: null}),
+        RelayStoreUtils.getStorageKey(field, {
+          preset: undefined,
+          size: undefined,
+        }),
       ).toBe('profilePicture');
     });
 
@@ -240,14 +246,14 @@ describe('RelayStoreUtils', () => {
       );
     });
 
-    it('filters arguments without values', () => {
+    it('keeps explicit null arguments', () => {
       const fieldName = 'foo';
       const argValues = {
         first: 10,
         orderBy: null,
       };
       expect(RelayStoreUtils.getStableStorageKey(fieldName, argValues)).toBe(
-        'foo(first:10)',
+        'foo(first:10,orderBy:null)',
       );
     });
 
@@ -255,7 +261,7 @@ describe('RelayStoreUtils', () => {
       const fieldName = 'foo';
       const argValues = {
         first: undefined,
-        orderBy: null,
+        orderBy: undefined,
       };
       expect(RelayStoreUtils.getStableStorageKey(fieldName, argValues)).toBe(
         'foo',

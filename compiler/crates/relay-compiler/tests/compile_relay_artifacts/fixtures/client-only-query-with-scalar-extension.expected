@@ -155,10 +155,16 @@ scalar ClientScalar
           },
           {
             "alias": "client_field9",
-            "args": null,
+            "args": [
+              {
+                "kind": "Literal",
+                "name": "arg",
+                "value": null
+              }
+            ],
             "kind": "ScalarField",
             "name": "client_field",
-            "storageKey": null
+            "storageKey": "client_field(arg:null)"
           }
         ]
       }
@@ -293,10 +299,16 @@ scalar ClientScalar
           },
           {
             "alias": "client_field9",
-            "args": null,
+            "args": [
+              {
+                "kind": "Literal",
+                "name": "arg",
+                "value": null
+              }
+            ],
             "kind": "ScalarField",
             "name": "client_field",
-            "storageKey": null
+            "storageKey": "client_field(arg:null)"
           }
         ]
       }

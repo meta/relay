@@ -1,6 +1,8 @@
 ==================================== INPUT ====================================
 query explicitNullArgument_TestQuery {
-  # The compiler currently strips this null which isn't right.
+  omitted: node {
+    __typename
+  }
   node(id: null) {
     __typename
   }
@@ -14,7 +16,7 @@ query explicitNullArgument_TestQuery {
     "name": "explicitNullArgument_TestQuery",
     "selections": [
       {
-        "alias": null,
+        "alias": "omitted",
         "args": null,
         "concreteType": null,
         "kind": "LinkedField",
@@ -30,6 +32,30 @@ query explicitNullArgument_TestQuery {
           }
         ],
         "storageKey": null
+      },
+      {
+        "alias": null,
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "id",
+            "value": null
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "node",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "__typename",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "node(id:null)"
       }
     ],
     "type": "Query",
@@ -42,7 +68,7 @@ query explicitNullArgument_TestQuery {
     "name": "explicitNullArgument_TestQuery",
     "selections": [
       {
-        "alias": null,
+        "alias": "omitted",
         "args": null,
         "concreteType": null,
         "kind": "LinkedField",
@@ -65,6 +91,37 @@ query explicitNullArgument_TestQuery {
           }
         ],
         "storageKey": null
+      },
+      {
+        "alias": null,
+        "args": [
+          {
+            "kind": "Literal",
+            "name": "id",
+            "value": null
+          }
+        ],
+        "concreteType": null,
+        "kind": "LinkedField",
+        "name": "node",
+        "plural": false,
+        "selections": [
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "__typename",
+            "storageKey": null
+          },
+          {
+            "alias": null,
+            "args": null,
+            "kind": "ScalarField",
+            "name": "id",
+            "storageKey": null
+          }
+        ],
+        "storageKey": "node(id:null)"
       }
     ]
   },
@@ -81,7 +138,11 @@ query explicitNullArgument_TestQuery {
 QUERY:
 
 query explicitNullArgument_TestQuery {
-  node {
+  omitted: node {
+    __typename
+    id
+  }
+  node(id: null) {
     __typename
     id
   }

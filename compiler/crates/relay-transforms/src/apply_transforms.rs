@@ -759,9 +759,6 @@ fn apply_operation_text_transforms(
             project_config.schema_config.defer_stream_interface,
         )
     })?;
-    program = log_event.time("skip_null_arguments_transform", || {
-        skip_null_arguments_transform(&program)
-    });
     log_event.time("validate_selection_conflict", || {
         graphql_ir_validations::validate_selection_conflict::<RelayLocationAgnosticBehavior>(
             &program,

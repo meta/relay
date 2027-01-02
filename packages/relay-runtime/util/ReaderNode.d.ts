@@ -178,6 +178,7 @@ export interface ReaderLocalArgument {
     readonly kind: 'LocalArgument';
     readonly name: string;
     readonly defaultValue: any;
+    readonly hasExplicitNullDefault?: boolean;
 }
 
 export interface ReaderObjectValueArgument {

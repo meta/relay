@@ -46,7 +46,7 @@ const {
 const {evaluateServerValue, readServerValue} = require('./RelayServerValues');
 const invariant = require('invariant');
 const {
-  __internal: {generateTypeID, getLocalVariables},
+  __internal: {generateTypeID, getLocalArgumentDefault, getLocalVariables},
   FRAGMENT_OWNER_KEY,
   FRAGMENTS_KEY,
   Record: RelayModernRecord,
@@ -690,7 +690,7 @@ class RelayServerHandoff {
         args != null && typeof args === 'object' && Object.hasOwn(args, argName)
           ? args[argName]
           : definition.kind === 'LocalArgument'
-            ? definition.defaultValue
+            ? getLocalArgumentDefault(definition)
             : undefined;
     });
     const operationVariables = this._operation.request.variables;
