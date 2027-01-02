@@ -1,0 +1,24 @@
+// The `$parameters` artifact has the same `cacheID` as the operation artifact.
+
+//- foo.ts
+graphql`
+  query fooQuery @preloadable {
+   userName
+  }`;
+
+//- relay.config.json
+{
+  "language": "typescript",
+  "schema": "./schema.graphql",
+  "persistConfig": {
+    "file": "./operations.json",
+    "algorithm": "SHA256",
+    "include_query_text": true
+  }
+}
+
+//- operations.json
+{}
+
+//- schema.graphql
+type Query { userName: String }

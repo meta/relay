@@ -28,6 +28,7 @@ pub use build_ast::EXEC_TIME_RESOLVERS;
 pub use build_ast::EXEC_TIME_RESOLVERS_ENABLED_ARGUMENT;
 pub use build_ast::build_request_params;
 pub use build_ast::is_static_storage_key_available;
+pub use build_ast::md5;
 pub use build_ast::resolve_module_import_name;
 pub use build_ast::resolve_normalization_import;
 pub use constants::CODEGEN_CONSTANTS;
